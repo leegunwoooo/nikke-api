@@ -202,13 +202,37 @@ async function fetchWithRetry(url: string, init?: RequestInit, tries = 3): Promi
   for (let i = 0; i < tries; i++) {
     try {
       const res = await fetch(url, init);
-      // 4xx is a real answer (missing file) — only retry server errors
       if (res.status < 500) return res;
       lastErr = new Error(`HTTP ${res.status}`);
     } catch (e) {
       lastErr = e;
     }
     await new Promise((r) => setTimeout(r, 1000 * (i + 1)));
+  }
+  throw lastErr;
+}
+
+// fetch + body read inside one retry unit: "terminated" errors surface
+// during res.text(), after fetch() already resolved — retrying fetch alone
+// would never see them
+async function fetchTextWithRetry(url: string, tries = 5): Promise<{ status: number; body: string }> {
+  let lastErr: unknown;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetch(url);
+      // 4xx is a real answer (missing file) — only retry server errors
+      if (res.status >= 500) {
+        lastErr = new Error(`HTTP ${res.status}`);
+      } else {
+        return { status: res.status, body: await res.text() };
+      }
+    } catch (e) {
+      lastErr = e;
+    }
+    // exponential-ish backoff with jitter — GH runners occasionally lose
+    // the connection mid-body ("terminated") to this CDN
+    const wait = 1000 * 2 ** i + Math.floor(Math.random() * 500);
+    await new Promise((r) => setTimeout(r, wait));
   }
   throw lastErr;
 }
@@ -223,17 +247,11 @@ const syncErrors: string[] = [];
 async function download(pathTemplate: string, outName: string): Promise<DownloadResult> {
   const url = cdnUrl(pathTemplate);
   try {
-    const res = await fetchWithRetry(url);
-    if (res.status === 404) {
+    const { status, body } = await fetchTextWithRetry(url);
+    if (status === 404) {
       console.log(`404  ${pathTemplate}`);
       return "missing";
     }
-    if (!res.ok) {
-      console.log(`${res.status}  ${pathTemplate}`);
-      syncErrors.push(pathTemplate);
-      return "error";
-    }
-    const body = await res.text();
     JSON.parse(body); // sanity check
     await writeFile(path.join(OUT_DIR, outName), body);
     console.log(`ok  ${outName.padEnd(40)} ${(body.length / 1024).toFixed(1).padStart(8)} KB`);
