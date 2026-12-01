@@ -432,3 +432,43 @@ test("a failed live refresh serves the stale shadow copy", async () => {
     stub.restore();
   }
 });
+
+// "?blablaid=" is not a path segment — literal route names under /api/user/
+// used to shadow it, so param-form lookups never got the remembered area
+test("param-form user routes still get the remembered area", async () => {
+  const id = "1000000000000000011";
+  const stub = stubFetch((a) => ({ code: 0, characters: [{ name_code: 3003, lv: a }] }));
+  try {
+    const { env } = envOf({ [id]: "81" });
+    const res = await send(env, `/api/user/nikke?blablaid=${id}`);
+    assert.equal(res.status, 200);
+    assert.deepEqual(stub.areaCalls, [81]);
+    assert.equal(has(stub, "GetUserGamePlayerInfo"), false); // the call the area saves
+  } finally {
+    stub.restore();
+  }
+});
+
+// a leader that exits before app.fetch (here: rate limit) must not leave an
+// inflight promise followers await forever — the key would wedge for the
+// isolate's lifetime
+test("a rate-limited miss does not wedge the cache key", async () => {
+  let allow = false;
+  const stub = stubFetch();
+  try {
+    const { env } = envOf();
+    env.RATE_LIMITER = { limit: async () => ({ success: allow }) };
+    const q = `zz${Date.now()}`;
+    const first = await send(env, `/api/nikkes?q=${q}`);
+    assert.equal(first.status, 429);
+
+    allow = true;
+    const second = await Promise.race([
+      send(env, `/api/nikkes?q=${q}`),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("request wedged on a dead inflight")), 5000)),
+    ]);
+    assert.equal((second as Response).status, 200);
+  } finally {
+    stub.restore();
+  }
+});

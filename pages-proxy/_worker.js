@@ -29825,7 +29825,7 @@ var CREDS_KEY = "bla:creds";
 var HDR_CREDS = "x-bla-creds";
 var HDR_BLABLAID = "x-registered-blablaid";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "8fee8b15253c";
+var BUILD_ID = false ? void 0 : "b6d74de71120";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
@@ -29993,8 +29993,17 @@ var intlOpenIdOf = (input) => {
   }
 };
 var userTargetOf = (url2) => {
-  const raw2 = url2.pathname.match(/^\/api\/user\/([^/?]+)/)?.[1] ?? url2.searchParams.get("blablaid") ?? url2.searchParams.get("openid") ?? url2.searchParams.get("url");
-  return raw2 ? intlOpenIdOf(raw2) : null;
+  const seg = url2.pathname.match(/^\/api\/user\/([^/?]+)/)?.[1];
+  for (const raw2 of [
+    seg,
+    url2.searchParams.get("blablaid"),
+    url2.searchParams.get("openid"),
+    url2.searchParams.get("url")
+  ]) {
+    const id = raw2 ? intlOpenIdOf(raw2) : null;
+    if (id) return id;
+  }
+  return null;
 };
 var CREDS_MEMO_MS = 6e4;
 var KEY_MEMO_MS = 36e5;
@@ -30175,7 +30184,7 @@ var index_default = {
       url2.searchParams.delete("refresh");
       for (const p of [...url2.searchParams.keys()]) if (!ALLOWED_PARAMS.has(p)) url2.searchParams.delete(p);
       callerArea = url2.searchParams.has("area");
-      if (target && !url2.searchParams.has("area") && !/^\/api\/user\/[^/]+\/roster$/.test(url2.pathname)) {
+      if (target && !url2.searchParams.has("area") && !/^\/api\/user\/(?:[^/]+\/)?roster$/.test(url2.pathname)) {
         const area = await getArea(env, target);
         if (area) url2.searchParams.set("area", area);
       }
@@ -30218,11 +30227,22 @@ var index_default = {
             return json({ error: "origin unavailable" }, 502);
           }
         }
-        inflight.set(key2.url, new Promise((res2, rej) => settle2 = { res: res2, rej }));
       }
     }
     const denied = await throttled(env, request);
     if (denied) return denied;
+    if (isGet && !refresh && key2) {
+      const pending = inflight.get(key2.url);
+      if (pending) {
+        try {
+          track("HIT");
+          return outgoing((await pending).clone(), "HIT", userPath);
+        } catch {
+          return json({ error: "origin unavailable" }, 502);
+        }
+      }
+      inflight.set(key2.url, new Promise((res2, rej) => settle2 = { res: res2, rej }));
+    }
     if (url2.pathname.startsWith("/api/user") || LINEUP_PATH.test(url2.pathname) || url2.pathname.startsWith("/mcp")) {
       const creds = await getCreds(env);
       if (creds) h.set(HDR_CREDS, btoa(creds));

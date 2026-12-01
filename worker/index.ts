@@ -262,12 +262,20 @@ const intlOpenIdOf = (input: string): string | null => {
 };
 
 const userTargetOf = (url: URL) => {
-  const raw =
-    url.pathname.match(/^\/api\/user\/([^/?]+)/)?.[1] ??
-    url.searchParams.get("blablaid") ??
-    url.searchParams.get("openid") ??
-    url.searchParams.get("url");
-  return raw ? intlOpenIdOf(raw) : null;
+  // the path segment wins when it decodes ("/api/user/<blablaid>"), but
+  // literal route names ("nikke", "roster"…) must fall through to the
+  // query params instead of shadowing them
+  const seg = url.pathname.match(/^\/api\/user\/([^/?]+)/)?.[1];
+  for (const raw of [
+    seg,
+    url.searchParams.get("blablaid"),
+    url.searchParams.get("openid"),
+    url.searchParams.get("url"),
+  ]) {
+    const id = raw ? intlOpenIdOf(raw) : null;
+    if (id) return id;
+  }
+  return null;
 };
 
 // KV reads are the scarcest free-tier quota after requests (100k/day) and
@@ -488,7 +496,7 @@ export default {
       callerArea = url.searchParams.has("area");
       // a remembered nikke_area_id lets the origin skip one upstream call —
       // not on /roster, where ?area= narrows the five-server sweep to one
-      if (target && !url.searchParams.has("area") && !/^\/api\/user\/[^/]+\/roster$/.test(url.pathname)) {
+      if (target && !url.searchParams.has("area") && !/^\/api\/user\/(?:[^/]+\/)?roster$/.test(url.pathname)) {
         const area = await getArea(env, target);
         if (area) url.searchParams.set("area", area);
       }
@@ -548,7 +556,6 @@ export default {
             return json({ error: "origin unavailable" }, 502);
           }
         }
-        inflight.set(key.url, new Promise<Response>((res, rej) => (settle = { res, rej })));
       }
     }
 
@@ -556,6 +563,22 @@ export default {
     // app build; a rejected request must not spend either
     const denied = await throttled(env, request);
     if (denied) return denied;
+
+    // register as the coalescing leader only now — every earlier exit
+    // (rate limit, creds/app-build failure) must not leave a promise that
+    // followers would await forever and wedge the key for the isolate
+    if (isGet && !refresh && key) {
+      const pending = inflight.get(key.url);
+      if (pending) {
+        try {
+          track("HIT");
+          return outgoing((await pending).clone(), "HIT", userPath);
+        } catch {
+          return json({ error: "origin unavailable" }, 502);
+        }
+      }
+      inflight.set(key.url, new Promise<Response>((res, rej) => (settle = { res, rej })));
+    }
 
     // Creds only go to session-backed paths — public live feeds (/api/codes)
     // must not spend a KV read per cold request
