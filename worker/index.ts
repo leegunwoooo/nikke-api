@@ -564,22 +564,6 @@ export default {
     const denied = await throttled(env, request);
     if (denied) return denied;
 
-    // register as the coalescing leader only now — every earlier exit
-    // (rate limit, creds/app-build failure) must not leave a promise that
-    // followers would await forever and wedge the key for the isolate
-    if (isGet && !refresh && key) {
-      const pending = inflight.get(key.url);
-      if (pending) {
-        try {
-          track("HIT");
-          return outgoing((await pending).clone(), "HIT", userPath);
-        } catch {
-          return json({ error: "origin unavailable" }, 502);
-        }
-      }
-      inflight.set(key.url, new Promise<Response>((res, rej) => (settle = { res, rej })));
-    }
-
     // Creds only go to session-backed paths — public live feeds (/api/codes)
     // must not spend a KV read per cold request
     if (url.pathname.startsWith("/api/user") || LINEUP_PATH.test(url.pathname) || url.pathname.startsWith("/mcp")) {
@@ -597,6 +581,23 @@ export default {
       return out;
     }
 
+    // register as the coalescing leader only now — throttle, creds and the
+    // app build all sit before this point, so no early exit can leave a
+    // promise followers would await forever and wedge the key for the
+    // isolate. Everything after this is inside the fetch try/catch below.
+    if (!refresh && key) {
+      const pending = inflight.get(key.url);
+      if (pending) {
+        try {
+          track("HIT");
+          return outgoing((await pending).clone(), "HIT", userPath);
+        } catch {
+          return json({ error: "origin unavailable" }, 502);
+        }
+      }
+      inflight.set(key.url, new Promise<Response>((res, rej) => (settle = { res, rej })));
+    }
+
     // a stale If-None-Match can't match the origin's version-derived ETag
     const oh = new Headers(h);
     oh.set("if-none-match", "");
@@ -606,7 +607,7 @@ export default {
     } catch (e) {
       settle?.rej(e);
       if (settle && key) inflight.delete(key.url);
-      const stale = staleReq ? await edgeCache.match(staleReq) : undefined;
+      const stale = staleReq ? await edgeCache.match(staleReq).catch(() => undefined) : undefined;
       if (stale) {
         track("STALE");
         return outgoing(stale, "STALE", userPath);
@@ -616,7 +617,7 @@ export default {
     // live paths sit on a shared upstream account — when it rate-limits or
     // 5xxs, answer the last good copy rather than the error
     if (userPath && !res.ok && staleReq) {
-      const stale = await edgeCache.match(staleReq);
+      const stale = await edgeCache.match(staleReq).catch(() => undefined);
       if (stale) {
         settle?.res(stale.clone());
         if (settle && key) inflight.delete(key.url);

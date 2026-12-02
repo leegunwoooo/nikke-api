@@ -472,3 +472,32 @@ test("a rate-limited miss does not wedge the cache key", async () => {
     stub.restore();
   }
 });
+
+// creds/app-build exits sit before inflight registration — a KV failure on
+// a session path must not leave a promise followers await forever either
+// (same wedge class as the rate-limit case, different exit)
+test("a creds lookup failure does not wedge the cache key", async () => {
+  const id = "1000000000000000012";
+  const stub = stubFetch();
+  try {
+    resetWorkerMemos(); // credsMemo would otherwise skip the KV read
+    const { env } = envOf();
+    const realGet = env.AREA_KV.get;
+    let failCreds = true;
+    env.AREA_KV.get = async (k: string) => {
+      if (failCreds && k === "bla:creds") throw new Error("kv down");
+      return realGet(k);
+    };
+
+    await assert.rejects(send(env, `/api/user/${id}`), /kv down/);
+
+    failCreds = false;
+    const res = await Promise.race([
+      send(env, `/api/user/${id}`),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("request wedged on a dead inflight")), 5000)),
+    ]);
+    assert.equal((res as Response).status, 200);
+  } finally {
+    stub.restore();
+  }
+});

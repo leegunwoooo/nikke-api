@@ -29825,7 +29825,7 @@ var CREDS_KEY = "bla:creds";
 var HDR_CREDS = "x-bla-creds";
 var HDR_BLABLAID = "x-registered-blablaid";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "b6d74de71120";
+var BUILD_ID = false ? void 0 : "9e825375e704";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
@@ -30231,18 +30231,6 @@ var index_default = {
     }
     const denied = await throttled(env, request);
     if (denied) return denied;
-    if (isGet && !refresh && key2) {
-      const pending = inflight.get(key2.url);
-      if (pending) {
-        try {
-          track("HIT");
-          return outgoing((await pending).clone(), "HIT", userPath);
-        } catch {
-          return json({ error: "origin unavailable" }, 502);
-        }
-      }
-      inflight.set(key2.url, new Promise((res2, rej) => settle2 = { res: res2, rej }));
-    }
     if (url2.pathname.startsWith("/api/user") || LINEUP_PATH.test(url2.pathname) || url2.pathname.startsWith("/mcp")) {
       const creds = await getCreds(env);
       if (creds) h.set(HDR_CREDS, btoa(creds));
@@ -30256,6 +30244,18 @@ var index_default = {
       out.headers.set("Cache-Control", "no-store");
       return out;
     }
+    if (!refresh && key2) {
+      const pending = inflight.get(key2.url);
+      if (pending) {
+        try {
+          track("HIT");
+          return outgoing((await pending).clone(), "HIT", userPath);
+        } catch {
+          return json({ error: "origin unavailable" }, 502);
+        }
+      }
+      inflight.set(key2.url, new Promise((res2, rej) => settle2 = { res: res2, rej }));
+    }
     const oh = new Headers(h);
     oh.set("if-none-match", "");
     let res;
@@ -30264,7 +30264,7 @@ var index_default = {
     } catch (e) {
       settle2?.rej(e);
       if (settle2 && key2) inflight.delete(key2.url);
-      const stale = staleReq ? await edgeCache.match(staleReq) : void 0;
+      const stale = staleReq ? await edgeCache.match(staleReq).catch(() => void 0) : void 0;
       if (stale) {
         track("STALE");
         return outgoing(stale, "STALE", userPath);
@@ -30272,7 +30272,7 @@ var index_default = {
       throw e;
     }
     if (userPath && !res.ok && staleReq) {
-      const stale = await edgeCache.match(staleReq);
+      const stale = await edgeCache.match(staleReq).catch(() => void 0);
       if (stale) {
         settle2?.res(stale.clone());
         if (settle2 && key2) inflight.delete(key2.url);
