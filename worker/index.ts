@@ -262,12 +262,20 @@ const intlOpenIdOf = (input: string): string | null => {
 };
 
 const userTargetOf = (url: URL) => {
-  const raw =
-    url.pathname.match(/^\/api\/user\/([^/?]+)/)?.[1] ??
-    url.searchParams.get("blablaid") ??
-    url.searchParams.get("openid") ??
-    url.searchParams.get("url");
-  return raw ? intlOpenIdOf(raw) : null;
+  // the path segment wins when it decodes ("/api/user/<blablaid>"), but
+  // literal route names ("nikke", "roster"…) must fall through to the
+  // query params instead of shadowing them
+  const seg = url.pathname.match(/^\/api\/user\/([^/?]+)/)?.[1];
+  for (const raw of [
+    seg,
+    url.searchParams.get("blablaid"),
+    url.searchParams.get("openid"),
+    url.searchParams.get("url"),
+  ]) {
+    const id = raw ? intlOpenIdOf(raw) : null;
+    if (id) return id;
+  }
+  return null;
 };
 
 // KV reads are the scarcest free-tier quota after requests (100k/day) and
@@ -488,7 +496,7 @@ export default {
       callerArea = url.searchParams.has("area");
       // a remembered nikke_area_id lets the origin skip one upstream call —
       // not on /roster, where ?area= narrows the five-server sweep to one
-      if (target && !url.searchParams.has("area") && !/^\/api\/user\/[^/]+\/roster$/.test(url.pathname)) {
+      if (target && !url.searchParams.has("area") && !/^\/api\/user\/(?:[^/]+\/)?roster$/.test(url.pathname)) {
         const area = await getArea(env, target);
         if (area) url.searchParams.set("area", area);
       }
@@ -548,7 +556,6 @@ export default {
             return json({ error: "origin unavailable" }, 502);
           }
         }
-        inflight.set(key.url, new Promise<Response>((res, rej) => (settle = { res, rej })));
       }
     }
 
@@ -574,6 +581,23 @@ export default {
       return out;
     }
 
+    // register as the coalescing leader only now — throttle, creds and the
+    // app build all sit before this point, so no early exit can leave a
+    // promise followers would await forever and wedge the key for the
+    // isolate. Everything after this is inside the fetch try/catch below.
+    if (!refresh && key) {
+      const pending = inflight.get(key.url);
+      if (pending) {
+        try {
+          track("HIT");
+          return outgoing((await pending).clone(), "HIT", userPath);
+        } catch {
+          return json({ error: "origin unavailable" }, 502);
+        }
+      }
+      inflight.set(key.url, new Promise<Response>((res, rej) => (settle = { res, rej })));
+    }
+
     // a stale If-None-Match can't match the origin's version-derived ETag
     const oh = new Headers(h);
     oh.set("if-none-match", "");
@@ -583,7 +607,7 @@ export default {
     } catch (e) {
       settle?.rej(e);
       if (settle && key) inflight.delete(key.url);
-      const stale = staleReq ? await edgeCache.match(staleReq) : undefined;
+      const stale = staleReq ? await edgeCache.match(staleReq).catch(() => undefined) : undefined;
       if (stale) {
         track("STALE");
         return outgoing(stale, "STALE", userPath);
@@ -593,7 +617,7 @@ export default {
     // live paths sit on a shared upstream account — when it rate-limits or
     // 5xxs, answer the last good copy rather than the error
     if (userPath && !res.ok && staleReq) {
-      const stale = await edgeCache.match(staleReq);
+      const stale = await edgeCache.match(staleReq).catch(() => undefined);
       if (stale) {
         settle?.res(stale.clone());
         if (settle && key) inflight.delete(key.url);
