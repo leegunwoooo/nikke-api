@@ -40,17 +40,81 @@ jobs:
         run: npm run emit:pages-worker
 
       - name: Deploy rate limiter
-        uses: cloudflare/wrangler-action@v3
+        id: rate_limiter_deploy
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.171.0"
           workingDirectory: worker/rate-limit
           command: deploy
 
+      - name: Fail on Wrangler configuration warnings
+        env:
+          WRANGLER_STDOUT: ${{ steps.rate_limiter_deploy.outputs.command-output }}
+          WRANGLER_STDERR: ${{ steps.rate_limiter_deploy.outputs.command-stderr }}
+        run: |
+          if printf '%s\n%s\n' "$WRANGLER_STDOUT" "$WRANGLER_STDERR" | grep -Eiq '▲ \[WARNING\] Processing wrangler\.(toml|jsonc?) configuration:'; then
+            echo "Wrangler emitted a warning while deploying the rate limiter." >&2
+            exit 1
+          fi
+
+      - name: Verify deployed rate limiter binding
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          settings=$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/nikke-api-rate-limit/settings")
+          if ! jq -e '.success == true and any(.result.bindings[]?; .name == "RATE_LIMITER" and .type == "ratelimit")' <<< "$settings" >/dev/null; then
+            echo "Deployed nikke-api-rate-limit Worker is missing its RATE_LIMITER binding." >&2
+            exit 1
+          fi
+
       - name: Deploy to nikke-api Pages
-        uses: cloudflare/wrangler-action@v3
+        id: pages_deploy
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.171.0"
           workingDirectory: pages-proxy
           command: pages deploy . --project-name=nikke-api --commit-dirty=true
+
+      - name: Fail on Wrangler configuration warnings
+        env:
+          WRANGLER_STDOUT: ${{ steps.pages_deploy.outputs.command-output }}
+          WRANGLER_STDERR: ${{ steps.pages_deploy.outputs.command-stderr }}
+        run: |
+          if printf '%s\n%s\n' "$WRANGLER_STDOUT" "$WRANGLER_STDERR" | grep -Eiq '▲ \[WARNING\] Processing wrangler\.(toml|jsonc?) configuration:'; then
+            echo "Wrangler emitted a warning while deploying Pages." >&2
+            exit 1
+          fi
+
+      - name: Smoke check public API
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            openapi_status=$(curl --silent --show-error \
+              --output /tmp/nikke-api-openapi.json --write-out '%{http_code}' \
+              https://nikke-api.pages.dev/openapi.json) || openapi_status=000
+            codes_status=$(curl --silent --show-error \
+              --output /tmp/nikke-api-codes.json --write-out '%{http_code}' \
+              https://nikke-api.pages.dev/api/codes) || codes_status=000
+
+            if [[ "$openapi_status" == 2?? ]] && \
+              jq -e '.openapi | type == "string"' /tmp/nikke-api-openapi.json >/dev/null && \
+              ! grep -Eiq '"error"[[:space:]]*:[[:space:]]*"rate limiter unavailable"' /tmp/nikke-api-openapi.json && \
+              [[ "$codes_status" == 2?? ]] && \
+              jq -e '.codes | type == "array"' /tmp/nikke-api-codes.json >/dev/null && \
+              ! grep -Eiq '"error"[[:space:]]*:[[:space:]]*"rate limiter unavailable"' /tmp/nikke-api-codes.json; then
+              echo "Public API smoke checks passed on attempt $attempt."
+              exit 0
+            fi
+
+            if [[ "$attempt" -lt 6 ]]; then
+              echo "Public API smoke check failed on attempt $attempt (OpenAPI HTTP $openapi_status, codes HTTP $codes_status); retrying in 5 seconds."
+              sleep 5
+            fi
+          done
+          echo "Public API smoke checks failed after 6 attempts (OpenAPI HTTP $openapi_status, codes HTTP $codes_status)." >&2
+          exit 1
