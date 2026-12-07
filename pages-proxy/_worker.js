@@ -29409,12 +29409,12 @@ async function createApp(storage, options = {}) {
       const body = { intl_open_id: target.intlOpenId, nikke_area_id: areaId };
       const [basic, outpost, { charRef, avatarRef, stageRef, recycles }] = await Promise.all([
         gameApi("Game", "GetUserProfileBasicInfo", body),
-        gameApi("Game", "GetUserProfileOutpostInfo", body),
+        gameApi("Game", "GetUserProfileOutpostInfo", body).catch(() => null),
         loadProfileLookups()
       ]);
       if (basic.code !== 0) return userUpstreamFailure(c, basic.code);
       const bi = basic.data?.basic_info ?? {};
-      const op = publicOutpost(outpost);
+      const op = outpost ? publicOutpost(outpost) : null;
       const corporations = {};
       for (const x of bi.corporation_character_counts ?? []) {
         corporations[CORP_NAMES[x.corporation_type] ?? `TYPE_${x.corporation_type}`] = x.count;
@@ -29460,7 +29460,7 @@ async function createApp(storage, options = {}) {
           createdAt: Number(bi.created_at) || null,
           lastActionAt: Number(bi.last_action_at) || null
         },
-        outpost: op?.is_hide ? { isHidden: true } : {
+        outpost: op == null ? null : op.is_hide ? { isHidden: true } : {
           infraCoreLevel: op?.infra_core_level,
           outpostBattleLevel: op?.outpost_battle_level,
           synchroLevel: op?.synchro_level,
@@ -29813,7 +29813,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "4d38ef20ed91";
+var BUILD_ID = false ? void 0 : "3374d16093d3";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
@@ -30075,15 +30075,19 @@ var throttled = async (env, request, group = "", shared = false) => {
         method: "POST",
         body: key2
       }));
-      if (result2.status !== 204 && result2.status !== 429)
+      if (result2.status !== 204 && result2.status !== 429) {
+        console.error("Rate limiter unavailable: unexpected service status", result2.status);
         return json({ error: "rate limiter unavailable" }, 503);
+      }
       allowed = result2.status === 204;
     } else if (shared && env.AREA_KV) {
+      console.error("Rate limiter unavailable: service binding not configured");
       return json({ error: "rate limiter unavailable" }, 503);
     } else {
       allowed = !inMemoryLimited(key2, group === "admin" ? 10 : 60);
     }
   } catch {
+    console.error("Rate limiter unavailable: limiter request failed");
     return json({ error: "rate limiter unavailable" }, 503);
   }
   if (allowed) return null;

@@ -552,6 +552,8 @@ function stubBlabla(opts: {
   codes?: { code?: number; list?: unknown[]; msg?: string };
   playerInfoCode?: number;
   outpostInfo?: Record<string, unknown>;
+  outpostCode?: number;
+  outpostUnavailable?: boolean;
 } = {}) {
   const orig = globalThis.fetch;
   const envBackup = { ...process.env };
@@ -608,8 +610,13 @@ function stubBlabla(opts: {
     }
     if (url.includes("GetUserProfileBasicInfo"))
       return Response.json({ code: 0, data: { basic_info: { nickname: "t", lv: 1, character_count: 1, ...opts.basicInfo } } });
-    if (url.includes("GetUserProfileOutpostInfo"))
-      return Response.json({ code: 0, data: { outpost_info: { synchro_level: 400, ...opts.outpostInfo } } });
+    if (url.includes("GetUserProfileOutpostInfo")) {
+      if (opts.outpostUnavailable) throw new Error("fixture unavailable");
+      return Response.json({
+        code: opts.outpostCode ?? 0,
+        data: { outpost_info: { synchro_level: 400, ...opts.outpostInfo } },
+      });
+    }
     return Response.json({ code: -1, msg: "unmocked" });
   }) as typeof fetch;
   return {
@@ -969,6 +976,18 @@ test("profile and roster suppress hidden outpost details and preserve public det
         assert.equal(profile.outpost.synchroLevel, 400);
         assert.equal(roster.areas[0].outpost.synchro_level, 400);
       }
+    } finally {
+      stub.restore();
+    }
+  }
+});
+
+test("profile returns a null outpost when the lookup is unavailable or nonpublic", async () => {
+  for (const opts of [{ outpostCode: 1 }, { outpostUnavailable: true }]) {
+    const stub = stubBlabla(opts);
+    try {
+      const profile = await json("/api/user/12345");
+      assert.equal(profile.outpost, null);
     } finally {
       stub.restore();
     }

@@ -140,7 +140,7 @@ GET /api/user/<blablaid>/nikke/아니스               # 부분 일치 → 매�
 | `GET /api/favorites/:id` | 소장품 상세 — 레벨별 스탯, 컬렉션·전용 스킬 |
 | `GET /api/cubes` | 하모니 큐브 목록 — `?q=` `?limit=`/`?offset=`/`?page=` |
 | `GET /api/cubes/:id` | 큐브 상세 — 레벨별 스탯, 큐브 스킬 |
-| `GET /api/user/<blablaid>` | 유저 프로필·전진기지 조회 — BlablaLink 공유 ID (`?blablaid=`도 가능) |
+| `GET /api/user/<blablaid>` | 유저 프로필·전진기지 조회 — BlablaLink 공유 ID (`?blablaid=`도 가능). 전진기지가 비공개이거나 조회할 수 없으면 `outpost: null`, 숨김 상태면 `outpost.isHidden: true` |
 | `GET /api/user/<blablaid>/nikke` | 유저 보유 니케 목록 — `?id=`(id·resourceId·nameCode)·`?name=`(전 언어 부분 일치, `q` 동일)·`element`·`class`·`burst`·`corporation`·`weapon`·`rarity` 필터, 경량 |
 | `GET /api/user/<blablaid>/nikke/<nameOrId>` | 보유 니케 상세 — `<nameOrId>`는 이름(부분 일치) 또는 id·resourceId·nameCode. 단일 매칭 시 상세, 복수 매칭 시 목록 |
 | `GET /api/user/<blablaid>/roster` | 보유 니케 전원 일괄 — 업스트림 원시 형태(characters·details·stateEffects·outpost), 5개 서버 순회·`?area=`로 지정. 비공개 시 404 `reason=private` |
