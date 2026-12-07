@@ -375,15 +375,19 @@ const throttled = async (env: Env, request: Request, group = "", shared = false)
         method: "POST",
         body: key,
       }));
-      if (result.status !== 204 && result.status !== 429)
+      if (result.status !== 204 && result.status !== 429) {
+        console.error("Rate limiter unavailable: unexpected service status", result.status);
         return json({ error: "rate limiter unavailable" }, 503);
+      }
       allowed = result.status === 204;
     } else if (shared && env.AREA_KV) {
+      console.error("Rate limiter unavailable: service binding not configured");
       return json({ error: "rate limiter unavailable" }, 503);
     } else {
       allowed = !inMemoryLimited(key, group === "admin" ? 10 : 60);
     }
   } catch {
+    console.error("Rate limiter unavailable: limiter request failed");
     return json({ error: "rate limiter unavailable" }, 503);
   }
   if (allowed) return null;

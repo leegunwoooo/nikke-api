@@ -579,6 +579,26 @@ test("Pages limiter blocks KV reads and registration body parsing across instanc
   assert.equal(reads, 1);
 });
 
+test("fail-closed rate-limit logging omits request identifiers", async () => {
+  const { env } = envOf();
+  delete env.RATE_LIMITER;
+  const logs: unknown[][] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => logs.push(args);
+  try {
+    const ip = "203.0.113.249";
+    const id = "1000000000000000199";
+    const res = await send(env, `/api/user/${id}`, { "cf-connecting-ip": ip });
+    assert.equal(res.status, 503);
+    const output = JSON.stringify(logs);
+    assert.match(output, /service binding not configured/);
+    assert.equal(output.includes(ip), false);
+    assert.equal(output.includes(id), false);
+  } finally {
+    console.error = original;
+  }
+});
+
 test("registration caps actual body bytes and input length before any lookup", async () => {
   const { env } = envOf();
   let reads = 0;

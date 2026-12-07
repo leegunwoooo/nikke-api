@@ -2057,13 +2057,13 @@ async function userProfile(c: Context) {
     const body = { intl_open_id: target.intlOpenId, nikke_area_id: areaId };
     const [basic, outpost, { charRef, avatarRef, stageRef, recycles }] = await Promise.all([
       gameApi("Game", "GetUserProfileBasicInfo", body),
-      gameApi("Game", "GetUserProfileOutpostInfo", body),
+      gameApi("Game", "GetUserProfileOutpostInfo", body).catch(() => null),
       loadProfileLookups(),
     ]);
     if (basic.code !== 0) return userUpstreamFailure(c, basic.code);
 
     const bi = (basic.data as any)?.basic_info ?? {};
-    const op = publicOutpost(outpost);
+    const op = outpost ? publicOutpost(outpost) : null;
 
     const corporations: Record<string, number> = {};
     for (const x of bi.corporation_character_counts ?? []) {
@@ -2113,7 +2113,7 @@ async function userProfile(c: Context) {
         createdAt: Number(bi.created_at) || null,
         lastActionAt: Number(bi.last_action_at) || null,
       },
-      outpost: op?.is_hide ? { isHidden: true } : {
+      outpost: op == null ? null : op.is_hide ? { isHidden: true } : {
         infraCoreLevel: op?.infra_core_level,
         outpostBattleLevel: op?.outpost_battle_level,
         synchroLevel: op?.synchro_level,

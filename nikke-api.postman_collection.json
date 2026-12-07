@@ -1450,7 +1450,7 @@
         {
           "name": "유저 프로필 (경로)",
           "request": {
-            "description": "매 요청에서 공개 상태 확인. Cache-Control: no-store. 숨김 전진기지는 outpost.isHidden=true만 반환. 업스트림 실패는 502 upstream lookup failed.",
+            "description": "매 요청에서 공개 상태 확인. Cache-Control: no-store. 전진기지 조회가 비공개이거나 불가능하면 outpost=null, 숨김 전진기지는 outpost.isHidden=true만 반환. 기본 프로필 업스트림 실패는 502 upstream lookup failed.",
             "method": "GET",
             "url": {
               "raw": "{{baseUrl}}/api/user/{{blablaid}}",
