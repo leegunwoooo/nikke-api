@@ -1332,6 +1332,8 @@ GET /api/user/<blablaid>                          # 경로로도 가능
 
 보유 니케 목록·개별 상세는 [GET /api/user/:blablaid/nikke](#get-apiuserblablaidnikke)를 사용하세요.
 
+숨김 전진기지는 프로필의 `outpost`에 `{"isHidden": true}`만 반환하며 로스터의 `areas[].outpost`는 `null`입니다. 사용자 조회의 업스트림 실패는 502 `{"error":"upstream lookup failed"}`로 응답하고 업스트림 숫자 코드가 있으면 `code`도 포함합니다. 조회 계정이 설정되지 않으면 503 `{"error":"blabla credentials not configured"}`를 반환합니다.
+
 ### 응답
 
 ```json
@@ -1638,16 +1640,16 @@ Content-Type: application/json
 {"url": "https://www.blablalink.com/user?openid=<base64>"}
 ```
 
-응답: `{"key": "u_…", "url": "https://nikke-api.pages.dev/mcp/u_…"}` — 링크가 실제 프로필로 해석되는지 서버가 한 번 조회해 검증한 뒤 발급합니다. 등록 정보만 저장되며 게임 토큰은 받지 않습니다(조회는 서버 계정으로 수행). 키별로 분당 60회 제한이 따로 적용됩니다.
+응답: `{"key": "u_…", "url": "https://nikke-api.pages.dev/mcp/u_…"}` — 링크가 실제 프로필로 해석되는지 서버가 한 번 조회해 검증한 뒤 발급합니다. 등록 정보만 저장되며 게임 토큰은 받지 않습니다(조회는 서버 계정으로 수행). 본문에는 `url` 또는 `blablaid`(base64 공유 ID 또는 숫자 ID)를 넣습니다. 본문은 최대 4,096바이트(초과 시 413), 각 입력 문자열은 최대 1,024자(JS UTF-16 기준, 초과 시 400)입니다. 등록과 개인 커넥터 연결은 각각 접속 IP별 분당 60회 제한을 적용합니다(초과 시 429). Rate Limit 서비스에 연결할 수 없으면 503을 반환합니다. 발급 URL과 MCP/llms.txt 안내 링크는 배포 시 설정한 공개 HTTPS 주소(`PUBLIC_ORIGIN`, 기본 `https://nikke-api.pages.dev`)를 사용합니다.
 
 ## 운영자 엔드포인트 `/admin/token`
 
 엣지(Cloudflare Worker)에만 있는 관리자용 엔드포인트입니다. `x-admin-token` 헤더로 인증합니다.
 
 - `GET /admin/token` — 저장된 조회 계정 상태(설정 여부·open_id·만료 시각, 토큰 값은 비노출)
-- `POST /admin/token` — BlablaLink `__ss_storage_ls_cache_login_meta__` JSON(또는 `{open_id, token, uid, channel_id, expires}`)을 받아 업스트림 `/api/user/Login`으로 **검증 성공 시에만** 저장. 이후 `/api/user/*`·MCP 조회에 즉시 반영(재배포 불필요)
+- `POST /admin/token` — BlablaLink `__ss_storage_ls_cache_login_meta__` JSON(또는 `{open_id, token, uid, channel_id, expires}`)을 받아 업스트림 `/api/user/Login`으로 **검증 성공 시에만** 저장. 이후 `/api/user/*`·MCP 조회에 재배포 없이 반영(다른 엣지 인스턴스에서는 60초 조회 메모와 KV 전파 시간 적용)
 
-엣지는 저장된 자격증명을 내부 헤더(`x-bla-creds`)로 오리진에만 주입하고, 클라이언트가 보낸 동명 헤더는 항상 제거합니다.
+엣지는 저장된 자격증명과 등록 프로필을 앱의 요청별 내부 바인딩으로 전달합니다. Node에서 실행할 때는 서버에 설정된 BLA_* 환경변수를 사용합니다.
 
 ## 이격 연결
 
@@ -1709,13 +1711,13 @@ GET /api/favorites/200101?lang=en
 
 ## 공통: 캐시 헤더
 
-응답은 데이터나 코드를 재배포할 때만 바뀌므로 성공(200) 응답에 다음 헤더가 붙습니다.
+정적 데이터의 성공(200) 응답에 다음 헤더가 붙습니다.
 
 - `Cache-Control: public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400`
 - `ETag: W/"..."` — 데이터 버전(`syncedAt`) + 빌드 ID(배포된 워커 번들의 내용 해시) + 요청 URL 기준. 코드만 배포해도 값이 바뀝니다. `If-None-Match`로 요청하면 변경이 없을 때 `304 Not Modified`를 반환합니다.
 - 조건부(304) 처리는 리소스가 실제로 존재하는 **200 응답에만** 적용됩니다 — 유효하지 않은 경로는 올바른 태그를내도 `404`를 반환합니다.
 
-`/api/user/*` 엔드포인트는 라이브 데이터(BlablaLink 업스트림 조회)라 캐시하지 않습니다 — 항상 `Cache-Control: no-store`가 붙고 ETag도 발급되지 않습니다.
+`/api/user`와 하위 경로는 매번 업스트림 공개 상태를 확인합니다. 사용자 API와 `/mcp`·`/llms.txt` 안내의 응답에는 `Cache-Control: no-store`가 붙고 엣지 캐시 및 ETag를 사용하지 않습니다. 공개 라이브 피드는 클라이언트에 `no-store`를 보내며 엣지에서 300초간 캐시합니다.
 
 ---
 

@@ -3,6 +3,8 @@
 import { createApp } from "./factory.js";
 import { fsStorage } from "./storage.js";
 
-const app = await createApp(fsStorage(process.env.NIKKE_DATA_DIR ?? "data/dist"));
+const app = await createApp(fsStorage(process.env.NIKKE_DATA_DIR ?? "data/dist"), {
+  publicOrigin: process.env.PUBLIC_ORIGIN,
+});
 export default app;
 export { makeNikkeMatchers, resolvePaging } from "./factory.js";

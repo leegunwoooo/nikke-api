@@ -6,19 +6,10 @@
 // game-proxy endpoints used by the ShiftyPad profile pages.
 
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash } from "node:crypto";
 
 const BASE = "https://api.blablalink.com";
 
-let cookieJar: string | null = null;
-// creds that produced the jar — a runtime credential refresh (KV via edge)
-// must not keep serving the old account's session cookies
-let jarCredsKey: string | null = null;
-let loggingIn: Promise<string> | null = null;
-
-// The lookup-account credentials may be refreshed at runtime through the
-// edge worker (KV -> x-bla-creds header, see worker/index.ts). They ride
-// this request-scoped context instead of a module variable so one request's
-// creds can never leak into another request. Env stays the fallback.
 export interface BlaCreds {
   open_id: string;
   token: string;
@@ -28,30 +19,12 @@ export interface BlaCreds {
 }
 export const blaCredsContext = new AsyncLocalStorage<BlaCreds>();
 
-// tests stub fetch per case — each stub needs a fresh upstream session
-export function resetBlaSession() {
-  cookieJar = null;
-  jarCredsKey = null;
-}
+export class BlaCredentialsUnavailable extends Error {}
 
-// x-bla-creds is base64 JSON set only by the edge — clients can set the same
-// header but it only affects their own request, so no secret is needed
-export function credsFromHeader(headerValue: string | null): BlaCreds | null {
-  if (!headerValue) return null;
-  try {
-    const j = JSON.parse(Buffer.from(headerValue, "base64").toString("utf8"));
-    if (!j.open_id || !j.token) return null;
-    return {
-      open_id: String(j.open_id),
-      token: String(j.token),
-      uid: String(j.uid ?? ""),
-      channel_id: Number(j.channel_id ?? 6),
-      expires: String(j.expires ?? ""),
-    };
-  } catch {
-    return null;
-  }
-}
+const sessions = new Map<string, Promise<string>>();
+const MAX_SESSIONS = 32;
+
+export const resetBlaSession = () => sessions.clear();
 
 const envCreds = (): BlaCreds | null =>
   process.env.BLA_OPEN_ID && process.env.BLA_TOKEN
@@ -68,9 +41,7 @@ const envCreds = (): BlaCreds | null =>
 // identity (e.g. its home server area), not a target player's
 export const accountCreds = () => blaCredsContext.getStore() ?? envCreds();
 
-async function doLogin(): Promise<string> {
-  const c = blaCredsContext.getStore() ?? envCreds();
-  if (!c) throw new Error("blabla credentials not configured");
+async function doLogin(c: BlaCreds): Promise<string> {
   const { open_id: openId, token } = c;
   const res = await fetch(`${BASE}/api/user/Login`, {
     method: "POST",
@@ -89,26 +60,22 @@ async function doLogin(): Promise<string> {
     .getSetCookie()
     .map((s) => s.split(";")[0])
     .filter(Boolean);
-  const j = (await res.json()) as { code?: number; msg?: string };
-  if (j.code !== 0 || !cookies.length) {
-    // ret=11002 "Inner token is invalid" = the stored Level Infinite token in
-    // BLA_TOKEN expired — the fix is env vars, not this request path.
-    const hint = /token|expire/i.test(j.msg ?? "")
-      ? " (BLA_* credentials expired — refresh from blablalink localStorage)"
-      : "";
-    throw new Error(`blabla login failed: ${j.msg ?? res.status}${hint}`);
-  }
-  cookieJar = cookies.join("; ");
-  jarCredsKey = `${c.open_id}:${c.token}`;
-  return cookieJar;
+  const j = (await res.json()) as { code?: number };
+  if (j.code !== 0 || !cookies.length) throw new Error("blabla login failed");
+  return cookies.join("; ");
 }
 
-function login(): Promise<string> {
-  const c = blaCredsContext.getStore() ?? envCreds();
-  const key = c ? `${c.open_id}:${c.token}` : null;
-  if (cookieJar && jarCredsKey === key) return Promise.resolve(cookieJar);
-  cookieJar = null;
-  return (loggingIn ??= doLogin().finally(() => (loggingIn = null)));
+function login(creds: BlaCreds, key: string): Promise<string> {
+  const existing = sessions.get(key);
+  if (existing) return existing;
+
+  if (sessions.size >= MAX_SESSIONS) sessions.delete(sessions.keys().next().value!);
+  const pending = doLogin(creds).catch((error: unknown) => {
+    if (sessions.get(key) === pending) sessions.delete(key);
+    throw error;
+  });
+  sessions.set(key, pending);
+  return pending;
 }
 
 export interface GameResponse<T = unknown> {
@@ -125,11 +92,17 @@ const RATE_LIMIT_CODES = new Set([212000]);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function post<T>(path: string, body: Record<string, unknown>): Promise<GameResponse<T>> {
+  const creds = accountCreds();
+  if (!creds) throw new BlaCredentialsUnavailable("blabla credentials not configured");
+  const key = createHash("sha256").update(
+    JSON.stringify([creds.open_id, creds.token, creds.uid, creds.channel_id, creds.expires]),
+  ).digest("hex");
   let limited: GameResponse<T> | null = null;
   for (let attempt = 0; attempt < 4; attempt++) {
     if (attempt > 0) await sleep(400 * 2 ** (attempt - 1) + Math.random() * 200);
     for (let i = 0; i < 2; i++) {
-      const cookie = await login();
+      const session = login(creds, key);
+      const cookie = await session;
       const r = await fetch(`${BASE}${path}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Cookie: cookie },
@@ -137,7 +110,8 @@ async function post<T>(path: string, body: Record<string, unknown>): Promise<Gam
       });
       const j = (await r.json()) as GameResponse<T>;
       if (j.code === 300001 || j.code === 300004) {
-        cookieJar = null; // session expired — retry once with fresh login
+        // A slow rejection from an expired session cannot invalidate its replacement.
+        if (sessions.get(key) === session) sessions.delete(key);
         continue;
       }
       if (RATE_LIMIT_CODES.has(j.code ?? -1)) {

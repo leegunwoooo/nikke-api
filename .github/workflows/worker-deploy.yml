@@ -44,4 +44,5 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy pages-proxy --project-name=nikke-api --commit-dirty=true
+          workingDirectory: pages-proxy
+          command: pages deploy . --project-name=nikke-api --commit-dirty=true

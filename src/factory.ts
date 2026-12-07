@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { cors } from "hono/cors";
 import path from "node:path";
-import { cacheHeaders } from "./cache.js";
+import { cacheHeaders, USER_PATH } from "./cache.js";
 import { cdnUrl } from "./cdn.js";
 import { burstVoiceFor, getBurstCutscene, withBurstCutscenes, withBurstVoices, type DetailVoice } from "./burst.js";
 import { createBurstViewer } from "./burst-viewer.js";
@@ -11,8 +11,9 @@ import { buildFamilies } from "./family.js";
 import { favoriteRouteEntries, ROUTE_COVERAGE_CHAPTER, ROUTE_SOURCES, STORY_ROUTE } from "./story-route.js";
 import { SCENE_CATEGORIES } from "./scene-categories.js";
 import { fieldsOf, LOCALES, localize, pickFields } from "./fields.js";
-import { accountCreds, blaCredsContext, credsFromHeader, decodeOpenid, gameApi, gameApiDirect, playerInfo } from "./blabla.js";
-import { createNikkeMcp, requestOrigin } from "./mcp.js";
+import { accountCreds, BlaCredentialsUnavailable, blaCredsContext, type BlaCreds, decodeOpenid, gameApi, gameApiDirect, playerInfo } from "./blabla.js";
+import { createNikkeMcp } from "./mcp.js";
+import { publicOrigin } from "./public-origin.js";
 import { llmsTxt, mcpGuide, type ToolInfo } from "./llms.js";
 import { buildOpenapi } from "./openapi.js";
 import { favLevelBase } from "./favorite-level.js";
@@ -92,7 +93,13 @@ export function makeNikkeMatchers(charRef: (nameCode?: number | null) => any) {
     !query ? true : matchesNikkeId(query, ch) || matchesNikkeName(query, ch);
   return { matchesNikkeId, matchesNikkeName, matchesNikke };
 }
-export async function createApp(storage: Storage, options: { buildId?: string } = {}) {
+interface InternalBindings {
+  blaCreds?: BlaCreds;
+  boundBlablaid?: string;
+}
+
+export async function createApp(storage: Storage, options: { buildId?: string; publicOrigin?: string } = {}) {
+  const origin = publicOrigin(options.publicOrigin);
 interface CharacterData {
   count: number;
   syncedAt: string;
@@ -593,15 +600,14 @@ const wantsLang = (c: Context) => {
   return l != null && LOCALES.has(l);
 };
 
-const app = new Hono();
+const app = new Hono<{ Bindings: InternalBindings }>();
 app.use("*", cors());
 // a code deploy has to change the ETag too, not just a data deploy
 app.use("*", cacheHeaders(options.buildId ? `${characterData.syncedAt}|${options.buildId}` : characterData.syncedAt));
 
-// edge-injected upstream credentials (worker/index.ts) — request-scoped so a
-// forged header can only affect the request that carries it
+// Hono bindings are supplied by the in-process Worker or MCP caller.
 app.use("*", (c, next) => {
-  const creds = credsFromHeader(c.req.header("x-bla-creds") ?? null);
+  const creds = c.env?.blaCreds;
   return creds ? blaCredsContext.run(creds, next) : next();
 });
 
@@ -2024,6 +2030,21 @@ app.get("/api/user/:blablaid/nikke/:nameOrId", userNikkeDetail);
 app.get("/api/user/:blablaid/nikke-builds", userNikkeBuilds);
 app.get("/api/user/:blablaid/roster", userRoster);
 
+class UserUpstreamError extends Error {
+  constructor(readonly code: number) { super("upstream lookup failed"); }
+}
+
+const userUpstreamFailure = (c: Context, code?: number) =>
+  c.json({ error: "upstream lookup failed", code: Number.isFinite(code) ? code : undefined }, 502);
+
+const userException = (c: Context, error: unknown) =>
+  error instanceof BlaCredentialsUnavailable
+    ? c.json({ error: "blabla credentials not configured" }, 503)
+    : userUpstreamFailure(c, error instanceof UserUpstreamError ? error.code : undefined);
+
+const publicOutpost = (response: { code: number; data: unknown }) =>
+  response.code === 0 ? ((response.data as any)?.outpost_info ?? null) : null;
+
 async function userProfile(c: Context) {
   const q = openidInput(c);
   const target = decodeOpenid(q);
@@ -2031,7 +2052,7 @@ async function userProfile(c: Context) {
   try {
     const resolved = await resolveAreaId(c, target.intlOpenId);
     if ("error" in resolved)
-      return c.json({ error: resolved.error, code: resolved.code }, 502);
+      return userUpstreamFailure(c, resolved.code);
     const areaId = resolved.areaId;
     const body = { intl_open_id: target.intlOpenId, nikke_area_id: areaId };
     const [basic, outpost, { charRef, avatarRef, stageRef, recycles }] = await Promise.all([
@@ -2039,10 +2060,10 @@ async function userProfile(c: Context) {
       gameApi("Game", "GetUserProfileOutpostInfo", body),
       loadProfileLookups(),
     ]);
-    if (basic.code !== 0) throw new Error(basic.msg ?? `profile error ${basic.code}`);
+    if (basic.code !== 0) return userUpstreamFailure(c, basic.code);
 
     const bi = (basic.data as any)?.basic_info ?? {};
-    const op = (outpost.data as any)?.outpost_info ?? {};
+    const op = publicOutpost(outpost);
 
     const corporations: Record<string, number> = {};
     for (const x of bi.corporation_character_counts ?? []) {
@@ -2092,28 +2113,26 @@ async function userProfile(c: Context) {
         createdAt: Number(bi.created_at) || null,
         lastActionAt: Number(bi.last_action_at) || null,
       },
-      outpost: {
-        infraCoreLevel: op.infra_core_level,
-        outpostBattleLevel: op.outpost_battle_level,
-        synchroLevel: op.synchro_level,
-        synchroSlotsUsed: op.synchro_nonempty_slot_count,
-        jukeboxCount: op.jukebox_count,
-        tacticAcademy: { class: op.tactic_academy_class, lesson: op.tactic_academy_lesson },
-        recycleRoom: (op.recycle_room_researches ?? []).map((r: any) => ({
+      outpost: op?.is_hide ? { isHidden: true } : {
+        infraCoreLevel: op?.infra_core_level,
+        outpostBattleLevel: op?.outpost_battle_level,
+        synchroLevel: op?.synchro_level,
+        synchroSlotsUsed: op?.synchro_nonempty_slot_count,
+        jukeboxCount: op?.jukebox_count,
+        tacticAcademy: { class: op?.tactic_academy_class, lesson: op?.tactic_academy_lesson },
+        recycleRoom: (op?.recycle_room_researches ?? []).map((r: any) => ({
           tid: r.tid,
           type: recycles.get(r.tid)?.type ?? null,
           subType: recycles.get(r.tid)?.subType ?? null,
           level: r.lv,
           exp: r.exp,
         })),
-        memorials: op.memorial_counts ?? [],
-        isHidden: !!op.is_hide,
+        memorials: op?.memorial_counts ?? [],
+        isHidden: false,
       },
     });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    const status = msg.includes("not configured") ? 503 : 502;
-    return c.json({ error: msg }, status);
+    return userException(c, e);
   }
 }
 
@@ -2133,7 +2152,7 @@ async function resolveAreaId(c: Context, intlOpenId: string) {
   if (q && /^\d+$/.test(q)) return { areaId: Number(q) };
   const info = await playerInfo<{ area_id?: string }>(intlOpenId);
   if (info.code === 0 && info.data) return { areaId: Number(info.data.area_id ?? 0) };
-  return { error: info.msg ?? "lookup failed", code: info.code };
+  return { error: true, code: info.code };
 }
 
 // shared helper for the user-nikke routes: resolve the profile target
@@ -2144,14 +2163,14 @@ async function loadOwnedNikkes(c: Context) {
   if (!target) return { error: c.json({ error: "invalid blablaid" }, 400) };
   const resolved = await resolveAreaId(c, target.intlOpenId);
   if ("error" in resolved)
-    return { error: c.json({ error: resolved.error, code: resolved.code }, 502) };
+    return { error: userUpstreamFailure(c, resolved.code) };
   const body = { intl_open_id: target.intlOpenId, nikke_area_id: resolved.areaId };
   const chars = await gameApi("Game", "GetUserCharacters", body);
   if (chars.code !== 0)
     return {
       error: ROSTER_PRIVATE_CODES.has(chars.code)
         ? c.json({ error: "nikke list is private", reason: "private" }, 404)
-        : c.json({ error: chars.msg ?? "upstream error", code: chars.code }, 502),
+        : userUpstreamFailure(c, chars.code),
     };
   const owned = ((chars.data as any)?.characters ?? []) as any[];
   return { body, owned };
@@ -2193,9 +2212,7 @@ async function userNikkeList(c: Context) {
       .sort((a, b) => b.combat - a.combat);
     return c.json({ count: nikkes.length, nikkes: pickFields(nikkes, fieldsOf(c)) });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    const status = msg.includes("not configured") ? 503 : 502;
-    return c.json({ error: msg }, status);
+    return userException(c, e);
   }
 }
 
@@ -2250,7 +2267,7 @@ async function userNikkeDetail(c: Context) {
       ...res.body,
       name_codes: [ch.name_code],
     });
-    if (details.code !== 0) throw new Error(details.msg ?? `detail error ${details.code}`);
+    if (details.code !== 0) throw new UserUpstreamError(details.code);
     const detailByCode = new Map<number, any>(
       ((details.data as any)?.character_details ?? []).map((x: any) => [x.name_code, x]),
     );
@@ -2264,9 +2281,7 @@ async function userNikkeDetail(c: Context) {
       ),
     );
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    const status = msg.includes("not configured") ? 503 : 502;
-    return c.json({ error: msg }, status);
+    return userException(c, e);
   }
 }
 
@@ -2319,7 +2334,7 @@ async function userNikkeBuilds(c: Context) {
     for (let i = 0; i < codes.length; i += ROSTER_DETAIL_BATCH) chunks.push(codes.slice(i, i + ROSTER_DETAIL_BATCH));
     const details = await mapLimit(chunks, 3, async (name_codes) => {
       const d = await gameApi("Game", "GetUserCharacterDetails", { ...res.body, name_codes });
-      if (d.code !== 0) throw new Error(d.msg ?? `detail error ${d.code}`);
+      if (d.code !== 0) throw new UserUpstreamError(d.code);
       return d.data as any;
     });
     const detailByCode = new Map<number, any>(
@@ -2342,9 +2357,7 @@ async function userNikkeBuilds(c: Context) {
       ...(ambiguous.length ? { ambiguous } : {}),
     });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    const status = msg.includes("not configured") ? 503 : 502;
-    return c.json({ error: msg }, status);
+    return userException(c, e);
   }
 }
 
@@ -2387,7 +2400,6 @@ interface RosterArea {
 }
 interface RosterFail {
   failedCode: number;
-  failedMsg: string;
 }
 
 async function collectRosterArea(openid: string, area: number): Promise<RosterArea | RosterFail> {
@@ -2396,13 +2408,16 @@ async function collectRosterArea(openid: string, area: number): Promise<RosterAr
   const characters =
     roster.code === 0 ? ((roster.data as any)?.characters ?? null) : null;
   if (!characters?.length)
-    return { failedCode: roster.code ?? 0, failedMsg: roster.msg ?? "" };
+    return { failedCode: roster.code ?? 0 };
 
   const codes = characters.map((x: any) => x.name_code);
   // outpost needs a separate privacy toggle upstream — absence is normal,
   // and it overlaps the detail chunks instead of adding a serial round-trip
   const outpostP = gameApi("Game", "GetUserProfileOutpostInfo", body)
-    .then((info) => (info.code === 0 ? ((info.data as any)?.outpost_info ?? null) : null))
+    .then((info) => {
+      const outpost = publicOutpost(info);
+      return outpost?.is_hide ? null : outpost;
+    })
     .catch(() => null);
   const chunks: any[][] = [];
   for (let i = 0; i < codes.length; i += ROSTER_DETAIL_BATCH)
@@ -2413,10 +2428,7 @@ async function collectRosterArea(openid: string, area: number): Promise<RosterAr
   const details: unknown[] = [];
   const stateEffects: unknown[] = [];
   for (const chunk of results) {
-    if (chunk.code !== 0)
-      throw new Error(
-        `GetUserCharacterDetails failed: ${chunk.code} ${chunk.msg ?? ""}`,
-      );
+    if (chunk.code !== 0) throw new UserUpstreamError(chunk.code);
     details.push(...((chunk.data as any)?.character_details ?? []));
     stateEffects.push(...((chunk.data as any)?.state_effects ?? []));
   }
@@ -2442,22 +2454,13 @@ async function userRoster(c: Context) {
       const failures = results as RosterFail[];
       if (failures.some((f) => ROSTER_PRIVATE_CODES.has(f.failedCode)))
         return c.json({ error: "nikke list is private", reason: "private" }, 404);
-      const first = failures[0]!;
-      return c.json(
-        {
-          error: `upstream lookup failed (${first.failedCode} ${first.failedMsg})`,
-          code: first.failedCode,
-        },
-        502,
-      );
+      return userUpstreamFailure(c, failures[0]!.failedCode);
     }
     return c.json(
       pickFields({ intlOpenId: target.intlOpenId, areas }, fieldsOf(c)),
     );
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    const status = msg.includes("not configured") ? 503 : 502;
-    return c.json({ error: msg }, status);
+    return userException(c, e);
   }
 }
 
@@ -2470,7 +2473,10 @@ app.get("/api/cdn", (c) => {
 app.get("/openapi.json", (c) => c.json(buildOpenapi(characterData.version ?? "0.0.0")));
 
 // MCP endpoint for ChatGPT/Claude connectors — tools wrap the GET routes above
-const mcp = createNikkeMcp(async (p) => app.request(p), characterData.version ?? "0.0.0");
+const mcpFor = (bindings?: InternalBindings) =>
+  createNikkeMcp(async (p) => app.request(p, undefined, bindings),
+    characterData.version ?? "0.0.0", origin, bindings?.boundBlablaid);
+const mcp = mcpFor();
 
 // tool names/descriptions for the plain-text guide, read once from the server itself
 let toolInfo: Promise<ToolInfo[]> | undefined;
@@ -2494,20 +2500,20 @@ app.get("/mcp", async (c, next) => {
   if ((c.req.header("accept") ?? "").includes("text/event-stream")) return next();
   c.header("Vary", "Accept"); // no-store comes from cacheHeaders (see cache.ts)
   c.header("Link", '</llms.txt>; rel="describedby"');
-  return c.body(mcpGuide(requestOrigin(c.req.raw), await listTools()), 200, { "Content-Type": "text/markdown; charset=utf-8" });
+  return c.body(mcpGuide(origin, await listTools()), 200, { "Content-Type": "text/markdown; charset=utf-8" });
 });
-app.all("/mcp", (c) => mcp.fetch(c.req.raw));
+app.all("/mcp", (c) => (c.env ? mcpFor(c.env) : mcp).fetch(c.req.raw));
 
-app.get("/llms.txt", (c) => {
-  c.header("Cache-Control", "public, max-age=3600");
-  return c.body(llmsTxt(requestOrigin(c.req.raw)), 200, { "Content-Type": "text/markdown; charset=utf-8" });
-});
+app.get("/llms.txt", (c) =>
+  c.body(llmsTxt(origin), 200, { "Content-Type": "text/markdown; charset=utf-8" }),
+);
 
 app.notFound((c) => c.json({ error: "not found" }, 404));
 
 // unhandled route errors still come back as JSON — a bare exception would
 // otherwise surface as an empty/non-JSON 500
 app.onError((err, c) => {
+  if (USER_PATH(c.req.path)) return c.json({ error: "internal error" }, 500, { "Cache-Control": "no-store" });
   console.error(`[api] ${c.req.method} ${c.req.path}: ${err?.message ?? err}`);
   return c.json({ error: "internal error" }, 500);
 });

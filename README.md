@@ -200,9 +200,9 @@ GET /api/favorites/200101?lang=ja
 
 ### 캐시
 
-모든 200 응답에 `Cache-Control: public, max-age=3600, s-maxage=86400`과 `ETag`가 붙습니다. `If-None-Match`로 재요청하면 304로 응답 본문을 생략합니다 — 응답은 배포 시에만 바뀌므로 캐시해도 안전합니다. 엣지 캐시 키와 `ETag`에는 데이터 버전과 워커 번들의 내용 해시가 함께 들어가, 데이터나 코드 중 하나만 배포해도 새 응답을 받습니다. 단 `/burst-assets/<revision>/…`는 경로에 ArtHub 리비전이 고정돼 있어 버전 없이 경로로만 캐시합니다. 304는 실제 200 응답에만 적용되며, 없는 경로는 항상 404입니다.
+정적 데이터의 200 응답에 `Cache-Control: public, max-age=3600, s-maxage=86400`과 `ETag`가 붙습니다. `If-None-Match`로 재요청하면 304로 응답 본문을 생략합니다 — 응답은 배포 시에만 바뀌므로 캐시해도 안전합니다. 엣지 캐시 키와 `ETag`에는 데이터 버전과 워커 번들의 내용 해시가 함께 들어가, 데이터나 코드 중 하나만 배포해도 새 응답을 받습니다. 단 `/burst-assets/<revision>/…`는 경로에 ArtHub 리비전이 고정돼 있어 버전 없이 경로로만 캐시합니다. 304는 실제 200 응답에만 적용되며, 없는 경로는 항상 404입니다.
 
-단 `/api/user/*`는 실시간 조회라 캐시하지 않습니다 (`Cache-Control: no-store`, ETag 없음).
+사용자 API(/api/user 및 하위 경로)는 매번 업스트림의 공개 상태를 확인합니다. 사용자 응답과 /mcp·/llms.txt 안내는 엣지와 클라이언트 모두에서 no-store이며 ETag를 발급하지 않습니다. 공개 피드(/api/codes, 스테이지 클리어 랭킹)는 엣지에서 300초간 캐시합니다.
 
 ## MCP (ChatGPT / Claude 연결)
 
@@ -215,6 +215,8 @@ https://nikke-api.pages.dev/mcp
 클라이언트별 연결 방법, 도구 목록, 문제 해결은 [docs/mcp.md](docs/mcp.md)에 있습니다.
 
 자기 BlablaLink 공유 링크를 `POST /mcp/register`에 한 번 등록하면 개인 커넥터 URL(`/mcp/u/<key>`)을 받습니다 — 그 주소로 연결하면 `get_user_*` 도구가 링크 입력 없이 내 프로필을 바로 조회합니다.
+
+자체 호스팅에서는 서버 또는 Worker의 `PUBLIC_ORIGIN`을 공개 HTTPS 주소로 설정합니다. 개인 커넥터 발급은 Cloudflare 엣지에서 지원합니다. Pages를 운영하려면 [배포 순서](docs/edge-rate-limit.md)에 따라 서비스 바인딩의 대상 Worker를 먼저 준비해야 합니다.
 
 ## API 문서
 

@@ -87,6 +87,7 @@ function envOf(seed: Record<string, string> = {}) {
     kv,
     env: {
       DIST_HOST,
+      RATE_LIMITER: { limit: async () => ({ success: true }) },
       AREA_KV: {
         get: async (k: string) => kv.get(k) ?? null,
         put: async (k: string, v: string) => void kv.set(k, v),
@@ -96,11 +97,11 @@ function envOf(seed: Record<string, string> = {}) {
 }
 
 // runs one request and waits for its waitUntil work (edge put, KV write)
-async function send(env: any, pathAndQuery: string, headers: Record<string, string> = {}) {
+async function send(env: any, pathAndQuery: string, headers: Record<string, string> = {}, init?: RequestInit) {
   const pending: Promise<unknown>[] = [];
   const ctx = { waitUntil: (p: Promise<unknown>) => void pending.push(p) } as any;
   const res: Response = await worker.fetch(
-    new Request(`https://api.test${pathAndQuery}`, { headers }),
+    new Request(`https://api.test${pathAndQuery}`, { headers, ...init }),
     env,
     ctx,
   );
@@ -226,13 +227,11 @@ test("a caller's ?area= is never remembered", async () => {
   }
 });
 
-// a corrupted creds value must read as "not configured" — btoa() of a
-// non-Latin1 string throws, which used to 500 every user/mcp request
 test("corrupted creds in KV never 500 a request", async () => {
   const id = "1000000000000000008";
   const stub = stubFetch();
   try {
-    for (const raw of ["not json", JSON.stringify({ open_id: "한글", token: "한글" })]) {
+    for (const raw of ["not json", JSON.stringify({ open_id: "missing-token" })]) {
       resetWorkerMemos();
       const { env } = envOf({ "bla:creds": raw });
       const res = await send(env, `/api/user/${id}`);
@@ -401,34 +400,66 @@ test("concurrent misses coalesce into a single origin fetch", async () => {
   }
 });
 
-// an upstream failure on a live path answers the last good copy, not the error
-test("a failed live refresh serves the stale shadow copy", async () => {
-  const id = "1000000000000000010";
-  let fail = false;
-  const stub = stubFetch();
+test("profile and roster ignore legacy cache entries after a privacy change", async () => {
+  resetWorkerMemos();
+  const path = "/api/user/1000000000000000010";
+  let isPublic = true;
+  const stub = stubFetch(() => isPublic
+    ? { code: 0, characters: [{ name_code: 1 }] }
+    : { code: 1301002 });
   const inner = globalThis.fetch;
-  globalThis.fetch = (async (input: any, init?: any) => {
-    const url = String(input?.url ?? input);
-    if (fail && url.includes("GetUserProfileBasicInfo")) return new Response("down", { status: 500 });
+  globalThis.fetch = (async (input, init) => {
+    if (!isPublic && String(input).includes("GetUserProfileBasicInfo"))
+      return Response.json({ code: 1301002, msg: "private profile" });
     return inner(input, init);
   }) as typeof fetch;
+  const cache = (globalThis as any).caches.default;
+  const match = cache.match;
+  const matched: string[] = [];
+  cache.match = async (key: Request) => {
+    matched.push(key.url);
+    return Response.json({ legacy: true });
+  };
   try {
     const { env } = envOf();
-    const ok = await send(env, `/api/user/${id}`);
-    assert.equal(ok.status, 200);
+    for (const route of [path, path + "/roster"]) {
+      const res = await send(env, route);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get("cache-control"), "no-store");
+      assert.equal(res.headers.get("etag"), null);
+      assert.equal(res.headers.get("x-edge-cache"), "PASS");
+    }
+    isPublic = false;
+    const profile = await send(env, path);
+    assert.equal(profile.status, 502);
+    assert.deepEqual(await profile.json(), { error: "upstream lookup failed", code: 1301002 });
+    const roster = await send(env, path + "/roster");
+    assert.equal(roster.status, 404);
+    assert.deepEqual(await roster.json(), { error: "nikke list is private", reason: "private" });
+    assert.deepEqual(matched, []);
+  } finally {
+    cache.match = match;
+    stub.restore();
+  }
+});
 
-    // expire the fresh copy — only the __stale shadow remains
-    for (const k of [...edge.keys()])
-      if (k.includes(`/api/user/${id}`) && !k.includes("__stale")) edge.delete(k);
-
-    fail = true;
-    const res = await send(env, `/api/user/${id}`);
+test("public feeds still serve stale data after an upstream failure", async () => {
+  resetWorkerMemos();
+  edge.clear();
+  const stub = stubFetch();
+  const inner = globalThis.fetch;
+  try {
+    const { env } = envOf();
+    assert.equal((await send(env, "/api/codes")).status, 200);
+    for (const k of edge.keys()) if (!k.includes("__stale")) edge.delete(k);
+    globalThis.fetch = (async (input, init) => {
+      if (String(input).includes("GetCdkRedemption")) return Response.json({ code: 1 });
+      return inner(input, init);
+    }) as typeof fetch;
+    const res = await send(env, "/api/codes");
     assert.equal(res.status, 200);
     assert.equal(res.headers.get("x-edge-cache"), "STALE");
-    const body = (await res.json()) as any;
-    assert.equal(body.profile?.nickname ?? body.nickname, "t");
   } finally {
-    fail = false;
     stub.restore();
   }
 });
@@ -489,7 +520,9 @@ test("a creds lookup failure does not wedge the cache key", async () => {
       return realGet(k);
     };
 
-    await assert.rejects(send(env, `/api/user/${id}`), /kv down/);
+    const failure = await send(env, "/api/user/" + id);
+    assert.equal(failure.status, 500);
+    assert.deepEqual(await failure.json(), { error: "internal error" });
 
     failCreds = false;
     const res = await Promise.race([
@@ -498,6 +531,119 @@ test("a creds lookup failure does not wedge the cache key", async () => {
     ]);
     assert.equal((res as Response).status, 200);
   } finally {
+    stub.restore();
+  }
+});
+
+const { default: limitService } = await import("../worker/rate-limit/index.js");
+
+test("Pages limiter blocks KV reads and registration body parsing across instances", async () => {
+  resetWorkerMemos();
+  const seen = new Set<string>();
+  const service = {
+    fetch: (request: Request) => limitService.fetch(request, {
+      RATE_LIMITER: {
+        limit: async ({ key }) => {
+          const success = !seen.has(key);
+          seen.add(key);
+          return { success };
+        },
+      },
+    }),
+  };
+  let reads = 0;
+  const first = envOf().env;
+  const second = envOf().env;
+  for (const env of [first, second]) {
+    delete env.RATE_LIMITER;
+    env.RATE_LIMIT_SERVICE = service;
+    env.AREA_KV.get = async () => (++reads, null);
+  }
+  const ip = { "cf-connecting-ip": "203.0.113.25" };
+  assert.equal((await send(first, "/mcp/u/u_missing", ip)).status, 404);
+  assert.equal(reads, 1);
+  assert.equal((await send(second, "/mcp/u/u_missing", ip)).status, 429);
+  assert.equal((await send(first, "/mcp/register", ip, { method: "POST", body: "{}" })).status, 400);
+  const request = new Request("https://api.test/mcp/register", {
+    method: "POST", headers: ip, body: JSON.stringify({ blablaid: "12345" }),
+  });
+  const denied = await worker.fetch(request, second, { waitUntil() {}, passThroughOnException() {} });
+  assert.equal(denied.status, 429);
+  assert.equal(request.bodyUsed, false);
+  seen.add(ip["cf-connecting-ip"]);
+  assert.equal((await send(second, "/api/user/12345", ip)).status, 429);
+  assert.equal(reads, 1);
+
+  delete second.RATE_LIMIT_SERVICE;
+  assert.equal((await send(second, "/api/user/12345", ip)).status, 503);
+  assert.equal(reads, 1);
+});
+
+test("registration caps actual body bytes and input length before any lookup", async () => {
+  const { env } = envOf();
+  let reads = 0;
+  env.AREA_KV.get = async () => (++reads, null);
+  const post = (body: string, headers = {}) => send(env, "/mcp/register", headers, { method: "POST", body });
+  assert.equal((await post("{}", { "content-length": "4097" })).status, 413);
+  assert.equal((await post(JSON.stringify({ url: "x".repeat(4096) }))).status, 413);
+  assert.equal((await post(JSON.stringify({ url: "x".repeat(1025) }))).status, 400);
+  assert.equal((await post(JSON.stringify({ url: "12345", blablaid: "x".repeat(1025) }))).status, 400);
+  assert.equal(reads, 0);
+});
+
+test("registration accepts IDs and share links and issues a working connector on the public origin", async () => {
+  resetWorkerMemos();
+  const stub = stubFetch();
+  try {
+    const { env } = envOf();
+    const target = "1000000000000000042";
+    const base64 = btoa("29080-" + target);
+    for (const input of [
+      { blablaid: target },
+      { blablaid: base64 },
+      { url: "https://www.blablalink.com/user?openid=" + encodeURIComponent(base64) },
+    ]) {
+      const response = await send(env, "/mcp/register", {
+        "content-type": "application/json", "x-forwarded-host": "proxy.example",
+      }, { method: "POST", body: JSON.stringify(input) });
+      assert.equal(response.status, 200);
+      const registration = await response.json() as { url: string; key: string };
+      assert.equal(registration.url, "https://nikke-api.pages.dev/mcp/u/" + registration.key);
+      const connector = await send(env, new URL(registration.url).pathname, {
+        "content-type": "application/json", accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2025-06-18",
+      }, {
+        method: "POST",
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: {
+          name: "get_user_profile", arguments: {},
+        } }),
+      });
+      assert.equal(connector.status, 200);
+      const data = (await connector.text()).split("\n").find((line) => line.startsWith("data: "));
+      assert.equal(JSON.parse(data!.slice(6)).result.structuredContent.intlOpenId, target);
+    }
+  } finally {
+    stub.restore();
+  }
+});
+
+test("edge guide responses skip old cache entries and use the configured public origin", async () => {
+  const stub = stubFetch();
+  const cache = (globalThis as any).caches.default;
+  const match = cache.match;
+  let matches = 0;
+  cache.match = async () => (++matches, new Response("legacy"));
+  try {
+    const { env } = envOf();
+    for (const route of ["/llms.txt", "/mcp"]) {
+      const response = await send(env, route, { "x-forwarded-host": "proxy.example" });
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.match(await response.text(), /https:\/\/nikke-api\.pages\.dev/);
+    }
+    assert.equal(matches, 0);
+  } finally {
+    cache.match = match;
     stub.restore();
   }
 });

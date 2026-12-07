@@ -6,7 +6,7 @@ name: Docs site
 # Needs repo secrets CLOUDFLARE_API_TOKEN (Pages: Edit) and CLOUDFLARE_ACCOUNT_ID.
 # Optional repo variables: DOCS_PAGES_PROJECT (default nikke-api-docs) and
 # DOCS_SITE_URL (canonical site root, default https://<project>.pages.dev/).
-# Without the secrets the site is still built (so PRs check it), just not deployed.
+# The site still builds without the secrets. Add [skip docs preview] to a PR body to build without deploying its preview.
 
 on:
   push:
@@ -81,7 +81,7 @@ jobs:
 
       - name: Deploy to Cloudflare Pages
         id: deploy
-        if: steps.creds.outputs.ok == 'true'
+        if: steps.creds.outputs.ok == 'true' && !contains(github.event.pull_request.body || '', '[skip docs preview]')
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -89,5 +89,5 @@ jobs:
           command: pages deploy site/.vitepress/dist --project-name=${{ env.PROJECT }} --branch=${{ github.head_ref || github.ref_name }} --commit-dirty=true
 
       - name: Summary
-        if: steps.creds.outputs.ok == 'true'
+        if: steps.deploy.outcome == 'success'
         run: echo "Deployed → ${{ steps.deploy.outputs.deployment-url }}" >> "$GITHUB_STEP_SUMMARY"

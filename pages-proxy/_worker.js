@@ -4,162 +4,6 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
-// node_modules/hono/dist/compose.js
-var compose = (middleware, onError, onNotFound) => {
-  return (context, next) => {
-    let index = -1;
-    return dispatch(0);
-    async function dispatch(i) {
-      if (i <= index) {
-        throw new Error("next() called multiple times");
-      }
-      index = i;
-      let res;
-      let isError = false;
-      let handler;
-      if (middleware[i]) {
-        handler = middleware[i][0][0];
-        context.req.routeIndex = i;
-      } else {
-        handler = i === middleware.length && next || void 0;
-      }
-      if (handler) {
-        try {
-          res = await handler(context, () => dispatch(i + 1));
-        } catch (err) {
-          if (err instanceof Error && onError) {
-            context.error = err;
-            res = await onError(err, context);
-            isError = true;
-          } else {
-            throw err;
-          }
-        }
-      } else {
-        if (context.finalized === false && onNotFound) {
-          res = await onNotFound(context);
-        }
-      }
-      if (res && (context.finalized === false || isError)) {
-        context.res = res;
-      }
-      return context;
-    }
-  };
-};
-
-// node_modules/hono/dist/request/constants.js
-var GET_MATCH_RESULT = /* @__PURE__ */ Symbol();
-
-// node_modules/hono/dist/utils/buffer.js
-var bufferToFormData = (arrayBuffer, contentType) => {
-  const response = new Response(arrayBuffer, {
-    headers: {
-      // Normalize the media type (case-insensitive) while keeping parameters like the boundary
-      "Content-Type": contentType.replace(/^[^;]+/, (mediaType) => mediaType.toLowerCase())
-    }
-  });
-  return response.formData();
-};
-
-// node_modules/hono/dist/utils/body.js
-var MAX_NESTING_DEPTH = 32;
-var MAX_NESTED_OBJECTS = 1e4;
-var isRawRequest = (request) => "headers" in request;
-var parseBody = async (request, options = /* @__PURE__ */ Object.create(null)) => {
-  const { all = false, dot = false } = options;
-  const headers = isRawRequest(request) ? request.headers : request.raw.headers;
-  const contentType = headers.get("Content-Type");
-  const mediaType = contentType?.split(";")[0].trim().toLowerCase();
-  if (mediaType === "multipart/form-data" || mediaType === "application/x-www-form-urlencoded") {
-    return parseFormData(request, { all, dot });
-  }
-  return {};
-};
-async function parseFormData(request, options) {
-  if (!isRawRequest(request) && request.bodyCache.formData) {
-    return convertFormDataToBodyData(
-      await request.bodyCache.formData,
-      options
-    );
-  }
-  const headers = isRawRequest(request) ? request.headers : request.raw.headers;
-  const arrayBuffer = await request.arrayBuffer();
-  const formDataPromise = bufferToFormData(arrayBuffer, headers.get("Content-Type") || "");
-  if (!isRawRequest(request)) {
-    request.bodyCache.formData = formDataPromise;
-  }
-  const formData = await formDataPromise;
-  if (formData) {
-    return convertFormDataToBodyData(formData, options);
-  }
-  return {};
-}
-function convertFormDataToBodyData(formData, options) {
-  const form = /* @__PURE__ */ Object.create(null);
-  const nestingState = { count: 0 };
-  formData.forEach((value, key2) => {
-    const shouldParseAllValues = options.all || key2.endsWith("[]");
-    if (!shouldParseAllValues) {
-      form[key2] = value;
-    } else {
-      handleParsingAllValues(form, key2, value);
-    }
-  });
-  if (options.dot) {
-    Object.entries(form).forEach(([key2, value]) => {
-      const shouldParseDotValues = key2.includes(".");
-      if (shouldParseDotValues) {
-        handleParsingNestedValues(form, key2, value, nestingState);
-        delete form[key2];
-      }
-    });
-  }
-  return form;
-}
-var handleParsingAllValues = (form, key2, value) => {
-  if (form[key2] !== void 0) {
-    if (Array.isArray(form[key2])) {
-      ;
-      form[key2].push(value);
-    } else {
-      form[key2] = [form[key2], value];
-    }
-  } else {
-    if (!key2.endsWith("[]")) {
-      form[key2] = value;
-    } else {
-      form[key2] = [value];
-    }
-  }
-};
-var handleParsingNestedValues = (form, key2, value, state) => {
-  if (/(?:^|\.)__proto__\./.test(key2)) {
-    return;
-  }
-  let nestedForm = form;
-  const keys = key2.split(".", MAX_NESTING_DEPTH + 2);
-  if (keys.length > MAX_NESTING_DEPTH + 1) {
-    throwNestingLimitExceeded();
-  }
-  keys.forEach((key22, index) => {
-    if (index === keys.length - 1) {
-      nestedForm[key22] = value;
-    } else {
-      if (!nestedForm[key22] || typeof nestedForm[key22] !== "object" || Array.isArray(nestedForm[key22]) || nestedForm[key22] instanceof File) {
-        if (state.count++ >= MAX_NESTED_OBJECTS) {
-          throwNestingLimitExceeded();
-        }
-        nestedForm[key22] = /* @__PURE__ */ Object.create(null);
-      }
-      nestedForm = nestedForm[key22];
-    }
-  });
-};
-var throwNestingLimitExceeded = () => {
-  throw new Error("Nesting limit exceeded");
-};
-
 // node_modules/hono/dist/utils/url.js
 var splitPath = (path2) => {
   const paths = path2.split("/");
@@ -365,6 +209,162 @@ var getQueryParams = (url2, key2) => {
   return _getQueryParam(url2, key2, true);
 };
 var decodeURIComponent_ = decodeURIComponent;
+
+// node_modules/hono/dist/compose.js
+var compose = (middleware, onError, onNotFound) => {
+  return (context, next) => {
+    let index = -1;
+    return dispatch(0);
+    async function dispatch(i) {
+      if (i <= index) {
+        throw new Error("next() called multiple times");
+      }
+      index = i;
+      let res;
+      let isError = false;
+      let handler;
+      if (middleware[i]) {
+        handler = middleware[i][0][0];
+        context.req.routeIndex = i;
+      } else {
+        handler = i === middleware.length && next || void 0;
+      }
+      if (handler) {
+        try {
+          res = await handler(context, () => dispatch(i + 1));
+        } catch (err) {
+          if (err instanceof Error && onError) {
+            context.error = err;
+            res = await onError(err, context);
+            isError = true;
+          } else {
+            throw err;
+          }
+        }
+      } else {
+        if (context.finalized === false && onNotFound) {
+          res = await onNotFound(context);
+        }
+      }
+      if (res && (context.finalized === false || isError)) {
+        context.res = res;
+      }
+      return context;
+    }
+  };
+};
+
+// node_modules/hono/dist/request/constants.js
+var GET_MATCH_RESULT = /* @__PURE__ */ Symbol();
+
+// node_modules/hono/dist/utils/buffer.js
+var bufferToFormData = (arrayBuffer, contentType) => {
+  const response = new Response(arrayBuffer, {
+    headers: {
+      // Normalize the media type (case-insensitive) while keeping parameters like the boundary
+      "Content-Type": contentType.replace(/^[^;]+/, (mediaType) => mediaType.toLowerCase())
+    }
+  });
+  return response.formData();
+};
+
+// node_modules/hono/dist/utils/body.js
+var MAX_NESTING_DEPTH = 32;
+var MAX_NESTED_OBJECTS = 1e4;
+var isRawRequest = (request) => "headers" in request;
+var parseBody = async (request, options = /* @__PURE__ */ Object.create(null)) => {
+  const { all = false, dot = false } = options;
+  const headers = isRawRequest(request) ? request.headers : request.raw.headers;
+  const contentType = headers.get("Content-Type");
+  const mediaType = contentType?.split(";")[0].trim().toLowerCase();
+  if (mediaType === "multipart/form-data" || mediaType === "application/x-www-form-urlencoded") {
+    return parseFormData(request, { all, dot });
+  }
+  return {};
+};
+async function parseFormData(request, options) {
+  if (!isRawRequest(request) && request.bodyCache.formData) {
+    return convertFormDataToBodyData(
+      await request.bodyCache.formData,
+      options
+    );
+  }
+  const headers = isRawRequest(request) ? request.headers : request.raw.headers;
+  const arrayBuffer = await request.arrayBuffer();
+  const formDataPromise = bufferToFormData(arrayBuffer, headers.get("Content-Type") || "");
+  if (!isRawRequest(request)) {
+    request.bodyCache.formData = formDataPromise;
+  }
+  const formData = await formDataPromise;
+  if (formData) {
+    return convertFormDataToBodyData(formData, options);
+  }
+  return {};
+}
+function convertFormDataToBodyData(formData, options) {
+  const form = /* @__PURE__ */ Object.create(null);
+  const nestingState = { count: 0 };
+  formData.forEach((value, key2) => {
+    const shouldParseAllValues = options.all || key2.endsWith("[]");
+    if (!shouldParseAllValues) {
+      form[key2] = value;
+    } else {
+      handleParsingAllValues(form, key2, value);
+    }
+  });
+  if (options.dot) {
+    Object.entries(form).forEach(([key2, value]) => {
+      const shouldParseDotValues = key2.includes(".");
+      if (shouldParseDotValues) {
+        handleParsingNestedValues(form, key2, value, nestingState);
+        delete form[key2];
+      }
+    });
+  }
+  return form;
+}
+var handleParsingAllValues = (form, key2, value) => {
+  if (form[key2] !== void 0) {
+    if (Array.isArray(form[key2])) {
+      ;
+      form[key2].push(value);
+    } else {
+      form[key2] = [form[key2], value];
+    }
+  } else {
+    if (!key2.endsWith("[]")) {
+      form[key2] = value;
+    } else {
+      form[key2] = [value];
+    }
+  }
+};
+var handleParsingNestedValues = (form, key2, value, state) => {
+  if (/(?:^|\.)__proto__\./.test(key2)) {
+    return;
+  }
+  let nestedForm = form;
+  const keys = key2.split(".", MAX_NESTING_DEPTH + 2);
+  if (keys.length > MAX_NESTING_DEPTH + 1) {
+    throwNestingLimitExceeded();
+  }
+  keys.forEach((key22, index) => {
+    if (index === keys.length - 1) {
+      nestedForm[key22] = value;
+    } else {
+      if (!nestedForm[key22] || typeof nestedForm[key22] !== "object" || Array.isArray(nestedForm[key22]) || nestedForm[key22] instanceof File) {
+        if (state.count++ >= MAX_NESTED_OBJECTS) {
+          throwNestingLimitExceeded();
+        }
+        nestedForm[key22] = /* @__PURE__ */ Object.create(null);
+      }
+      nestedForm = nestedForm[key22];
+    }
+  });
+};
+var throwNestingLimitExceeded = () => {
+  throw new Error("Nesting limit exceeded");
+};
 
 // node_modules/hono/dist/request.js
 var HonoRequest = class {
@@ -1847,20 +1847,20 @@ var SmartRouter = class {
     let i = 0;
     let res;
     for (; i < len; i++) {
-      const router = routers[i];
+      const router2 = routers[i];
       try {
         for (let i2 = 0, len2 = routes.length; i2 < len2; i2++) {
-          router.add(...routes[i2]);
+          router2.add(...routes[i2]);
         }
-        res = router.match(method, path2);
+        res = router2.match(method, path2);
       } catch (e) {
         if (e instanceof UnsupportedPathError) {
           continue;
         }
         throw e;
       }
-      this.match = router.match.bind(router);
-      this.#routers = [router];
+      this.match = router2.match.bind(router2);
+      this.#routers = [router2];
       this.#routes = void 0;
       break;
     }
@@ -2159,12 +2159,14 @@ import path from "node:path";
 import crypto2 from "node:crypto";
 var CACHE_CONTROL = "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400";
 var LINEUP_PATH = /^\/api\/stages\/[^/]+\/lineups$/;
+var USER_PATH = (pathname) => /^\/api\/user(?:\/|$)/.test(pathname);
+var GUIDE_PATH = (pathname) => /^\/(?:mcp|llms\.txt)\/?$/.test(pathname);
 var LIVE_PATH = (pathname) => LINEUP_PATH.test(pathname) || pathname === "/api/codes";
 function cacheHeaders(version2) {
   return async (c, next) => {
     if (c.req.method !== "GET" && c.req.method !== "HEAD") return next();
     const url2 = new URL(c.req.url);
-    if (url2.pathname.startsWith("/api/user") || url2.pathname === "/mcp" || LIVE_PATH(url2.pathname)) {
+    if (USER_PATH(c.req.path) || GUIDE_PATH(c.req.path) || LIVE_PATH(c.req.path)) {
       await next();
       c.header("Cache-Control", "no-store");
       return;
@@ -8877,27 +8879,13 @@ function localize(value, lang) {
 
 // src/blabla.ts
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash } from "node:crypto";
 var BASE = "https://api.blablalink.com";
-var cookieJar = null;
-var jarCredsKey = null;
-var loggingIn = null;
 var blaCredsContext = new AsyncLocalStorage();
-function credsFromHeader(headerValue) {
-  if (!headerValue) return null;
-  try {
-    const j = JSON.parse(Buffer.from(headerValue, "base64").toString("utf8"));
-    if (!j.open_id || !j.token) return null;
-    return {
-      open_id: String(j.open_id),
-      token: String(j.token),
-      uid: String(j.uid ?? ""),
-      channel_id: Number(j.channel_id ?? 6),
-      expires: String(j.expires ?? "")
-    };
-  } catch {
-    return null;
-  }
-}
+var BlaCredentialsUnavailable = class extends Error {
+};
+var sessions = /* @__PURE__ */ new Map();
+var MAX_SESSIONS = 32;
 var envCreds = () => process.env.BLA_OPEN_ID && process.env.BLA_TOKEN ? {
   open_id: process.env.BLA_OPEN_ID,
   token: process.env.BLA_TOKEN,
@@ -8906,9 +8894,7 @@ var envCreds = () => process.env.BLA_OPEN_ID && process.env.BLA_TOKEN ? {
   expires: process.env.BLA_EXPIRES ?? ""
 } : null;
 var accountCreds = () => blaCredsContext.getStore() ?? envCreds();
-async function doLogin() {
-  const c = blaCredsContext.getStore() ?? envCreds();
-  if (!c) throw new Error("blabla credentials not configured");
+async function doLogin(c) {
   const { open_id: openId, token } = c;
   const res = await fetch(`${BASE}/api/user/Login`, {
     method: "POST",
@@ -8925,29 +8911,34 @@ async function doLogin() {
   });
   const cookies = res.headers.getSetCookie().map((s) => s.split(";")[0]).filter(Boolean);
   const j = await res.json();
-  if (j.code !== 0 || !cookies.length) {
-    const hint = /token|expire/i.test(j.msg ?? "") ? " (BLA_* credentials expired \u2014 refresh from blablalink localStorage)" : "";
-    throw new Error(`blabla login failed: ${j.msg ?? res.status}${hint}`);
-  }
-  cookieJar = cookies.join("; ");
-  jarCredsKey = `${c.open_id}:${c.token}`;
-  return cookieJar;
+  if (j.code !== 0 || !cookies.length) throw new Error("blabla login failed");
+  return cookies.join("; ");
 }
-function login() {
-  const c = blaCredsContext.getStore() ?? envCreds();
-  const key2 = c ? `${c.open_id}:${c.token}` : null;
-  if (cookieJar && jarCredsKey === key2) return Promise.resolve(cookieJar);
-  cookieJar = null;
-  return loggingIn ??= doLogin().finally(() => loggingIn = null);
+function login(creds, key2) {
+  const existing = sessions.get(key2);
+  if (existing) return existing;
+  if (sessions.size >= MAX_SESSIONS) sessions.delete(sessions.keys().next().value);
+  const pending = doLogin(creds).catch((error2) => {
+    if (sessions.get(key2) === pending) sessions.delete(key2);
+    throw error2;
+  });
+  sessions.set(key2, pending);
+  return pending;
 }
 var RATE_LIMIT_CODES = /* @__PURE__ */ new Set([212e3]);
 var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function post(path2, body) {
+  const creds = accountCreds();
+  if (!creds) throw new BlaCredentialsUnavailable("blabla credentials not configured");
+  const key2 = createHash("sha256").update(
+    JSON.stringify([creds.open_id, creds.token, creds.uid, creds.channel_id, creds.expires])
+  ).digest("hex");
   let limited = null;
   for (let attempt = 0; attempt < 4; attempt++) {
     if (attempt > 0) await sleep(400 * 2 ** (attempt - 1) + Math.random() * 200);
     for (let i = 0; i < 2; i++) {
-      const cookie = await login();
+      const session = login(creds, key2);
+      const cookie = await session;
       const r = await fetch(`${BASE}${path2}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Cookie: cookie },
@@ -8955,7 +8946,7 @@ async function post(path2, body) {
       });
       const j = await r.json();
       if (j.code === 300001 || j.code === 300004) {
-        cookieJar = null;
+        if (sessions.get(key2) === session) sessions.delete(key2);
         continue;
       }
       if (RATE_LIMIT_CODES.has(j.code ?? -1)) {
@@ -26797,22 +26788,20 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
   );
   return server;
 }
-function requestOrigin(req) {
-  const url2 = new URL(req.url);
-  const proto = req.headers.get("x-forwarded-proto")?.split(",")[0].trim();
-  if (proto === "http" || proto === "https") url2.protocol = `${proto}:`;
-  const host = req.headers.get("x-forwarded-host")?.split(",")[0].trim();
-  if (host && /^[\w.:-]+$/.test(host)) url2.host = host;
+var createNikkeMcp = (api, version2, origin, boundBlablaid) => createMcpHandler(() => buildServer(api, version2, origin, boundBlablaid), {
+  onerror: () => console.error(JSON.stringify({ mcp: "error" }))
+});
+
+// src/public-origin.ts
+var DEFAULT_PUBLIC_ORIGIN = "https://nikke-api.pages.dev";
+function publicOrigin(configured) {
+  if (!configured) return DEFAULT_PUBLIC_ORIGIN;
+  const url2 = new URL(configured);
+  if (url2.protocol !== "https:" || url2.username || url2.password || url2.pathname !== "/" || url2.search || url2.hash) {
+    throw new Error("PUBLIC_ORIGIN must be an HTTPS origin");
+  }
   return url2.origin;
 }
-var createNikkeMcp = (api, version2) => createMcpHandler((ctx) => buildServer(
-  api,
-  version2,
-  ctx.requestInfo ? requestOrigin(ctx.requestInfo) : "",
-  ctx.requestInfo?.headers.get("x-registered-blablaid") ?? void 0
-), {
-  onerror: (e) => console.error(JSON.stringify({ mcp: "error", message: e.message }))
-});
 
 // src/llms.ts
 var DEFAULT_DOCS = "https://nikke-api-docs.pages.dev/";
@@ -27462,7 +27451,7 @@ function buildOpenapi(pkgVersion) {
         get: {
           tags: ["user"],
           summary: "\uC720\uC800 \uD504\uB85C\uD544 + \uC804\uC9C4\uAE30\uC9C0",
-          description: "BlablaLink \uACF5\uC720 \uB9C1\uD06C\uB85C \uC870\uD68C. \uBCF4\uC720 \uB2C8\uCF00\uB294 /api/user/{blablaid}/nikke\uC5D0\uC11C \uC870\uD68C. blablaid\uB294 \uCFFC\uB9AC \uB300\uC2E0 \uACBD\uB85C\uB85C\uB3C4 \uAC00\uB2A5: /api/user/{blablaid}",
+          description: "BlablaLink \uACF5\uC720 \uB9C1\uD06C\uB85C \uC870\uD68C. \uC228\uAE40 \uC804\uC9C4\uAE30\uC9C0\uB294 outpost.isHidden=true\uB9CC \uBC18\uD658. \uBCF4\uC720 \uB2C8\uCF00\uB294 /api/user/{blablaid}/nikke\uC5D0\uC11C \uC870\uD68C. blablaid\uB294 \uCFFC\uB9AC \uB300\uC2E0 \uACBD\uB85C\uB85C\uB3C4 \uAC00\uB2A5: /api/user/{blablaid}",
           parameters: [
             {
               name: "blablaid",
@@ -27639,7 +27628,7 @@ function buildOpenapi(pkgVersion) {
         get: {
           tags: ["user"],
           summary: "\uC720\uC800 \uBCF4\uC720 \uB2C8\uCF00 \uC804\uCCB4 \uB85C\uC2A4\uD130 (\uC5C5\uC2A4\uD2B8\uB9BC \uC6D0\uC2DC \uD615\uD0DC)",
-          description: "\uBCF4\uC720 \uB2C8\uCF00 \uC804\uC6D0\uC758 \uC5C5\uC2A4\uD2B8\uB9BC \uC6D0\uC2DC \uBB36\uC74C \u2014 \uC11C\uBC84\uBCC4 {area, characters, details, stateEffects, outpost}. GetUserCharacterDetails\uB294 name_code 60\uAC1C\uC529 \uBC30\uCE58 \uD638\uCD9C. \uAE30\uBCF8\uC740 5\uAC1C \uC11C\uBC84(83\xB781\xB784\xB782\xB785) \uC804\uBD80 \uC870\uD68C, ?area=\uB85C \uD2B9\uC815 \uC11C\uBC84\uB9CC \uC9C0\uC815 \uAC00\uB2A5. \uBAA8\uB4E0 \uC11C\uBC84 \uC870\uD68C\uAC00 \uC2E4\uD328\uD558\uBA74 502(\uC5C5\uC2A4\uD2B8\uB9BC) \uB610\uB294 404 reason=private(\uD504\uB85C\uD544 \uBE44\uACF5\uAC1C). blablaid \uB300\uC2E0 ?blablaid=\uB3C4 \uAC00\uB2A5 (/api/user/roster?blablaid=...)",
+          description: "\uBCF4\uC720 \uB2C8\uCF00 \uC804\uC6D0\uC758 \uC5C5\uC2A4\uD2B8\uB9BC \uC6D0\uC2DC \uBB36\uC74C \u2014 \uC11C\uBC84\uBCC4 {area, characters, details, stateEffects, outpost}. \uC228\uAE40 \uC804\uC9C4\uAE30\uC9C0\uB294 outpost=null. GetUserCharacterDetails\uB294 name_code 60\uAC1C\uC529 \uBC30\uCE58 \uD638\uCD9C. \uAE30\uBCF8\uC740 5\uAC1C \uC11C\uBC84(83\xB781\xB784\xB782\xB785) \uC804\uBD80 \uC870\uD68C, ?area=\uB85C \uD2B9\uC815 \uC11C\uBC84\uB9CC \uC9C0\uC815 \uAC00\uB2A5. \uBAA8\uB4E0 \uC11C\uBC84 \uC870\uD68C\uAC00 \uC2E4\uD328\uD558\uBA74 502(\uC5C5\uC2A4\uD2B8\uB9BC) \uB610\uB294 404 reason=private(\uD504\uB85C\uD544 \uBE44\uACF5\uAC1C). blablaid \uB300\uC2E0 ?blablaid=\uB3C4 \uAC00\uB2A5 (/api/user/roster?blablaid=...)",
           parameters: [
             {
               name: "blablaid",
@@ -27841,6 +27830,7 @@ function makeNikkeMatchers(charRef) {
   return { matchesNikkeId, matchesNikkeName, matchesNikke };
 }
 async function createApp(storage, options = {}) {
+  const origin = publicOrigin(options.publicOrigin);
   const characterData = JSON.parse(
     await storage.readText(path.join("characters.json"))
   );
@@ -28212,7 +28202,7 @@ async function createApp(storage, options = {}) {
   app.use("*", cors());
   app.use("*", cacheHeaders(options.buildId ? `${characterData.syncedAt}|${options.buildId}` : characterData.syncedAt));
   app.use("*", (c, next) => {
-    const creds = credsFromHeader(c.req.header("x-bla-creds") ?? null);
+    const creds = c.env?.blaCreds;
     return creds ? blaCredsContext.run(creds, next) : next();
   });
   app.use("*", async (c, next) => {
@@ -29397,6 +29387,16 @@ async function createApp(storage, options = {}) {
   app.get("/api/user/:blablaid/nikke/:nameOrId", userNikkeDetail);
   app.get("/api/user/:blablaid/nikke-builds", userNikkeBuilds);
   app.get("/api/user/:blablaid/roster", userRoster);
+  class UserUpstreamError extends Error {
+    constructor(code) {
+      super("upstream lookup failed");
+      this.code = code;
+    }
+    code;
+  }
+  const userUpstreamFailure = (c, code) => c.json({ error: "upstream lookup failed", code: Number.isFinite(code) ? code : void 0 }, 502);
+  const userException = (c, error2) => error2 instanceof BlaCredentialsUnavailable ? c.json({ error: "blabla credentials not configured" }, 503) : userUpstreamFailure(c, error2 instanceof UserUpstreamError ? error2.code : void 0);
+  const publicOutpost = (response) => response.code === 0 ? response.data?.outpost_info ?? null : null;
   async function userProfile(c) {
     const q = openidInput(c);
     const target = decodeOpenid(q);
@@ -29404,7 +29404,7 @@ async function createApp(storage, options = {}) {
     try {
       const resolved = await resolveAreaId(c, target.intlOpenId);
       if ("error" in resolved)
-        return c.json({ error: resolved.error, code: resolved.code }, 502);
+        return userUpstreamFailure(c, resolved.code);
       const areaId = resolved.areaId;
       const body = { intl_open_id: target.intlOpenId, nikke_area_id: areaId };
       const [basic, outpost, { charRef, avatarRef, stageRef, recycles }] = await Promise.all([
@@ -29412,9 +29412,9 @@ async function createApp(storage, options = {}) {
         gameApi("Game", "GetUserProfileOutpostInfo", body),
         loadProfileLookups()
       ]);
-      if (basic.code !== 0) throw new Error(basic.msg ?? `profile error ${basic.code}`);
+      if (basic.code !== 0) return userUpstreamFailure(c, basic.code);
       const bi = basic.data?.basic_info ?? {};
-      const op = outpost.data?.outpost_info ?? {};
+      const op = publicOutpost(outpost);
       const corporations = {};
       for (const x of bi.corporation_character_counts ?? []) {
         corporations[CORP_NAMES[x.corporation_type] ?? `TYPE_${x.corporation_type}`] = x.count;
@@ -29460,28 +29460,26 @@ async function createApp(storage, options = {}) {
           createdAt: Number(bi.created_at) || null,
           lastActionAt: Number(bi.last_action_at) || null
         },
-        outpost: {
-          infraCoreLevel: op.infra_core_level,
-          outpostBattleLevel: op.outpost_battle_level,
-          synchroLevel: op.synchro_level,
-          synchroSlotsUsed: op.synchro_nonempty_slot_count,
-          jukeboxCount: op.jukebox_count,
-          tacticAcademy: { class: op.tactic_academy_class, lesson: op.tactic_academy_lesson },
-          recycleRoom: (op.recycle_room_researches ?? []).map((r) => ({
+        outpost: op?.is_hide ? { isHidden: true } : {
+          infraCoreLevel: op?.infra_core_level,
+          outpostBattleLevel: op?.outpost_battle_level,
+          synchroLevel: op?.synchro_level,
+          synchroSlotsUsed: op?.synchro_nonempty_slot_count,
+          jukeboxCount: op?.jukebox_count,
+          tacticAcademy: { class: op?.tactic_academy_class, lesson: op?.tactic_academy_lesson },
+          recycleRoom: (op?.recycle_room_researches ?? []).map((r) => ({
             tid: r.tid,
             type: recycles.get(r.tid)?.type ?? null,
             subType: recycles.get(r.tid)?.subType ?? null,
             level: r.lv,
             exp: r.exp
           })),
-          memorials: op.memorial_counts ?? [],
-          isHidden: !!op.is_hide
+          memorials: op?.memorial_counts ?? [],
+          isHidden: false
         }
       });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      const status = msg.includes("not configured") ? 503 : 502;
-      return c.json({ error: msg }, status);
+      return userException(c, e);
     }
   }
   const openidInput = (c) => c.req.param("blablaid") ?? c.req.query("blablaid") ?? c.req.query("openid") ?? c.req.query("url") ?? "";
@@ -29490,7 +29488,7 @@ async function createApp(storage, options = {}) {
     if (q && /^\d+$/.test(q)) return { areaId: Number(q) };
     const info = await playerInfo(intlOpenId);
     if (info.code === 0 && info.data) return { areaId: Number(info.data.area_id ?? 0) };
-    return { error: info.msg ?? "lookup failed", code: info.code };
+    return { error: true, code: info.code };
   }
   async function loadOwnedNikkes(c) {
     const q = openidInput(c);
@@ -29498,12 +29496,12 @@ async function createApp(storage, options = {}) {
     if (!target) return { error: c.json({ error: "invalid blablaid" }, 400) };
     const resolved = await resolveAreaId(c, target.intlOpenId);
     if ("error" in resolved)
-      return { error: c.json({ error: resolved.error, code: resolved.code }, 502) };
+      return { error: userUpstreamFailure(c, resolved.code) };
     const body = { intl_open_id: target.intlOpenId, nikke_area_id: resolved.areaId };
     const chars = await gameApi("Game", "GetUserCharacters", body);
     if (chars.code !== 0)
       return {
-        error: ROSTER_PRIVATE_CODES.has(chars.code) ? c.json({ error: "nikke list is private", reason: "private" }, 404) : c.json({ error: chars.msg ?? "upstream error", code: chars.code }, 502)
+        error: ROSTER_PRIVATE_CODES.has(chars.code) ? c.json({ error: "nikke list is private", reason: "private" }, 404) : userUpstreamFailure(c, chars.code)
       };
     const owned = chars.data?.characters ?? [];
     return { body, owned };
@@ -29529,9 +29527,7 @@ async function createApp(storage, options = {}) {
       }).filter((x) => !weapon || n(byId.get(x.character?.id ?? 0)?.weapon?.type) === n(weapon)).sort((a, b) => b.combat - a.combat);
       return c.json({ count: nikkes.length, nikkes: pickFields(nikkes, fieldsOf(c)) });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      const status = msg.includes("not configured") ? 503 : 502;
-      return c.json({ error: msg }, status);
+      return userException(c, e);
     }
   }
   const pickExactOwned = (key2, hits, charRef) => {
@@ -29576,7 +29572,7 @@ async function createApp(storage, options = {}) {
         ...res.body,
         name_codes: [ch2.name_code]
       });
-      if (details.code !== 0) throw new Error(details.msg ?? `detail error ${details.code}`);
+      if (details.code !== 0) throw new UserUpstreamError(details.code);
       const detailByCode = new Map(
         (details.data?.character_details ?? []).map((x) => [x.name_code, x])
       );
@@ -29590,9 +29586,7 @@ async function createApp(storage, options = {}) {
         )
       );
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      const status = msg.includes("not configured") ? 503 : 502;
-      return c.json({ error: msg }, status);
+      return userException(c, e);
     }
   }
   const NIKKE_BUILDS_MAX = 50;
@@ -29639,7 +29633,7 @@ async function createApp(storage, options = {}) {
       for (let i = 0; i < codes.length; i += ROSTER_DETAIL_BATCH) chunks.push(codes.slice(i, i + ROSTER_DETAIL_BATCH));
       const details = await mapLimit(chunks, 3, async (name_codes) => {
         const d = await gameApi("Game", "GetUserCharacterDetails", { ...res.body, name_codes });
-        if (d.code !== 0) throw new Error(d.msg ?? `detail error ${d.code}`);
+        if (d.code !== 0) throw new UserUpstreamError(d.code);
         return d.data;
       });
       const detailByCode = new Map(
@@ -29662,9 +29656,7 @@ async function createApp(storage, options = {}) {
         ...ambiguous.length ? { ambiguous } : {}
       });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      const status = msg.includes("not configured") ? 503 : 502;
-      return c.json({ error: msg }, status);
+      return userException(c, e);
     }
   }
   const ROSTER_AREAS = [83, 81, 84, 82, 85];
@@ -29688,9 +29680,12 @@ async function createApp(storage, options = {}) {
     const roster = await gameApi("Game", "GetUserCharacters", body);
     const characters2 = roster.code === 0 ? roster.data?.characters ?? null : null;
     if (!characters2?.length)
-      return { failedCode: roster.code ?? 0, failedMsg: roster.msg ?? "" };
+      return { failedCode: roster.code ?? 0 };
     const codes = characters2.map((x) => x.name_code);
-    const outpostP = gameApi("Game", "GetUserProfileOutpostInfo", body).then((info) => info.code === 0 ? info.data?.outpost_info ?? null : null).catch(() => null);
+    const outpostP = gameApi("Game", "GetUserProfileOutpostInfo", body).then((info) => {
+      const outpost = publicOutpost(info);
+      return outpost?.is_hide ? null : outpost;
+    }).catch(() => null);
     const chunks = [];
     for (let i = 0; i < codes.length; i += ROSTER_DETAIL_BATCH)
       chunks.push(codes.slice(i, i + ROSTER_DETAIL_BATCH));
@@ -29702,10 +29697,7 @@ async function createApp(storage, options = {}) {
     const details = [];
     const stateEffects = [];
     for (const chunk of results) {
-      if (chunk.code !== 0)
-        throw new Error(
-          `GetUserCharacterDetails failed: ${chunk.code} ${chunk.msg ?? ""}`
-        );
+      if (chunk.code !== 0) throw new UserUpstreamError(chunk.code);
       details.push(...chunk.data?.character_details ?? []);
       stateEffects.push(...chunk.data?.state_effects ?? []);
     }
@@ -29730,22 +29722,13 @@ async function createApp(storage, options = {}) {
         const failures = results;
         if (failures.some((f) => ROSTER_PRIVATE_CODES.has(f.failedCode)))
           return c.json({ error: "nikke list is private", reason: "private" }, 404);
-        const first = failures[0];
-        return c.json(
-          {
-            error: `upstream lookup failed (${first.failedCode} ${first.failedMsg})`,
-            code: first.failedCode
-          },
-          502
-        );
+        return userUpstreamFailure(c, failures[0].failedCode);
       }
       return c.json(
         pickFields({ intlOpenId: target.intlOpenId, areas }, fieldsOf(c))
       );
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      const status = msg.includes("not configured") ? 503 : 502;
-      return c.json({ error: msg }, status);
+      return userException(c, e);
     }
   }
   app.get("/api/cdn", (c) => {
@@ -29754,7 +29737,13 @@ async function createApp(storage, options = {}) {
     return c.json({ path: p, url: cdnUrl(p) });
   });
   app.get("/openapi.json", (c) => c.json(buildOpenapi(characterData.version ?? "0.0.0")));
-  const mcp = createNikkeMcp(async (p) => app.request(p), characterData.version ?? "0.0.0");
+  const mcpFor = (bindings) => createNikkeMcp(
+    async (p) => app.request(p, void 0, bindings),
+    characterData.version ?? "0.0.0",
+    origin,
+    bindings?.boundBlablaid
+  );
+  const mcp = mcpFor();
   let toolInfo;
   const listTools = () => toolInfo ??= mcp.fetch(
     new Request("http://local/mcp", {
@@ -29767,15 +29756,16 @@ async function createApp(storage, options = {}) {
     if ((c.req.header("accept") ?? "").includes("text/event-stream")) return next();
     c.header("Vary", "Accept");
     c.header("Link", '</llms.txt>; rel="describedby"');
-    return c.body(mcpGuide(requestOrigin(c.req.raw), await listTools()), 200, { "Content-Type": "text/markdown; charset=utf-8" });
+    return c.body(mcpGuide(origin, await listTools()), 200, { "Content-Type": "text/markdown; charset=utf-8" });
   });
-  app.all("/mcp", (c) => mcp.fetch(c.req.raw));
-  app.get("/llms.txt", (c) => {
-    c.header("Cache-Control", "public, max-age=3600");
-    return c.body(llmsTxt(requestOrigin(c.req.raw)), 200, { "Content-Type": "text/markdown; charset=utf-8" });
-  });
+  app.all("/mcp", (c) => (c.env ? mcpFor(c.env) : mcp).fetch(c.req.raw));
+  app.get(
+    "/llms.txt",
+    (c) => c.body(llmsTxt(origin), 200, { "Content-Type": "text/markdown; charset=utf-8" })
+  );
   app.notFound((c) => c.json({ error: "not found" }, 404));
   app.onError((err, c) => {
+    if (USER_PATH(c.req.path)) return c.json({ error: "internal error" }, 500, { "Cache-Control": "no-store" });
     console.error(`[api] ${c.req.method} ${c.req.path}: ${err?.message ?? err}`);
     return c.json({ error: "internal error" }, 500);
   });
@@ -29818,14 +29808,12 @@ function httpStorage(base) {
 }
 
 // worker/index.ts
-var USER_TTL = 300;
+var LIVE_TTL = 300;
 var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
-var HDR_CREDS = "x-bla-creds";
-var HDR_BLABLAID = "x-registered-blablaid";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "9e825375e704";
+var BUILD_ID = false ? void 0 : "4d38ef20ed91";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
@@ -29860,7 +29848,7 @@ var getApp = async (env, ctx) => {
     const check = stampOf(host).then(async (stamp) => {
       appBuiltAt = Date.now();
       if (stamp !== null && stamp !== dataStamp) {
-        const rebuilt = bounded(createApp(httpStorage(host), { buildId: BUILD_ID }));
+        const rebuilt = bounded(createApp(httpStorage(host), { buildId: BUILD_ID, publicOrigin: env.PUBLIC_ORIGIN }));
         await rebuilt.then(
           () => {
             appPromise = rebuilt;
@@ -29877,7 +29865,7 @@ var getApp = async (env, ctx) => {
     return appPromise;
   }
   appBuiltAt = now;
-  const built = bounded(createApp(httpStorage(host), { buildId: BUILD_ID }));
+  const built = bounded(createApp(httpStorage(host), { buildId: BUILD_ID, publicOrigin: env.PUBLIC_ORIGIN }));
   appPromise = built;
   built.catch(() => {
     if (appPromise === built) appPromise = void 0;
@@ -29926,13 +29914,8 @@ var safeEqual = (a, b) => {
   return d === 0;
 };
 var adminToken = async (request, env) => {
-  const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
-  const limited = env.RATE_LIMITER ? !(await env.RATE_LIMITER.limit({ key: `admin:${ip}` })).success : inMemoryLimited(`admin:${ip}`, 10);
-  if (limited)
-    return new Response(JSON.stringify({ error: "rate limited \u2014 retry shortly" }), {
-      status: 429,
-      headers: { "content-type": "application/json", "retry-after": "60" }
-    });
+  const denied = await throttled(env, request, "admin", true);
+  if (denied) return denied;
   if (!env.ADMIN_TOKEN || !safeEqual(request.headers.get("x-admin-token") ?? "", env.ADMIN_TOKEN))
     return json({ error: "unauthorized" }, 401);
   if (!env.AREA_KV) return json({ error: "KV not configured" }, 500);
@@ -29953,44 +29936,64 @@ var adminToken = async (request, env) => {
   const v = await validateCreds(c);
   if (!v.ok) return json({ error: `upstream login failed \u2014 credentials expired or invalid${v.msg ? `: ${v.msg}` : ""}` }, 400);
   await env.AREA_KV.put(CREDS_KEY, JSON.stringify(c));
-  credsMemo = { v: JSON.stringify(c), at: Date.now() };
+  credsMemo = { v: c, at: Date.now() };
   return json({ ok: true, open_id: c.open_id, expires: c.expires });
 };
-var registerUser = async (request, env, ctx) => {
-  if (!env.AREA_KV) return json({ error: "KV not configured" }, 500);
-  const body = await request.json().catch(() => null);
-  const raw2 = body?.url ?? body?.blablaid;
-  const openid = typeof raw2 === "string" ? intlOpenIdOf(raw2) : null;
-  if (!openid) return json({ error: "a BlablaLink share URL or openid is required" }, 400);
-  const denied = await throttled(env, request);
-  if (denied) return denied;
-  const app = await getApp(env, ctx);
-  const creds = await getCreds(env);
-  const probe = await app.fetch(
-    new Request(`https://internal/api/user/${openid}?fields=intlOpenId`, {
-      headers: creds ? { [HDR_CREDS]: btoa(creds) } : {}
-    })
-  );
-  if (!probe.ok) return json({ error: `profile lookup failed (${probe.status})` }, 502);
-  const key2 = `u_${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;
-  const stored = JSON.stringify({ openid, created: (/* @__PURE__ */ new Date()).toISOString() });
-  await env.AREA_KV.put(`user:${key2}`, stored);
-  keyMemo.set(key2, { v: stored, at: Date.now() });
-  const proto = request.headers.get("x-forwarded-proto") ?? new URL(request.url).protocol.replace(":", "");
-  const host = request.headers.get("x-forwarded-host") ?? new URL(request.url).host;
-  return json({ key: key2, url: `${proto}://${host}/mcp/u/${key2}` });
-};
-var intlOpenIdOf = (input) => {
-  let oid = input.trim();
-  const m = oid.match(/openid=([^&\s]+)/);
+var REGISTER_MAX_BYTES = 4096;
+var REGISTER_MAX_INPUT = 1024;
+var registrationInput = async (request) => {
+  const length = request.headers.get("content-length");
+  if (length && Number(length) > REGISTER_MAX_BYTES) {
+    await request.body?.cancel();
+    return json({ error: "request body too large" }, 413);
+  }
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const bytes = new Uint8Array(REGISTER_MAX_BYTES);
+  let size = 0;
   try {
-    if (m) oid = decodeURIComponent(m[1]);
-    const parts = atob(oid).split("-");
-    const id = parts.length === 2 ? parts[1] : oid;
-    return /^\d+$/.test(id) ? id : null;
+    for (; ; ) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (size + value.byteLength > bytes.length) {
+        await reader.cancel();
+        return json({ error: "request body too large" }, 413);
+      }
+      bytes.set(value, size);
+      size += value.byteLength;
+    }
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, size)));
   } catch {
     return null;
+  } finally {
+    reader.releaseLock();
   }
+};
+var registerUser = async (request, env, ctx) => {
+  const denied = await throttled(env, request, "register", true);
+  if (denied) return denied;
+  if (!env.AREA_KV) return json({ error: "KV not configured" }, 500);
+  const body = await registrationInput(request);
+  if (body instanceof Response) return body;
+  const { url: url2, blablaid } = body ?? {};
+  if ([url2, blablaid].some((value) => typeof value === "string" && value.length > REGISTER_MAX_INPUT))
+    return json({ error: "registration input too long" }, 400);
+  const raw2 = url2 ?? blablaid;
+  const openid = typeof raw2 === "string" ? decodeOpenid(raw2)?.intlOpenId : void 0;
+  if (!openid) return json({ error: "a BlablaLink share URL or openid is required" }, 400);
+  const origin = publicOrigin(env.PUBLIC_ORIGIN);
+  const app = await getApp(env, ctx);
+  const blaCreds = await getCreds(env);
+  const probe = await app.fetch(
+    new Request("https://internal/api/user/" + openid + "?fields=intlOpenId"),
+    { blaCreds }
+  );
+  if (!probe.ok) return json({ error: "profile lookup failed (" + probe.status + ")" }, 502);
+  const key2 = "u_" + crypto.randomUUID().replaceAll("-", "").slice(0, 16);
+  const stored = JSON.stringify({ openid, created: (/* @__PURE__ */ new Date()).toISOString() });
+  await env.AREA_KV.put("user:" + key2, stored);
+  keyMemo.set(key2, { v: stored, at: Date.now() });
+  return json({ key: key2, url: origin + "/mcp/u/" + key2 });
 };
 var userTargetOf = (url2) => {
   const seg = url2.pathname.match(/^\/api\/user\/([^/?]+)/)?.[1];
@@ -30000,7 +30003,7 @@ var userTargetOf = (url2) => {
     url2.searchParams.get("openid"),
     url2.searchParams.get("url")
   ]) {
-    const id = raw2 ? intlOpenIdOf(raw2) : null;
+    const id = raw2 ? decodeOpenid(raw2)?.intlOpenId : null;
     if (id) return id;
   }
   return null;
@@ -30018,21 +30021,17 @@ var resetWorkerMemos = () => {
   dataStamp = "";
   stampPromise = void 0;
 };
-var LATIN1 = /^[\x00-\xff]*$/;
-var credsOfRaw = (raw2) => {
-  if (!raw2) return null;
-  try {
-    const c = credsOf(JSON.parse(raw2));
-    const v = c ? JSON.stringify(c) : null;
-    return v && LATIN1.test(v) ? v : null;
-  } catch {
-    return null;
-  }
-};
 var getCreds = async (env) => {
+  const previous = credsMemo;
   const now = Date.now();
-  if (credsMemo && now - credsMemo.at < CREDS_MEMO_MS) return credsMemo.v;
-  const v = credsOfRaw(await env.AREA_KV?.get(CREDS_KEY) ?? null);
+  if (previous && now - previous.at < CREDS_MEMO_MS) return previous.v;
+  const raw2 = await env.AREA_KV?.get(CREDS_KEY);
+  if (credsMemo !== previous && credsMemo) return credsMemo.v;
+  let v;
+  try {
+    v = raw2 ? credsOf(JSON.parse(raw2)) ?? void 0 : void 0;
+  } catch {
+  }
   credsMemo = { v, at: now };
   return v;
 };
@@ -30064,14 +30063,33 @@ var inMemoryLimited = (key2, limit = 60) => {
   windows.set(key2, w);
   return false;
 };
-var throttled = async (env, request) => {
+var throttled = async (env, request, group = "", shared = false) => {
   const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
-  const limited = env.RATE_LIMITER ? !(await env.RATE_LIMITER.limit({ key: ip })).success : inMemoryLimited(ip);
-  const success = !limited;
-  return success ? null : new Response(JSON.stringify({ error: "rate limited \u2014 retry shortly" }), {
-    status: 429,
-    headers: { "content-type": "application/json", "retry-after": "60" }
-  });
+  const key2 = group ? group + ":" + ip : ip;
+  let allowed;
+  try {
+    if (env.RATE_LIMITER) {
+      allowed = (await env.RATE_LIMITER.limit({ key: key2 })).success;
+    } else if (env.RATE_LIMIT_SERVICE) {
+      const result2 = await env.RATE_LIMIT_SERVICE.fetch(new Request("https://internal/limit", {
+        method: "POST",
+        body: key2
+      }));
+      if (result2.status !== 204 && result2.status !== 429)
+        return json({ error: "rate limiter unavailable" }, 503);
+      allowed = result2.status === 204;
+    } else if (shared && env.AREA_KV) {
+      return json({ error: "rate limiter unavailable" }, 503);
+    } else {
+      allowed = !inMemoryLimited(key2, group === "admin" ? 10 : 60);
+    }
+  } catch {
+    return json({ error: "rate limiter unavailable" }, 503);
+  }
+  if (allowed) return null;
+  const response = json({ error: "rate limited \u2014 retry shortly" }, 429);
+  response.headers.set("Retry-After", "60");
+  return response;
 };
 var ALLOWED_PARAMS = /* @__PURE__ */ new Set([
   "q",
@@ -30120,25 +30138,22 @@ var ALLOWED_PARAMS = /* @__PURE__ */ new Set([
 ]);
 var inflight = /* @__PURE__ */ new Map();
 var pathGroup = (pathname) => pathname.split("/").slice(0, 3).join("/") || "/";
-var outgoing = (res, edge, userPath) => {
+var outgoing = (res, edge, noStore) => {
   const out = new Response(res.body, res);
   out.headers.set("x-edge-cache", edge);
-  if (userPath) out.headers.set("Cache-Control", "no-store");
+  if (noStore) out.headers.set("Cache-Control", "no-store");
   return out;
 };
-var index_default = {
+var router = {
   async fetch(request, env, ctx) {
     const url2 = new URL(request.url);
     const group = pathGroup(url2.pathname);
     const cf = request.cf;
-    const track = (edge) => env.ANALYTICS?.writeDataPoint({
-      blobs: [group, edge, cf?.country ?? "", String(cf?.asn ?? "")],
+    const track = (edge2) => env.ANALYTICS?.writeDataPoint({
+      blobs: [group, edge2, cf?.country ?? "", String(cf?.asn ?? "")],
       doubles: [1],
       indexes: [group]
     });
-    const h = new Headers(request.headers);
-    h.delete(HDR_CREDS);
-    h.delete(HDR_BLABLAID);
     if (url2.pathname === "/admin/token") {
       if (request.method === "GET" || request.method === "POST") return adminToken(request, env);
       return json({ error: "method not allowed" }, 405);
@@ -30149,9 +30164,8 @@ var index_default = {
     }
     const um = url2.pathname.match(/^\/mcp\/u\/([A-Za-z0-9_-]+)$/);
     if (um) {
-      const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
-      const limited = env.RATE_LIMITER ? !(await env.RATE_LIMITER.limit({ key: `u:${ip}` })).success : inMemoryLimited(`u:${ip}`);
-      if (limited) return json({ error: "rate limited \u2014 retry shortly" }, 429);
+      const denied2 = await throttled(env, request, "u", true);
+      if (denied2) return denied2;
       const raw2 = await getConnector(env, um[1]);
       if (!raw2) return json({ error: "unknown connector key" }, 404);
       let openid;
@@ -30164,15 +30178,16 @@ var index_default = {
         return json({ error: "connector key unreadable \u2014 register again" }, 500);
       }
       url2.pathname = "/mcp";
-      h.set(HDR_BLABLAID, openid);
-      const creds = await getCreds(env);
-      if (creds) h.set(HDR_CREDS, btoa(creds));
+      const blaCreds2 = await getCreds(env);
       const app2 = await getApp(env, ctx);
-      const res2 = await app2.fetch(new Request(url2.toString(), new Request(request, { headers: h })));
+      const res2 = await app2.fetch(new Request(url2.toString(), request), { blaCreds: blaCreds2, boundBlablaid: openid });
       track("PASS");
       return new Response(res2.body, res2);
     }
-    const userPath = url2.pathname.startsWith("/api/user") || LIVE_PATH(url2.pathname);
+    const routePath = getPath(request);
+    const userPath = USER_PATH(routePath);
+    const publicLive = LIVE_PATH(routePath);
+    const bypassCache = userPath || GUIDE_PATH(routePath);
     const target = userPath ? userTargetOf(url2) : null;
     const isGet = request.method === "GET" || request.method === "HEAD";
     let key2;
@@ -30184,26 +30199,23 @@ var index_default = {
       url2.searchParams.delete("refresh");
       for (const p of [...url2.searchParams.keys()]) if (!ALLOWED_PARAMS.has(p)) url2.searchParams.delete(p);
       callerArea = url2.searchParams.has("area");
-      if (target && !url2.searchParams.has("area") && !/^\/api\/user\/(?:[^/]+\/)?roster$/.test(url2.pathname)) {
-        const area = await getArea(env, target);
-        if (area) url2.searchParams.set("area", area);
-      }
       url2.searchParams.sort();
       const f = url2.searchParams.getAll("fields");
       if (f.length) {
-        const v2 = [...new Set(f.flatMap((s) => s.split(",").map((x) => x.trim())).filter(Boolean))].sort().join(",");
+        const v = [...new Set(f.flatMap((s) => s.split(",").map((x) => x.trim())).filter(Boolean))].sort().join(",");
         url2.searchParams.delete("fields");
-        if (v2) url2.searchParams.set("fields", v2);
+        if (v) url2.searchParams.set("fields", v);
       }
+    }
+    if (isGet && !bypassCache) {
       const pinned = url2.pathname.startsWith("/burst-assets/");
       const dv = pinned ? null : await dataVersionOf(env);
       const v = pinned ? "" : [dv, BUILD_ID].filter(Boolean).join("|");
       const keyUrl = new URL(url2);
       if (v) keyUrl.searchParams.set("__v", v);
       key2 = new Request(keyUrl.toString());
-      if (userPath) {
+      if (publicLive) {
         const su = new URL(key2.url);
-        if (!callerArea) su.searchParams.delete("area");
         su.searchParams.set("__stale", "1");
         staleReq = new Request(su.toString());
       }
@@ -30216,29 +30228,30 @@ var index_default = {
           if (etag && inm && inm.split(",").map((t) => t.trim()).includes(etag)) {
             return new Response(null, { status: 304, headers: { etag, "x-edge-cache": "HIT" } });
           }
-          return outgoing(hit, "HIT", userPath);
+          return outgoing(hit, "HIT", publicLive);
         }
         const pending = inflight.get(key2.url);
         if (pending) {
           try {
             track("HIT");
-            return outgoing((await pending).clone(), "HIT", userPath);
+            return outgoing((await pending).clone(), "HIT", publicLive);
           } catch {
             return json({ error: "origin unavailable" }, 502);
           }
         }
       }
     }
-    const denied = await throttled(env, request);
+    const needsCreds = userPath || LINEUP_PATH.test(routePath) || routePath === "/mcp";
+    const denied = await throttled(env, request, "", needsCreds);
     if (denied) return denied;
-    if (url2.pathname.startsWith("/api/user") || LINEUP_PATH.test(url2.pathname) || url2.pathname.startsWith("/mcp")) {
-      const creds = await getCreds(env);
-      if (creds) h.set(HDR_CREDS, btoa(creds));
+    if (isGet && target && !callerArea && !/^\/api\/user\/(?:[^/]+\/)?roster$/.test(url2.pathname)) {
+      const area = await getArea(env, target);
+      if (area) url2.searchParams.set("area", area);
     }
-    request = new Request(request, { headers: h });
+    const blaCreds = needsCreds ? await getCreds(env) : void 0;
     const app = await getApp(env, ctx);
     if (!isGet) {
-      const res2 = await app.fetch(request);
+      const res2 = await app.fetch(request, { blaCreds });
       track("PASS");
       const out = new Response(res2.body, res2);
       out.headers.set("Cache-Control", "no-store");
@@ -30249,41 +30262,39 @@ var index_default = {
       if (pending) {
         try {
           track("HIT");
-          return outgoing((await pending).clone(), "HIT", userPath);
+          return outgoing((await pending).clone(), "HIT", publicLive);
         } catch {
           return json({ error: "origin unavailable" }, 502);
         }
       }
-      inflight.set(key2.url, new Promise((res2, rej) => settle2 = { res: res2, rej }));
+      inflight.set(key2.url, new Promise((resolve) => settle2 = resolve));
     }
-    const oh = new Headers(h);
+    const oh = new Headers(request.headers);
     oh.set("if-none-match", "");
     let res;
     try {
-      res = await app.fetch(new Request(url2.toString(), { headers: oh, method: "GET" }));
-    } catch (e) {
-      settle2?.rej(e);
-      if (settle2 && key2) inflight.delete(key2.url);
+      res = await app.fetch(new Request(url2.toString(), { headers: oh, method: "GET" }), { blaCreds });
+    } catch {
       const stale = staleReq ? await edgeCache.match(staleReq).catch(() => void 0) : void 0;
-      if (stale) {
-        track("STALE");
-        return outgoing(stale, "STALE", userPath);
-      }
-      throw e;
+      res = stale ?? json({ error: "origin unavailable" }, 502);
+      settle2?.(res.clone());
+      if (settle2 && key2) inflight.delete(key2.url);
+      const edge2 = stale ? "STALE" : bypassCache ? "PASS" : "MISS";
+      track(edge2);
+      return outgoing(res, edge2, publicLive || bypassCache);
     }
-    if (userPath && !res.ok && staleReq) {
+    if (publicLive && !res.ok && staleReq) {
       const stale = await edgeCache.match(staleReq).catch(() => void 0);
       if (stale) {
-        settle2?.res(stale.clone());
+        settle2?.(stale.clone());
         if (settle2 && key2) inflight.delete(key2.url);
         track("STALE");
-        return outgoing(stale, "STALE", userPath);
+        return outgoing(stale, "STALE", publicLive);
       }
     }
-    const cacheable = res.ok && (userPath || !res.headers.get("cache-control")?.includes("no-store"));
-    if (cacheable) {
+    if (key2 && res.ok && (publicLive || !res.headers.get("cache-control")?.includes("no-store"))) {
       const stored = new Response(res.clone().body, res);
-      if (userPath) stored.headers.set("Cache-Control", `public, max-age=${USER_TTL}, s-maxage=${USER_TTL}`);
+      if (publicLive) stored.headers.set("Cache-Control", "public, max-age=" + LIVE_TTL + ", s-maxage=" + LIVE_TTL);
       const shared = stored.clone();
       ctx.waitUntil(edgeCache.put(key2, stored));
       if (staleReq) {
@@ -30291,30 +30302,37 @@ var index_default = {
         shadow.headers.set("Cache-Control", `public, max-age=${STALE_TTL}, s-maxage=${STALE_TTL}`);
         ctx.waitUntil(edgeCache.put(staleReq, shadow));
       }
-      settle2?.res(shared);
-      if (target && env.AREA_KV && !callerArea) {
-        ctx.waitUntil(
-          (async () => {
-            try {
-              const j = await res.clone().json();
-              const openid = j.intlOpenId ?? target;
-              if (typeof j.areaId === "number") {
-                const v = String(j.areaId);
-                const m = areaMemo.get(openid);
-                if (!m || m.v !== v || Date.now() - m.at > AREA_KV_TTL) {
-                  await env.AREA_KV.put(openid, v, { expirationTtl: AREA_KV_TTL });
-                  areaMemo.set(openid, { v, at: Date.now() });
-                }
-              }
-            } catch {
-            }
-          })()
-        );
-      }
-    } else settle2?.res(res.clone());
+      settle2?.(shared);
+    } else settle2?.(res.clone());
+    if (res.ok && target && env.AREA_KV && !callerArea) {
+      const kv = env.AREA_KV;
+      const body = res.clone();
+      ctx.waitUntil((async () => {
+        try {
+          const profile = await body.json();
+          if (typeof profile.areaId !== "number") return;
+          const value = String(profile.areaId);
+          const memo4 = areaMemo.get(target);
+          if (memo4?.v === value && Date.now() - memo4.at <= AREA_KV_TTL) return;
+          await kv.put(target, value, { expirationTtl: AREA_KV_TTL });
+          areaMemo.set(target, { v: value, at: Date.now() });
+        } catch {
+        }
+      })());
+    }
     if (settle2 && key2) inflight.delete(key2.url);
-    track("MISS");
-    return outgoing(res, "MISS", userPath);
+    const edge = bypassCache ? "PASS" : "MISS";
+    track(edge);
+    return outgoing(res, edge, publicLive || bypassCache);
+  }
+};
+var index_default = {
+  async fetch(request, env, ctx) {
+    try {
+      return await router.fetch(request, env, ctx);
+    } catch {
+      return json({ error: "internal error" }, 500);
+    }
   }
 };
 export {

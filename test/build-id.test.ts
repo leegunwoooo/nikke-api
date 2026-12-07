@@ -146,7 +146,7 @@ test("burst asset relays are keyed on their revision path, not the data/build ve
   assert.equal((await call(worker, asset)).headers.get("x-edge-cache"), "HIT");
 });
 
-test("user responses are stored for USER_TTL plus a long-TTL stale shadow", async () => {
+test("the bundled worker never stores user responses", async () => {
   bundled();
   store.clear();
   const { default: worker } = await import(pathToFileURL(bundlePath).href);
@@ -154,8 +154,7 @@ test("user responses are stored for USER_TTL plus a long-TTL stale shadow", asyn
   const res = await call(worker, "/api/user/12345");
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("Cache-Control"), "no-store");
-  assert.equal(storedFor("/api/user/12345").res.headers.get("Cache-Control"), "public, max-age=300, s-maxage=300");
-  assert.equal(storedFor("/api/user/12345", true).res.headers.get("Cache-Control"), "public, max-age=604800, s-maxage=604800");
+  assert.equal(store.size, 0);
 });
 
 test("the app rebuilt after a data refresh keeps the build id in its ETag", async () => {

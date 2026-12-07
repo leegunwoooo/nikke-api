@@ -1,25 +1,22 @@
-// Cloudflare Worker — serves the whole API app directly. GET responses are
-// edge-cached (data endpoints mark s-maxage=86400) so repeat reads never
-// touch the app or the data host. /api/user/* and /api/stages/*/lineups are
-// live upstream data on a shared BlablaLink account, so they get a short
-// USER_TTL edge cache instead — repeat reads absorb at the edge instead of
-// burning the shared account's rate limit. ?refresh on any GET bypasses once.
+import { getPath } from "hono/utils/url";
+// Public GETs can be cached at the edge. User data always goes to the app
+// so BlablaLink decides access for each request.
 // ANALYTICS records one point per request (path group + HIT/MISS/PASS +
 // country + ASN — coarse traffic attribution, no IPs).
 
 import { createApp } from "../src/factory.js";
-import { LINEUP_PATH, LIVE_PATH } from "../src/cache.js";
+import { GUIDE_PATH, LINEUP_PATH, LIVE_PATH, USER_PATH } from "../src/cache.js";
+import { decodeOpenid, type BlaCreds } from "../src/blabla.js";
+import { publicOrigin } from "../src/public-origin.js";
 import { httpStorage } from "../src/storage.js";
 
-const USER_TTL = 300;
+const LIVE_TTL = 300;
 // expired live-path bodies still beat an error — the shadow copy under
 // "<key>#stale" answers when the shared upstream account rate-limits or 5xxs
 const STALE_TTL = 7 * 86400;
 const AREA_KV_TTL = 30 * 86400;
 
 const CREDS_KEY = "bla:creds";
-const HDR_CREDS = "x-bla-creds"; // edge->origin: current upstream session creds (b64 json)
-const HDR_BLABLAID = "x-registered-blablaid"; // edge->origin: bound profile for /mcp/u/<key>
 
 // CF cache API isn't in the DOM types — one typed handle for the default store
 const edgeCache = (caches as unknown as {
@@ -29,6 +26,8 @@ const edgeCache = (caches as unknown as {
 interface Env {
   ADMIN_TOKEN?: string;
   DIST_HOST?: string;
+  PUBLIC_ORIGIN?: string;
+  RATE_LIMIT_SERVICE?: { fetch(request: Request): Promise<Response> };
   ANALYTICS: {
     writeDataPoint(p: { blobs: string[]; doubles: number[]; indexes: string[] }): void;
   };
@@ -99,7 +98,7 @@ const getApp = async (env: Env, ctx?: ExecutionContext): Promise<App> => {
     const check = stampOf(host).then(async (stamp) => {
       appBuiltAt = Date.now();
       if (stamp !== null && stamp !== dataStamp) {
-        const rebuilt = bounded(createApp(httpStorage(host), { buildId: BUILD_ID }));
+        const rebuilt = bounded(createApp(httpStorage(host), { buildId: BUILD_ID, publicOrigin: env.PUBLIC_ORIGIN }));
         // keep the rebuild inside waitUntil — ending the request earlier
         // would let the isolate die mid-rebuild and leave a pending appPromise.
         // A failed rebuild must not drop the working app: swap only on success
@@ -120,7 +119,7 @@ const getApp = async (env: Env, ctx?: ExecutionContext): Promise<App> => {
   // cold isolate — build now; learn the current stamp in the background so
   // revalidation has a baseline without a second request-path fetch
   appBuiltAt = now;
-  const built = bounded(createApp(httpStorage(host), { buildId: BUILD_ID }));
+  const built = bounded(createApp(httpStorage(host), { buildId: BUILD_ID, publicOrigin: env.PUBLIC_ORIGIN }));
   appPromise = built;
   // a failed (or hung) build must not stay cached — a rejected appPromise
   // would 500 every request in this isolate until it's evicted; retry on the
@@ -185,15 +184,8 @@ const safeEqual = (a: string, b: string) => {
 const adminToken = async (request: Request, env: Env) => {
   // limit before auth — every POST spends a BlablaLink login, and an unlimited
   // endpoint is a free oracle for guessing the admin token
-  const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
-  const limited = env.RATE_LIMITER
-    ? !(await env.RATE_LIMITER.limit({ key: `admin:${ip}` })).success
-    : inMemoryLimited(`admin:${ip}`, 10);
-  if (limited)
-    return new Response(JSON.stringify({ error: "rate limited — retry shortly" }), {
-      status: 429,
-      headers: { "content-type": "application/json", "retry-after": "60" },
-    });
+  const denied = await throttled(env, request, "admin", true);
+  if (denied) return denied;
   if (!env.ADMIN_TOKEN || !safeEqual(request.headers.get("x-admin-token") ?? "", env.ADMIN_TOKEN))
     return json({ error: "unauthorized" }, 401);
   if (!env.AREA_KV) return json({ error: "KV not configured" }, 500);
@@ -215,50 +207,70 @@ const adminToken = async (request: Request, env: Env) => {
   const v = await validateCreds(c);
   if (!v.ok) return json({ error: `upstream login failed — credentials expired or invalid${v.msg ? `: ${v.msg}` : ""}` }, 400);
   await env.AREA_KV.put(CREDS_KEY, JSON.stringify(c));
-  credsMemo = { v: JSON.stringify(c), at: Date.now() };
+  credsMemo = { v: c, at: Date.now() };
   return json({ ok: true, open_id: c.open_id, expires: c.expires });
 };
 
 // POST /mcp/register {url|blablaid} — verify the profile is reachable through
 // the origin, then issue a personal connector key stored in KV
-const registerUser = async (request: Request, env: Env, ctx?: ExecutionContext) => {
-  if (!env.AREA_KV) return json({ error: "KV not configured" }, 500);
-  const body = (await request.json().catch(() => null)) as { url?: string; blablaid?: string } | null;
-  const raw = body?.url ?? body?.blablaid;
-  const openid = typeof raw === "string" ? intlOpenIdOf(raw) : null;
-  if (!openid) return json({ error: "a BlablaLink share URL or openid is required" }, 400);
-  // throttle before the app build — a rejected registration must not pay it
-  const denied = await throttled(env, request);
-  if (denied) return denied;
-  const app = await getApp(env, ctx);
-  const creds = await getCreds(env);
-  const probe = await app.fetch(
-    new Request(`https://internal/api/user/${openid}?fields=intlOpenId`, {
-      headers: creds ? { [HDR_CREDS]: btoa(creds) } : {},
-    }),
-  );
-  if (!probe.ok) return json({ error: `profile lookup failed (${probe.status})` }, 502);
-  const key = `u_${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;
-  const stored = JSON.stringify({ openid, created: new Date().toISOString() });
-  await env.AREA_KV.put(`user:${key}`, stored);
-  keyMemo.set(key, { v: stored, at: Date.now() });
-  const proto = request.headers.get("x-forwarded-proto") ?? new URL(request.url).protocol.replace(":", "");
-  const host = request.headers.get("x-forwarded-host") ?? new URL(request.url).host;
-  return json({ key, url: `${proto}://${host}/mcp/u/${key}` });
-};
+const REGISTER_MAX_BYTES = 4096;
+const REGISTER_MAX_INPUT = 1024;
 
-// intl_open_id from any blablaid form (path segment, base64 openid, share URL)
-const intlOpenIdOf = (input: string): string | null => {
-  let oid = input.trim();
-  const m = oid.match(/openid=([^&\s]+)/);
+const registrationInput = async (request: Request): Promise<unknown> => {
+  const length = request.headers.get("content-length");
+  if (length && Number(length) > REGISTER_MAX_BYTES) {
+    await request.body?.cancel();
+    return json({ error: "request body too large" }, 413);
+  }
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const bytes = new Uint8Array(REGISTER_MAX_BYTES);
+  let size = 0;
   try {
-    if (m) oid = decodeURIComponent(m[1]);
-    const parts = atob(oid).split("-"); // "<game_id>-<intl_open_id>" or raw id
-    const id = parts.length === 2 ? parts[1] : oid;
-    return /^\d+$/.test(id) ? id : null;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (size + value.byteLength > bytes.length) {
+        await reader.cancel();
+        return json({ error: "request body too large" }, 413);
+      }
+      bytes.set(value, size);
+      size += value.byteLength;
+    }
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, size)));
   } catch {
     return null;
+  } finally {
+    reader.releaseLock();
   }
+};
+
+const registerUser = async (request: Request, env: Env, ctx?: ExecutionContext) => {
+  const denied = await throttled(env, request, "register", true);
+  if (denied) return denied;
+  if (!env.AREA_KV) return json({ error: "KV not configured" }, 500);
+  const body = await registrationInput(request);
+  if (body instanceof Response) return body;
+  const { url, blablaid } = (body ?? {}) as { url?: unknown; blablaid?: unknown };
+  if ([url, blablaid].some((value) => typeof value === "string" && value.length > REGISTER_MAX_INPUT))
+    return json({ error: "registration input too long" }, 400);
+  const raw = url ?? blablaid;
+  const openid = typeof raw === "string" ? decodeOpenid(raw)?.intlOpenId : undefined;
+  if (!openid) return json({ error: "a BlablaLink share URL or openid is required" }, 400);
+
+  const origin = publicOrigin(env.PUBLIC_ORIGIN);
+  const app = await getApp(env, ctx);
+  const blaCreds = await getCreds(env);
+  const probe = await app.fetch(
+    new Request("https://internal/api/user/" + openid + "?fields=intlOpenId"),
+    { blaCreds },
+  );
+  if (!probe.ok) return json({ error: "profile lookup failed (" + probe.status + ")" }, 502);
+  const key = "u_" + crypto.randomUUID().replaceAll("-", "").slice(0, 16);
+  const stored = JSON.stringify({ openid, created: new Date().toISOString() });
+  await env.AREA_KV.put("user:" + key, stored);
+  keyMemo.set(key, { v: stored, at: Date.now() });
+  return json({ key, url: origin + "/mcp/u/" + key });
 };
 
 const userTargetOf = (url: URL) => {
@@ -272,7 +284,7 @@ const userTargetOf = (url: URL) => {
     url.searchParams.get("openid"),
     url.searchParams.get("url"),
   ]) {
-    const id = raw ? intlOpenIdOf(raw) : null;
+    const id = raw ? decodeOpenid(raw)?.intlOpenId : null;
     if (id) return id;
   }
   return null;
@@ -285,7 +297,7 @@ const userTargetOf = (url: URL) => {
 const CREDS_MEMO_MS = 60_000;
 const KEY_MEMO_MS = 3600_000;
 const AREA_MEMO_MS = 3600_000;
-let credsMemo: { v: string | null; at: number } | undefined;
+let credsMemo: { v: BlaCreds | undefined; at: number } | undefined;
 const keyMemo = new Map<string, { v: string; at: number }>();
 const areaMemo = new Map<string, { v: string; at: number }>();
 
@@ -300,26 +312,17 @@ export const resetWorkerMemos = () => {
   stampPromise = undefined;
 };
 
-// the KV value is re-serialized from canonical fields so downstream btoa()
-// can't throw on a non-Latin1 byte. A value that isn't valid JSON, lacks
-// open_id/token, or carries non-Latin1 text reads as "not configured" — same
-// contract as GET /admin/token — instead of 500-ing every request.
-const LATIN1 = /^[\x00-\xff]*$/;
-const credsOfRaw = (raw: string | null) => {
-  if (!raw) return null;
-  try {
-    const c = credsOf(JSON.parse(raw));
-    const v = c ? JSON.stringify(c) : null;
-    return v && LATIN1.test(v) ? v : null;
-  } catch {
-    return null;
-  }
-};
-
 const getCreds = async (env: Env) => {
+  const previous = credsMemo;
   const now = Date.now();
-  if (credsMemo && now - credsMemo.at < CREDS_MEMO_MS) return credsMemo.v;
-  const v = credsOfRaw((await env.AREA_KV?.get(CREDS_KEY)) ?? null);
+  if (previous && now - previous.at < CREDS_MEMO_MS) return previous.v;
+  const raw = await env.AREA_KV?.get(CREDS_KEY);
+  // A KV read that started before a credential refresh cannot replace it.
+  if (credsMemo !== previous && credsMemo) return credsMemo.v;
+  let v: BlaCreds | undefined;
+  try {
+    v = raw ? credsOf(JSON.parse(raw)) ?? undefined : undefined;
+  } catch { /* corrupted values count as unconfigured */ }
   credsMemo = { v, at: now };
   return v;
 };
@@ -344,9 +347,7 @@ const getArea = async (env: Env, openid: string) => {
   return v ?? null;
 };
 
-// per-isolate sliding window — fallback when no RATE_LIMITER binding exists
-// (Pages Functions don't support it). Per-isolate is still bounded, and the
-// real binding takes precedence when present.
+// A development fallback for requests that don't touch KV.
 const windows = new Map<string, number[]>();
 const inMemoryLimited = (key: string, limit = 60) => {
   const now = Date.now();
@@ -360,20 +361,35 @@ const inMemoryLimited = (key: string, limit = 60) => {
   return false;
 };
 
-// only origin-bound requests consume the limit — cache hits cost us nothing,
-// but bypass tricks (junk params, ?refresh) can't drain upstream quota
-const throttled = async (env: Env, request: Request) => {
+// Limit origin-bound requests. Pages delegates to a Worker service because
+// Pages Functions cannot bind a native rate limiter directly.
+const throttled = async (env: Env, request: Request, group = "", shared = false) => {
   const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
-  const limited = env.RATE_LIMITER
-    ? !(await env.RATE_LIMITER.limit({ key: ip })).success
-    : inMemoryLimited(ip);
-  const success = !limited;
-  return success
-    ? null
-    : new Response(JSON.stringify({ error: "rate limited — retry shortly" }), {
-        status: 429,
-        headers: { "content-type": "application/json", "retry-after": "60" },
-      });
+  const key = group ? group + ":" + ip : ip;
+  let allowed: boolean;
+  try {
+    if (env.RATE_LIMITER) {
+      allowed = (await env.RATE_LIMITER.limit({ key })).success;
+    } else if (env.RATE_LIMIT_SERVICE) {
+      const result = await env.RATE_LIMIT_SERVICE.fetch(new Request("https://internal/limit", {
+        method: "POST",
+        body: key,
+      }));
+      if (result.status !== 204 && result.status !== 429)
+        return json({ error: "rate limiter unavailable" }, 503);
+      allowed = result.status === 204;
+    } else if (shared && env.AREA_KV) {
+      return json({ error: "rate limiter unavailable" }, 503);
+    } else {
+      allowed = !inMemoryLimited(key, group === "admin" ? 10 : 60);
+    }
+  } catch {
+    return json({ error: "rate limiter unavailable" }, 503);
+  }
+  if (allowed) return null;
+  const response = json({ error: "rate limited — retry shortly" }, 429);
+  response.headers.set("Retry-After", "60");
+  return response;
 };
 
 // only documented params may reach the origin or fork the cache key — junk
@@ -397,16 +413,15 @@ const pathGroup = (pathname: string) => pathname.split("/").slice(0, 3).join("/"
 const outgoing = (
   res: Response,
   edge: "HIT" | "MISS" | "PASS" | "STALE",
-  userPath: boolean,
+  noStore: boolean,
 ) => {
   const out = new Response(res.body, res);
   out.headers.set("x-edge-cache", edge);
-  // clients keep the origin's live-data contract; only the edge caches
-  if (userPath) out.headers.set("Cache-Control", "no-store");
+  if (noStore) out.headers.set("Cache-Control", "no-store");
   return out;
 };
 
-export default {
+const router = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext) {
     const url = new URL(request.url);
 
@@ -419,11 +434,6 @@ export default {
         doubles: [1],
         indexes: [group],
       });
-
-    // clients can never set these — only the worker injects them
-    const h = new Headers(request.headers);
-    h.delete(HDR_CREDS);
-    h.delete(HDR_BLABLAID);
 
     if (url.pathname === "/admin/token") {
       if (request.method === "GET" || request.method === "POST") return adminToken(request, env);
@@ -438,15 +448,8 @@ export default {
     // rewrite to plain /mcp. MCP is stateless POST; skip the GET cache path.
     const um = url.pathname.match(/^\/mcp\/u\/([A-Za-z0-9_-]+)$/);
     if (um) {
-      // limit before the KV read — a throttled caller must not spend the
-      // scarcest quota (KV reads) on a key that gets rejected anyway. The
-      // key is the caller's IP, not the URL key: rotating keys in the URL
-      // must not hand out a fresh bucket each time.
-      const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
-      const limited = env.RATE_LIMITER
-        ? !(await env.RATE_LIMITER.limit({ key: `u:${ip}` })).success
-        : inMemoryLimited(`u:${ip}`);
-      if (limited) return json({ error: "rate limited — retry shortly" }, 429);
+      const denied = await throttled(env, request, "u", true);
+      if (denied) return denied;
       const raw = await getConnector(env, um[1]);
       if (!raw) return json({ error: "unknown connector key" }, 404);
       let openid: string;
@@ -461,25 +464,22 @@ export default {
         return json({ error: "connector key unreadable — register again" }, 500);
       }
       url.pathname = "/mcp";
-      h.set(HDR_BLABLAID, openid);
-      const creds = await getCreds(env);
-      if (creds) h.set(HDR_CREDS, btoa(creds));
+      const blaCreds = await getCreds(env);
       const app = await getApp(env, ctx);
-      const res = await app.fetch(new Request(url.toString(), new Request(request, { headers: h })));
+      const res = await app.fetch(new Request(url.toString(), request), { blaCreds, boundBlablaid: openid });
       track("PASS");
       return new Response(res.body, res);
     }
 
-    // live-upstream paths take the USER_TTL edge cache instead of the long
-    // static TTL — /api/user/*, stage lineups (community leaderboard) and
-    // /api/codes (public redeem-code feed). Only the session-backed ones get
-    // creds injected below.
-    const userPath = url.pathname.startsWith("/api/user") || LIVE_PATH(url.pathname);
+    const routePath = getPath(request);
+    const userPath = USER_PATH(routePath);
+    const publicLive = LIVE_PATH(routePath);
+    const bypassCache = userPath || GUIDE_PATH(routePath);
     const target = userPath ? userTargetOf(url) : null;
     const isGet = request.method === "GET" || request.method === "HEAD";
     let key: Request | undefined;
     let staleReq: Request | undefined; // serve-stale shadow key, live paths only
-    let settle: { res: (r: Response) => void; rej: (e: unknown) => void } | undefined;
+    let settle: ((res: Response) => void) | undefined;
     let callerArea = false; // ?area= came from the request, not the remembered value
 
     // GET: serve from edge cache BEFORE touching the app or KV — a hit
@@ -494,12 +494,6 @@ export default {
       url.searchParams.delete("refresh");
       for (const p of [...url.searchParams.keys()]) if (!ALLOWED_PARAMS.has(p)) url.searchParams.delete(p);
       callerArea = url.searchParams.has("area");
-      // a remembered nikke_area_id lets the origin skip one upstream call —
-      // not on /roster, where ?area= narrows the five-server sweep to one
-      if (target && !url.searchParams.has("area") && !/^\/api\/user\/(?:[^/]+\/)?roster$/.test(url.pathname)) {
-        const area = await getArea(env, target);
-        if (area) url.searchParams.set("area", area);
-      }
       url.searchParams.sort(); // param order shouldn't split the cache
       // fields order shouldn't either — ?fields=a,b and ?fields=b,a are the
       // same response, so canonicalize before they fork the cache key
@@ -511,6 +505,8 @@ export default {
         url.searchParams.delete("fields");
         if (v) url.searchParams.set("fields", v);
       }
+    }
+    if (isGet && !bypassCache) {
       // version-scope the cache key — a data or code deploy must not let this
       // isolate keep serving pre-deploy bodies for the rest of their TTL.
       // /burst-assets/<revision>/… is already pinned to the ArtHub revision
@@ -523,12 +519,8 @@ export default {
       if (v) keyUrl.searchParams.set("__v", v);
       key = new Request(keyUrl.toString());
       // query marker, not a fragment — Request URLs may drop "#" parts
-      if (userPath) {
+      if (publicLive) {
         const su = new URL(key.url);
-        // an auto-injected ?area= must not fork the shadow — the fallback
-        // should survive the learn-area transition. A caller-chosen ?area=
-        // genuinely changes the response, so it stays in the key
-        if (!callerArea) su.searchParams.delete("area");
         su.searchParams.set("__stale", "1");
         staleReq = new Request(su.toString());
       }
@@ -543,7 +535,7 @@ export default {
           if (etag && inm && inm.split(",").map((t) => t.trim()).includes(etag)) {
             return new Response(null, { status: 304, headers: { etag, "x-edge-cache": "HIT" } });
           }
-          return outgoing(hit, "HIT", userPath);
+          return outgoing(hit, "HIT", publicLive);
         }
         // followers share the leader's origin fetch rather than each paying
         // for one — the shared response behaves like a hit for them
@@ -551,7 +543,7 @@ export default {
         if (pending) {
           try {
             track("HIT");
-            return outgoing((await pending).clone(), "HIT", userPath);
+            return outgoing((await pending).clone(), "HIT", publicLive);
           } catch {
             return json({ error: "origin unavailable" }, 502);
           }
@@ -561,20 +553,21 @@ export default {
 
     // cache miss/pass — rate-limit before paying for creds (a KV read) or the
     // app build; a rejected request must not spend either
-    const denied = await throttled(env, request);
+    const needsCreds = userPath || LINEUP_PATH.test(routePath) || routePath === "/mcp";
+    const denied = await throttled(env, request, "", needsCreds);
     if (denied) return denied;
 
-    // Creds only go to session-backed paths — public live feeds (/api/codes)
-    // must not spend a KV read per cold request
-    if (url.pathname.startsWith("/api/user") || LINEUP_PATH.test(url.pathname) || url.pathname.startsWith("/mcp")) {
-      const creds = await getCreds(env);
-      if (creds) h.set(HDR_CREDS, btoa(creds));
+    // A remembered area saves an upstream lookup. Roster requests sweep all
+    // areas unless the caller explicitly selected one.
+    if (isGet && target && !callerArea && !/^\/api\/user\/(?:[^/]+\/)?roster$/.test(url.pathname)) {
+      const area = await getArea(env, target);
+      if (area) url.searchParams.set("area", area);
     }
-    request = new Request(request, { headers: h });
+    const blaCreds = needsCreds ? await getCreds(env) : undefined;
     const app = await getApp(env, ctx);
 
     if (!isGet) {
-      const res = await app.fetch(request);
+      const res = await app.fetch(request, { blaCreds });
       track("PASS");
       const out = new Response(res.body, res);
       out.headers.set("Cache-Control", "no-store");
@@ -590,53 +583,46 @@ export default {
       if (pending) {
         try {
           track("HIT");
-          return outgoing((await pending).clone(), "HIT", userPath);
+          return outgoing((await pending).clone(), "HIT", publicLive);
         } catch {
           return json({ error: "origin unavailable" }, 502);
         }
       }
-      inflight.set(key.url, new Promise<Response>((res, rej) => (settle = { res, rej })));
+      inflight.set(key.url, new Promise<Response>((resolve) => (settle = resolve)));
     }
 
     // a stale If-None-Match can't match the origin's version-derived ETag
-    const oh = new Headers(h);
+    const oh = new Headers(request.headers);
     oh.set("if-none-match", "");
     let res: Response;
     try {
-      res = await app.fetch(new Request(url.toString(), { headers: oh, method: "GET" }));
-    } catch (e) {
-      settle?.rej(e);
-      if (settle && key) inflight.delete(key.url);
+      res = await app.fetch(new Request(url.toString(), { headers: oh, method: "GET" }), { blaCreds });
+    } catch {
       const stale = staleReq ? await edgeCache.match(staleReq).catch(() => undefined) : undefined;
-      if (stale) {
-        track("STALE");
-        return outgoing(stale, "STALE", userPath);
-      }
-      throw e;
+      res = stale ?? json({ error: "origin unavailable" }, 502);
+      settle?.(res.clone());
+      if (settle && key) inflight.delete(key.url);
+      const edge = stale ? "STALE" : bypassCache ? "PASS" : "MISS";
+      track(edge);
+      return outgoing(res, edge, publicLive || bypassCache);
     }
     // live paths sit on a shared upstream account — when it rate-limits or
     // 5xxs, answer the last good copy rather than the error
-    if (userPath && !res.ok && staleReq) {
+    if (publicLive && !res.ok && staleReq) {
       const stale = await edgeCache.match(staleReq).catch(() => undefined);
       if (stale) {
-        settle?.res(stale.clone());
+        settle?.(stale.clone());
         if (settle && key) inflight.delete(key.url);
         track("STALE");
-        return outgoing(stale, "STALE", userPath);
+        return outgoing(stale, "STALE", publicLive);
       }
     }
-    // userPath responses are rewritten to edge-cacheable below; other
-    // no-store responses (mcp guide etc.) must not be stored at all
-    const cacheable = res.ok && (userPath || !res.headers.get("cache-control")?.includes("no-store"));
-    if (cacheable) {
+    if (key && res.ok && (publicLive || !res.headers.get("cache-control")?.includes("no-store"))) {
       const stored = new Response(res.clone().body, res);
-      // user responses arrive no-store — rewrite TTL for edge storage only;
-      // the Cache API has no stale-while-revalidate, so past USER_TTL the next
-      // lookup is a plain miss that goes upstream
-      if (userPath) stored.headers.set("Cache-Control", `public, max-age=${USER_TTL}, s-maxage=${USER_TTL}`);
+      if (publicLive) stored.headers.set("Cache-Control", "public, max-age=" + LIVE_TTL + ", s-maxage=" + LIVE_TTL);
       // a clone for coalesced followers — `stored` itself is consumed by put
       const shared = stored.clone();
-      ctx.waitUntil(edgeCache.put(key!, stored));
+      ctx.waitUntil(edgeCache.put(key, stored));
       // serve-stale shadow: the Cache API drops entries past TTL, so the
       // fallback copy lives under a separate key with a long lifetime
       if (staleReq) {
@@ -644,33 +630,38 @@ export default {
         shadow.headers.set("Cache-Control", `public, max-age=${STALE_TTL}, s-maxage=${STALE_TTL}`);
         ctx.waitUntil(edgeCache.put(staleReq, shadow));
       }
-      settle?.res(shared);
-      // profile responses carry intlOpenId + areaId — remember the mapping,
-      // but never one the caller chose: anyone could pin someone else's server
-      if (target && env.AREA_KV && !callerArea) {
-        ctx.waitUntil(
-          (async () => {
-            try {
-              const j = (await res.clone().json()) as { intlOpenId?: string; areaId?: number };
-              const openid = j.intlOpenId ?? target;
-              // KV writes are the scarce quota (1k/day free) — skip the put
-              // when the memoized mapping already agrees, since a profile
-              // MISS fires this path on every uncached lookup
-              if (typeof j.areaId === "number") {
-                const v = String(j.areaId);
-                const m = areaMemo.get(openid);
-                if (!m || m.v !== v || Date.now() - m.at > AREA_KV_TTL) {
-                  await env.AREA_KV!.put(openid, v, { expirationTtl: AREA_KV_TTL });
-                  areaMemo.set(openid, { v, at: Date.now() });
-                }
-              }
-            } catch { /* not json */ }
-          })(),
-        );
-      }
-    } else settle?.res(res.clone()); // followers share even an error body
+      settle?.(shared);
+    } else settle?.(res.clone());
+
+    if (res.ok && target && env.AREA_KV && !callerArea) {
+      const kv = env.AREA_KV;
+      const body = res.clone();
+      ctx.waitUntil((async () => {
+        try {
+          const profile = (await body.json()) as { areaId?: number };
+          if (typeof profile.areaId !== "number") return;
+          const value = String(profile.areaId);
+          const memo = areaMemo.get(target);
+          if (memo?.v === value && Date.now() - memo.at <= AREA_KV_TTL) return;
+          await kv.put(target, value, { expirationTtl: AREA_KV_TTL });
+          areaMemo.set(target, { v: value, at: Date.now() });
+        } catch { /* remembering an area is best effort */ }
+      })());
+    }
     if (settle && key) inflight.delete(key.url);
-    track("MISS");
-    return outgoing(res, "MISS", userPath);
+    const edge = bypassCache ? "PASS" : "MISS";
+    track(edge);
+    return outgoing(res, edge, publicLive || bypassCache);
+  },
+};
+
+
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+    try {
+      return await router.fetch(request, env, ctx);
+    } catch {
+      return json({ error: "internal error" }, 500);
+    }
   },
 };
