@@ -305,7 +305,7 @@ const ICON = `data:image/svg+xml;base64,${Buffer.from(
 ).toString("base64")}`;
 
 export function buildServer(api: Fetcher, version: string, origin = "", boundBlablaid?: string) {
-  // /mcp/u/<key> connections arrive with x-registered-blablaid injected by the
+  // The Worker supplies the profile after checking the personal connector key.
   // edge — get_user_* tools may then omit the link
   const needBlablaid = () =>
     Promise.resolve(
@@ -1045,25 +1045,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
   return server;
 }
 
-// behind a TLS-terminating proxy (cloudflared, nginx) the request reaches us
-// as http — trust X-Forwarded-Proto so search/fetch links stay https; a proxy
-// that forwards a public hostname (Pages -> worker) needs X-Forwarded-Host too
-export function requestOrigin(req: Request) {
-  const url = new URL(req.url);
-  const proto = req.headers.get("x-forwarded-proto")?.split(",")[0].trim();
-  if (proto === "http" || proto === "https") url.protocol = `${proto}:`;
-  const host = req.headers.get("x-forwarded-host")?.split(",")[0].trim();
-  if (host && /^[\w.:-]+$/.test(host)) url.host = host;
-  return url.origin;
-}
-
-export const createNikkeMcp = (api: Fetcher, version: string) =>
-  createMcpHandler((ctx) =>
-    buildServer(
-      api,
-      version,
-      ctx.requestInfo ? requestOrigin(ctx.requestInfo) : "",
-      ctx.requestInfo?.headers.get("x-registered-blablaid") ?? undefined,
-    ), {
-    onerror: (e) => console.error(JSON.stringify({ mcp: "error", message: e.message })),
+export const createNikkeMcp = (api: Fetcher, version: string, origin: string, boundBlablaid?: string) =>
+  createMcpHandler(() => buildServer(api, version, origin, boundBlablaid), {
+    onerror: () => console.error(JSON.stringify({ mcp: "error" })),
   });

@@ -578,7 +578,7 @@ const openapi = {
         tags: ["user"],
         summary: "유저 프로필 + 전진기지",
         description:
-          "BlablaLink 공유 링크로 조회. 보유 니케는 /api/user/{blablaid}/nikke에서 조회. " +
+          "BlablaLink 공유 링크로 조회. 숨김 전진기지는 outpost.isHidden=true만 반환. 보유 니케는 /api/user/{blablaid}/nikke에서 조회. " +
           "blablaid는 쿼리 대신 경로로도 가능: /api/user/{blablaid}",
         parameters: [
           {
@@ -764,7 +764,7 @@ const openapi = {
         tags: ["user"],
         summary: "유저 보유 니케 전체 로스터 (업스트림 원시 형태)",
         description:
-          "보유 니케 전원의 업스트림 원시 묶음 — 서버별 {area, characters, details, stateEffects, outpost}. " +
+          "보유 니케 전원의 업스트림 원시 묶음 — 서버별 {area, characters, details, stateEffects, outpost}. 숨김 전진기지는 outpost=null. " +
           "GetUserCharacterDetails는 name_code 60개씩 배치 호출. 기본은 5개 서버(83·81·84·82·85) 전부 조회, ?area=로 특정 서버만 지정 가능. " +
           "모든 서버 조회가 실패하면 502(업스트림) 또는 404 reason=private(프로필 비공개). " +
           "blablaid 대신 ?blablaid=도 가능 (/api/user/roster?blablaid=...)",

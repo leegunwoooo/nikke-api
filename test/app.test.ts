@@ -551,6 +551,7 @@ function stubBlabla(opts: {
   lineup?: { code?: number; list?: unknown[]; msg?: string };
   codes?: { code?: number; list?: unknown[]; msg?: string };
   playerInfoCode?: number;
+  outpostInfo?: Record<string, unknown>;
 } = {}) {
   const orig = globalThis.fetch;
   const envBackup = { ...process.env };
@@ -608,7 +609,7 @@ function stubBlabla(opts: {
     if (url.includes("GetUserProfileBasicInfo"))
       return Response.json({ code: 0, data: { basic_info: { nickname: "t", lv: 1, character_count: 1, ...opts.basicInfo } } });
     if (url.includes("GetUserProfileOutpostInfo"))
-      return Response.json({ code: 0, data: { outpost_info: { synchro_level: 400 } } });
+      return Response.json({ code: 0, data: { outpost_info: { synchro_level: 400, ...opts.outpostInfo } } });
     return Response.json({ code: -1, msg: "unmocked" });
   }) as typeof fetch;
   return {
@@ -840,7 +841,7 @@ test("roster: an unknown code on every area stays a 502 with that code", async (
   try {
     const res = await get("/api/user/12345/roster");
     assert.equal(res.status, 502);
-    assert.deepEqual(await res.json(), { error: "upstream lookup failed (500 boom)", code: 500 });
+    assert.deepEqual(await res.json(), { error: "upstream lookup failed", code: 500 });
   } finally {
     stub.restore();
   }
@@ -939,44 +940,66 @@ test("/api/events ?q ignores punctuation/whitespace on both sides", async () => 
   assert.equal((await json("/api/events?q=event_freezeacpu")).count, 1);
 });
 
-// ── x-bla-creds (edge-injected upstream credentials) ──────────────────────
-// the edge worker injects the KV-stored lookup creds as a base64 header;
-// they must be request-scoped so a forged header can't poison other calls
-
-const blaCredsHeader = (over: Record<string, string> = {}) =>
-  Buffer.from(
-    JSON.stringify({
-      open_id: "injected-openid",
-      token: "injected-token",
-      uid: "123",
-      channel_id: 6,
-      expires: "2099-01-01",
-      ...over,
-    }),
-  ).toString("base64");
-
-test("x-bla-creds supplies the upstream login for its request only", async () => {
+test("trusted app bindings select credentials while Node uses its environment", async () => {
   const stub = stubBlabla();
   try {
-    // request with the injected header uses injected creds
-    const res = await get("/api/user/12345", { "x-bla-creds": blaCredsHeader() });
+    const res = await app.request("/api/user/12345", undefined, {
+      blaCreds: { open_id: "internal", token: "mock-token", uid: "", channel_id: 6, expires: "" },
+    });
     assert.equal(res.status, 200);
-    assert.equal(stub.loginBodies.at(-1).game_openid, "injected-openid");
-    assert.equal(stub.loginBodies.at(-1).game_token, "injected-token");
-    // a request without the header still uses env creds — no leakage
-    await get("/api/user/12345");
+    assert.equal(stub.loginBodies.at(-1).game_openid, "internal");
+    await get("/api/user/12345", { "x-bla-creds": "unused" });
     assert.equal(stub.loginBodies.at(-1).game_openid, "test-openid");
   } finally {
     stub.restore();
   }
 });
 
-test("a malformed x-bla-creds header falls back to env creds", async () => {
-  const stub = stubBlabla();
+test("profile and roster suppress hidden outpost details and preserve public details", async () => {
+  for (const hidden of [true, false]) {
+    const stub = stubBlabla({ outpostInfo: { is_hide: hidden } });
+    try {
+      const profile = await json("/api/user/12345");
+      const roster = await json("/api/user/12345/roster?area=83");
+      if (hidden) {
+        assert.deepEqual(profile.outpost, { isHidden: true });
+        assert.equal(roster.areas[0].outpost, null);
+      } else {
+        assert.equal(profile.outpost.isHidden, false);
+        assert.equal(profile.outpost.synchroLevel, 400);
+        assert.equal(roster.areas[0].outpost.synchro_level, 400);
+      }
+    } finally {
+      stub.restore();
+    }
+  }
+});
+
+test("user lookup errors use the public message and numeric upstream code", async () => {
+  const upstream = 91;
+  const stub = stubBlabla({ perArea: () => ({ code: upstream, msg: "upstream fixture message" }) });
   try {
-    await get("/api/user/12345", { "x-bla-creds": "not-base64!!" });
-    // env creds (set by stubBlabla) were used, not garbage
-    assert.equal(stub.loginBodies.at(-1).game_openid, "test-openid");
+    for (const path of ["/api/user/12345/nikke", "/api/user/12345/roster?area=83"]) {
+      const res = await get(path);
+      assert.equal(res.status, 502);
+      assert.deepEqual(await res.json(), { error: "upstream lookup failed", code: upstream });
+    }
+  } finally {
+    stub.restore();
+  }
+});
+
+test("exceptions use the same public user lookup wording", async () => {
+  const stub = stubBlabla();
+  const inner = globalThis.fetch;
+  try {
+    globalThis.fetch = (async (input, init) => {
+      if (String(input).includes("GetUserProfileBasicInfo")) throw new Error("stub failure details");
+      return inner(input, init);
+    }) as typeof fetch;
+    const res = await get("/api/user/12345");
+    assert.equal(res.status, 502);
+    assert.deepEqual(await res.json(), { error: "upstream lookup failed" });
   } finally {
     stub.restore();
   }

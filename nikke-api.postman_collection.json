@@ -1411,6 +1411,20 @@
       "name": "User",
       "item": [
         {
+          "name": "개인 MCP 커넥터 등록",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"blablaid\":\"{{blablaid}}\"}" },
+            "url": {
+              "raw": "{{baseUrl}}/mcp/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["mcp", "register"]
+            },
+            "description": "Cloudflare 엣지에서 개인 MCP 커넥터 URL 발급. JSON 4096바이트, 입력 문자열 1024자 제한. 413 본문 초과, 429 접속 IP 요청 한도, 503 제한 서비스 사용 불가."
+          }
+        },
+        {
           "name": "유저 프로필 (쿼리)",
           "request": {
             "method": "GET",
@@ -1436,6 +1450,7 @@
         {
           "name": "유저 프로필 (경로)",
           "request": {
+            "description": "매 요청에서 공개 상태 확인. Cache-Control: no-store. 숨김 전진기지는 outpost.isHidden=true만 반환. 업스트림 실패는 502 upstream lookup failed.",
             "method": "GET",
             "url": {
               "raw": "{{baseUrl}}/api/user/{{blablaid}}",

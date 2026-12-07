@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 process.env.NIKKE_DATA_DIR = path.join(import.meta.dirname, "fixtures/dist");
 const { default: app } = await import("../src/app.js");
-const { fitJson, requestOrigin, resetUserRateLimit } = await import("../src/mcp.js");
+const { fitJson, resetUserRateLimit } = await import("../src/mcp.js");
 const { resetBlaSession } = await import("../src/blabla.js");
 
 // stateless 2025-era Streamable HTTP: every call is a standalone POST and the
@@ -250,7 +250,7 @@ test("search + fetch follow ChatGPT's connector contract", async () => {
   const { results } = (await tool("search", { query: "라피" })).json;
   const hit = results.find((r: any) => r.id === "nikke:1");
   assert.equal(hit.title, "라피");
-  assert.equal(hit.url, "http://localhost/api/nikkes/1");
+  assert.equal(hit.url, "https://nikke-api.pages.dev/api/nikkes/1");
   const doc = (await tool("fetch", { id: "nikke:1" })).json;
   assert.equal(doc.id, "nikke:1");
   assert.equal(doc.title, "라피");
@@ -259,12 +259,14 @@ test("search + fetch follow ChatGPT's connector contract", async () => {
   assert.equal((await tool("fetch", { id: "bogus" })).isError, true);
 });
 
-test("links follow X-Forwarded-Proto behind a TLS proxy", () => {
-  const req = (h: Record<string, string>) => new Request("http://nikke-mcp.justn.me/mcp", { headers: h });
-  assert.equal(requestOrigin(req({})), "http://nikke-mcp.justn.me");
-  assert.equal(requestOrigin(req({ "x-forwarded-proto": "https" })), "https://nikke-mcp.justn.me");
-  assert.equal(requestOrigin(req({ "x-forwarded-proto": "https, http" })), "https://nikke-mcp.justn.me");
-  assert.equal(requestOrigin(req({ "x-forwarded-proto": "javascript" })), "http://nikke-mcp.justn.me");
+test("a self-hosted API publishes its configured HTTPS address", async () => {
+  const { createApp } = await import("../src/factory.js");
+  const { fsStorage } = await import("../src/storage.js");
+  const storage = fsStorage(path.join(import.meta.dirname, "fixtures/dist"));
+  await assert.rejects(createApp(storage, { publicOrigin: "http://api.example" }), /HTTPS origin/);
+  const hosted = await createApp(storage, { publicOrigin: "https://api.example:8443/" });
+  const guide = await hosted.request("/mcp");
+  assert.match(await guide.text(), /https:\/\/api\.example:8443\/mcp/);
 });
 
 test("JSON results also carry structuredContent", async () => {
@@ -337,14 +339,14 @@ test("mcp GET from an MCP client is 405 in stateless mode", async () => {
   assert.equal((await app.request("/mcp", { headers: { accept: "text/event-stream" } })).status, 405);
 });
 
-test("plain GET /mcp explains how to connect, with this server's URL", async () => {
+test("plain GET /mcp uses the canonical public URL", async () => {
   const res = await app.request("http://api.example/mcp", { headers: { "x-forwarded-proto": "https" } });
   assert.equal(res.status, 200);
   assert.match(res.headers.get("content-type")!, /text\/markdown/);
   assert.equal(res.headers.get("cache-control"), "no-store"); // the edge must not cache it
   const t = await res.text();
-  assert.match(t, /MCP 서버 URL: https:\/\/api\.example\/mcp/);
-  assert.match(t, /claude mcp add --transport http nikke https:\/\/api\.example\/mcp/);
+  assert.match(t, /MCP 서버 URL: https:\/\/nikke-api\.pages\.dev\/mcp/);
+  assert.match(t, /claude mcp add --transport http nikke https:\/\/nikke-api\.pages\.dev\/mcp/);
   assert.match(t, /- search_nikkes: /); // tool list comes from the server itself
   assert.match(t, /- get_user_roster: /);
 });
@@ -354,8 +356,10 @@ test("llms.txt indexes the MCP guide and API docs", async () => {
   assert.equal(res.status, 200);
   const t = await res.text();
   assert.match(t, /^# nikke-api\n\n> /);
-  assert.match(t, /\[MCP 연결 안내\]\(http:\/\/api\.example\/mcp\)/);
+  assert.match(t, /\[MCP 연결 안내\]\(https:\/\/nikke-api\.pages\.dev\/mcp\)/);
   assert.match(t, /openapi\.json/);
+  assert.equal(res.headers.get("cache-control"), "no-store");
+  assert.equal(res.headers.get("etag"), null);
 });
 
 // keep last: the burst guard is process-wide state
@@ -580,8 +584,6 @@ test("next_story walks the route from a chapter or an entry", async () => {
   assert.equal((await tool("next_story", { after: "nope" })).isError, true);
 });
 
-// bound connector: /mcp/u/<key> arrives with x-registered-blablaid injected by
-// the edge — get_user_* may then omit the link entirely
 const boundRpc = async (method: string, params: unknown = {}, blablaid?: string) => {
   const res = await app.request("/mcp", {
     method: "POST",
@@ -589,10 +591,10 @@ const boundRpc = async (method: string, params: unknown = {}, blablaid?: string)
       "content-type": "application/json",
       accept: "application/json, text/event-stream",
       "mcp-protocol-version": "2025-06-18",
-      ...(blablaid ? { "x-registered-blablaid": blablaid } : {}),
+      "x-registered-blablaid": "unused",
     },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-  });
+  }, blablaid ? { boundBlablaid: blablaid } : undefined);
   const data = (await res.text()).split("\n").find((l) => l.startsWith("data: "));
   return JSON.parse(data!.slice(6));
 };
@@ -603,7 +605,7 @@ test("get_user_* without a link asks for one (unbound)", async () => {
   assert.match(result.content[0].text, /share link is required|mcp\/register/);
 });
 
-test("x-registered-blablaid binds the profile (no link arg needed)", async () => {
+test("trusted MCP context binds the profile (no link arg needed)", async () => {
   resetUserRateLimit();
   // reaches the upstream lookup instead of the missing-link error —
   // no creds in test env, so it fails at the upstream stage, which proves
