@@ -40,17 +40,63 @@ jobs:
         run: npm run emit:pages-worker
 
       - name: Deploy rate limiter
-        uses: cloudflare/wrangler-action@v3
+        id: rate_limiter_deploy
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.171.0"
           workingDirectory: worker/rate-limit
-          command: deploy
+          command: deploy --strict
+
+      - name: Fail on Wrangler configuration warnings
+        env:
+          WRANGLER_STDOUT: ${{ steps.rate_limiter_deploy.outputs.command-output }}
+          WRANGLER_STDERR: ${{ steps.rate_limiter_deploy.outputs.command-stderr }}
+        run: |
+          if printf '%s\n%s\n' "$WRANGLER_STDOUT" "$WRANGLER_STDERR" | grep -Eiq 'warn(ing)?'; then
+            echo "Wrangler emitted a warning while deploying the rate limiter." >&2
+            exit 1
+          fi
+
+      - name: Verify deployed rate limiter binding
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          settings=$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/nikke-api-rate-limit/settings")
+          if ! jq -e '.success == true and any(.result.bindings[]?; .name == "RATE_LIMITER" and .type == "ratelimit")' <<< "$settings" >/dev/null; then
+            echo "Deployed nikke-api-rate-limit Worker is missing its RATE_LIMITER binding." >&2
+            exit 1
+          fi
 
       - name: Deploy to nikke-api Pages
-        uses: cloudflare/wrangler-action@v3
+        id: pages_deploy
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.171.0"
           workingDirectory: pages-proxy
           command: pages deploy . --project-name=nikke-api --commit-dirty=true
+
+      - name: Fail on Wrangler configuration warnings
+        env:
+          WRANGLER_STDOUT: ${{ steps.pages_deploy.outputs.command-output }}
+          WRANGLER_STDERR: ${{ steps.pages_deploy.outputs.command-stderr }}
+        run: |
+          if printf '%s\n%s\n' "$WRANGLER_STDOUT" "$WRANGLER_STDERR" | grep -Eiq 'warn(ing)?'; then
+            echo "Wrangler emitted a warning while deploying Pages." >&2
+            exit 1
+          fi
+
+      - name: Smoke check public API
+        run: |
+          curl --fail --silent --show-error \
+            https://nikke-api.pages.dev/openapi.json \
+            --output /tmp/nikke-api-openapi.json
+          if grep -Eiq '"error"[[:space:]]*:[[:space:]]*"rate limiter unavailable"' /tmp/nikke-api-openapi.json; then
+            echo "Public API reports that the rate limiter is unavailable." >&2
+            exit 1
+          fi
