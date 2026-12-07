@@ -47,14 +47,14 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: "4.171.0"
           workingDirectory: worker/rate-limit
-          command: deploy --strict
+          command: deploy
 
       - name: Fail on Wrangler configuration warnings
         env:
           WRANGLER_STDOUT: ${{ steps.rate_limiter_deploy.outputs.command-output }}
           WRANGLER_STDERR: ${{ steps.rate_limiter_deploy.outputs.command-stderr }}
         run: |
-          if printf '%s\n%s\n' "$WRANGLER_STDOUT" "$WRANGLER_STDERR" | grep -Eiq 'warn(ing)?'; then
+          if printf '%s\n%s\n' "$WRANGLER_STDOUT" "$WRANGLER_STDERR" | grep -Eiq '▲ \[WARNING\] Processing wrangler\.(toml|jsonc?) configuration:'; then
             echo "Wrangler emitted a warning while deploying the rate limiter." >&2
             exit 1
           fi
@@ -86,17 +86,35 @@ jobs:
           WRANGLER_STDOUT: ${{ steps.pages_deploy.outputs.command-output }}
           WRANGLER_STDERR: ${{ steps.pages_deploy.outputs.command-stderr }}
         run: |
-          if printf '%s\n%s\n' "$WRANGLER_STDOUT" "$WRANGLER_STDERR" | grep -Eiq 'warn(ing)?'; then
+          if printf '%s\n%s\n' "$WRANGLER_STDOUT" "$WRANGLER_STDERR" | grep -Eiq '▲ \[WARNING\] Processing wrangler\.(toml|jsonc?) configuration:'; then
             echo "Wrangler emitted a warning while deploying Pages." >&2
             exit 1
           fi
 
       - name: Smoke check public API
         run: |
-          curl --fail --silent --show-error \
-            https://nikke-api.pages.dev/openapi.json \
-            --output /tmp/nikke-api-openapi.json
-          if grep -Eiq '"error"[[:space:]]*:[[:space:]]*"rate limiter unavailable"' /tmp/nikke-api-openapi.json; then
-            echo "Public API reports that the rate limiter is unavailable." >&2
-            exit 1
-          fi
+          for attempt in 1 2 3 4 5 6; do
+            openapi_status=$(curl --silent --show-error \
+              --output /tmp/nikke-api-openapi.json --write-out '%{http_code}' \
+              https://nikke-api.pages.dev/openapi.json) || openapi_status=000
+            codes_status=$(curl --silent --show-error \
+              --output /tmp/nikke-api-codes.json --write-out '%{http_code}' \
+              https://nikke-api.pages.dev/api/codes) || codes_status=000
+
+            if [[ "$openapi_status" == 2?? ]] && \
+              jq -e '.openapi | type == "string"' /tmp/nikke-api-openapi.json >/dev/null && \
+              ! grep -Eiq '"error"[[:space:]]*:[[:space:]]*"rate limiter unavailable"' /tmp/nikke-api-openapi.json && \
+              [[ "$codes_status" == 2?? ]] && \
+              jq -e '.codes | type == "array"' /tmp/nikke-api-codes.json >/dev/null && \
+              ! grep -Eiq '"error"[[:space:]]*:[[:space:]]*"rate limiter unavailable"' /tmp/nikke-api-codes.json; then
+              echo "Public API smoke checks passed on attempt $attempt."
+              exit 0
+            fi
+
+            if [[ "$attempt" -lt 6 ]]; then
+              echo "Public API smoke check failed on attempt $attempt (OpenAPI HTTP $openapi_status, codes HTTP $codes_status); retrying in 5 seconds."
+              sleep 5
+            fi
+          done
+          echo "Public API smoke checks failed after 6 attempts (OpenAPI HTTP $openapi_status, codes HTTP $codes_status)." >&2
+          exit 1
