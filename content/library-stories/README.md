@@ -8,6 +8,7 @@ CDN에도 커뮤니티 기록에도 아직 없는 스토리의 대본입니다. 
 | `maria-n-2.json` | MARIA-n 2부, 13장면 2,458줄 | <https://youtu.be/EcvO4LOgOqs> |
 | `maria-n-epilogue.json` | MARIA-n 에필로그 컷신 `검은 달 안에서`, 34줄 | <https://youtu.be/Dg6Xm9isBIU> |
 | `sky-on-the-rock.json` | 스카이 이벤트 SKY ON THE ROCK, 14장면 1,619줄 | <https://youtu.be/GnHGyrMNGoc> |
+| `acpu-ho-ho-hold-it-1.json` | A.C.P.U.! HO HO HOLD IT! 1부, 14장면 1,337줄 | <https://youtu.be/3ZQXPpyAC-I> |
 
 ## 출처와 저작권
 
@@ -38,5 +39,6 @@ CDN에도 커뮤니티 기록에도 아직 없는 스토리의 대본입니다. 
 - 2부 `lib_maria_n_2_01`의 선택지는 항목이 둘(`Choice`)입니다. 대본의 영상은 [1]을, 비교한 영상은 [2]를 골랐고, 이어지는 대사는 같습니다.
 - 에필로그는 컷신만 옮겼고 필드를 돌아다니며 나오는 대화는 없습니다. [다른 영상](https://youtu.be/vewPzMKmTvk)(앨범 재생)의 OCR과 비교했고, 두 영상의 `▼` 표시 수(34)가 대본 줄 수와 같습니다. 장면 이름은 그 영상의 앨범 화면에서 가져왔습니다.
 - SKY ON THE ROCK은 [다른 영상](https://youtu.be/4ZA4Q4obXLU)의 OCR과 줄 단위로 비교하고 전 줄을 프레임과 대조했습니다. 장면 이름과 경계는 [앨범으로 재생한 영상](https://youtu.be/3fB8WFiFLUA)의 "다음 기록" 안내에서 가져왔습니다. 영상이 빨라 한두 프레임만 보이는 짧은 줄(`…….`, `!!`, `응.`)은 줄 구간 밖에 뜬 `▼` 표시를 전부 프레임으로 확인해 넣었습니다. 지휘관 대사는 모두 버튼 하나짜리라 `Self`로 넣었고, 실제로 고를 수 있는 선택지는 없습니다.
+- A.C.P.U.! HO HO HOLD IT! 1부는 [비교 영상](https://youtu.be/NmvmI6ucGLU)의 OCR과 줄 단위로 대조하고 차이·빈 줄 구간을 프레임으로 확인했습니다. 장면 이름과 경계는 [앨범 재생 영상](https://youtu.be/jPVLW9bN9aA)의 제목·"다음 기록" 안내를 참고했습니다. 플레이어 닉네임 자리 2곳은 `@UserName`으로 치환했고, 영상에 나온 선택지 두 곳(`1.2`, `1.1`)은 선택된 분기 대사를 `branch`로 표시했습니다.
 - 끝에 문장부호가 없는 줄은 다음 줄로 문장이 이어지는 경우로, 화면에 표시된 그대로입니다.
 - 오류를 발견하면 이슈로 알려주세요.

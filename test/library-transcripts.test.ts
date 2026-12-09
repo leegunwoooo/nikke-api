@@ -5,6 +5,7 @@ import { dedupKeys, libraryEventId, readTranscribedStories, selectLibraryScenes,
 const all = await readTranscribedStories();
 const scenes = all.filter((s) => s.collection === "MARIA-n");
 const sky = all.filter((s) => s.collection === "SKY ON THE ROCK");
+const acpu = all.filter((s) => s.collection === "A.C.P.U.! HO HO HOLD IT!");
 
 test("MARIA-n parts 1 and 2 and the epilogue have their 28 scenes, ready for the API", () => {
   assert.equal(scenes.length, 28);
@@ -98,6 +99,51 @@ test("SKY ON THE ROCK keeps the short lines OCR missed and both voices of the du
   assert.equal(inLast("I DO WHAT I WANT!", "세피"), inLast("I DO WHAT I WANT!", "스카이") + 1);
   // two shouts in the dark, the second one closer
   assert.deepEqual(sky[6].lines.filter((l) => l.speakerName === "???").map((l) => l.text), ["…틴!", "…ㅋ틴!"]);
+});
+
+test("A.C.P.U.! HO HO HOLD IT! Part 1 has its 14 album scenes in order, ready for the API", () => {
+  assert.equal(acpu.length, 14);
+  assert.equal(acpu.reduce((n, s) => n + s.lines.length, 0), 1337);
+  assert.equal(libraryEventId("A.C.P.U.! HO HO HOLD IT!"), "lib_a_c_p_u_ho_ho_hold_it");
+  assert.equal(acpu[0].groupId, "lib_a_c_p_u_ho_ho_hold_it_1_00");
+  assert.equal(acpu[0].name, "지상의 폭설");
+  assert.equal(acpu[0].libraryCategory, "event_stories");
+  assert.equal(acpu[0].sourceVideo, "https://youtu.be/3ZQXPpyAC-I");
+  assert.equal(acpu[0].lines[0].text, "우와…! 진짜 추워!");
+  assert.equal(acpu[7].name, "루돌프가 루돌프에게");
+  assert.equal(acpu[13].groupId, "lib_a_c_p_u_ho_ho_hold_it_1_13");
+  assert.equal(acpu[13].name, "잊혀진 곳 : B");
+  assert.equal(acpu[13].lines.at(-1)?.text, "A.C.P.U.! HO HO HOLD IT! : To Be Continued….");
+  assert.ok(acpu.every((s) => s.lines.every((l) => l.id.startsWith(`${s.groupId}_`) && l.text.length > 0 && l.voice === null)));
+});
+
+test("A.C.P.U.! HO HO HOLD IT! keeps @UserName, short lines, numbers, and its two choice branches", () => {
+  const lines = acpu.flatMap((s) => s.lines);
+  assert.equal(lines.filter((l) => l.text.includes("@UserName")).length, 2);
+  assert.ok(!lines.some((l) => l.text.includes("당청") || l.text.includes("단탈리온")));
+  assert.equal(lines.filter((l) => l.text === "…….").length, 54);
+  assert.ok(lines.some((l) => l.text.includes("12시간 이내로")));
+  assert.ok(lines.some((l) => l.text.includes("12시간 뒤에")));
+  assert.equal(acpu[9].lines[0].text, "♬~ ♪~");
+  assert.equal(acpu[10].lines[0].text, "포옥-");
+
+  const c1 = acpu[3].lines.filter((l) => l.window === "Choice");
+  assert.deepEqual(c1.map((l) => [l.branch, l.text]), [
+    ["1.1", "권총이라고 쓴다."],
+    ["1.2", "여자친구라고 쓴다."],
+  ]);
+  const b1 = acpu[3].lines.filter((l) => l.window !== "Choice" && l.branch);
+  assert.equal(b1.length, 11);
+  assert.ok(b1.every((l) => l.branch === "1.2"));
+
+  const c2 = acpu[6].lines.filter((l) => l.window === "Choice");
+  assert.deepEqual(c2.map((l) => [l.branch, l.text]), [
+    ["1.1", "냄새나…."],
+    ["1.2", "좋은 것 같아."],
+  ]);
+  const b2 = acpu[6].lines.filter((l) => l.window !== "Choice" && l.branch);
+  assert.equal(b2.length, 2);
+  assert.ok(b2.every((l) => l.branch === "1.1"));
 });
 
 test("a transcript replaying main-story lines stays until nearly all of it is published", () => {
