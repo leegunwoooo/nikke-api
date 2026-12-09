@@ -636,7 +636,7 @@ async function main() {
   const eventTitle = (id: string) => eventOverrides[id] ?? prettify(id);
   const eventMap = new Map<
     string,
-    { id: string; title: string; episodes: number; totalLines: number; scenes: string[]; source?: string }
+    { id: string; title: string; episodes: number; totalLines: number; scenes: string[]; source?: string; libraryCategory?: string }
   >();
   for (const s of sceneIndex.filter((x) => x.category === "event")) {
     const id = eventIdOf(s.groupId);
@@ -658,7 +658,15 @@ async function main() {
   for (const s of libraryScenes) {
     if (!LIBRARY_EVENT_CATEGORIES.has(s.libraryCategory)) continue;
     const id = libraryEventId(s.collection);
-    const e = libraryEvents.get(id) ?? { id, title: s.collection, episodes: 0, totalLines: 0, scenes: [], source: "library" };
+    const e = libraryEvents.get(id) ?? {
+      id,
+      title: s.collection,
+      episodes: 0,
+      totalLines: 0,
+      scenes: [],
+      source: "library",
+      libraryCategory: s.libraryCategory,
+    };
     e.episodes++;
     e.totalLines += s.lines.length;
     e.scenes.push(s.groupId);

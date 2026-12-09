@@ -104,8 +104,15 @@ test("/api/events groups event_* scenes per event", async () => {
 
   const d = await json("/api/events/event_firstaffection");
   assert.equal(d.scenes[0].name, "추억은 갑작스럽게");
+  assert.equal(d.libraryCategory, undefined);
   assert.equal((await get("/api/events/event_nope")).status, 404);
   assert.ok((await json("/api/events?q=first")).count >= 1);
+
+  // library events surface libraryCategory so event_stories and side_stories stay distinct
+  const libList = await json("/api/events?q=ARK RANGER");
+  assert.equal(libList.events[0].libraryCategory, "event_stories");
+  const libDetail = await json("/api/events/lib_ark_ranger");
+  assert.equal(libDetail.libraryCategory, "event_stories");
 });
 
 test("/api/lines pages by default and rejects a query that normalizes to nothing", async () => {
