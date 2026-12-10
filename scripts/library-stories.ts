@@ -185,16 +185,16 @@ const MIN_KEY = 8;
 export const dedupKeys = (lines: { text?: string }[]) =>
   lines.map((l) => dedupKey(l.text ?? "")).filter((k) => k.length >= MIN_KEY);
 
-// A transcript scene can replay main-story lines around new ones (MARIA-n part 2's
-// last scene overlaps 59%), so alone it drops out only when nearly all of it is published.
+// A transcript scene can replay main-story lines around new ones (for example,
+// a recap scene can overlap >50%), so alone it drops out only when nearly all of it is published.
 export const TRANSCRIPT_DUP_CUTOFF = 0.9;
 // A published copy can differ line by line, leaving single scenes under that cutoff.
 // Whole stories in the archive sit under 10% or above 50%, so half a file means a copy.
 export const TRANSCRIPT_FILE_DUP_CUTOFF = 0.5;
 
 // lib_maria-n_26 '안녕 : B' replays main-story lines (59% overlap) but is the
-// archive's own scene — its transcript copy also drops out at the file cutoff,
-// so without this the scene is missing from the data entirely (#69).
+// archive's own scene — without this it drops out at the 0.5 cutoff and
+// the scene goes missing from the data (#69).
 export const LIBRARY_KEEP_IDS = new Set(["lib_maria-n_26"]);
 
 /**
