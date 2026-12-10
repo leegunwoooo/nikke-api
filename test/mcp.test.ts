@@ -158,7 +158,14 @@ test("get_nikke links the favorite story scene", async () => {
 
 test("library collections are events, with branches marked in the script", async () => {
   const list = (await tool("list_events", { q: "ARK RANGER" })).json;
-  assert.deepEqual(list.events[0], { id: "lib_ark_ranger", title: "ARK RANGER", episodes: 1, totalLines: 3, source: "library" });
+  assert.deepEqual(list.events[0], {
+    id: "lib_ark_ranger",
+    title: "ARK RANGER",
+    episodes: 1,
+    totalLines: 3,
+    source: "library",
+    libraryCategory: "event_stories",
+  });
   const s = (await tool("read_event", { id: "lib_ark_ranger" })).json;
   assert.deepEqual(s.episodes[0].lines, ["감독: 라이브러리 대사", "[선택지 1.1] 고른 말", "[1.1] 감독: 분기 대사"]);
 });

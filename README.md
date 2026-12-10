@@ -8,7 +8,7 @@
 > 본 프로젝트는 SHIFT UP 및 Level Infinite와 아무런 관련이 없으며, 공인·후원·승인받은 서비스가 아닙니다. 기본 데이터는 공개된 [BlablaLink](https://www.blablalink.com) CDN 리소스를 참조합니다. 다음 데이터는 별도 공개 자료에서 가져옵니다.
 >
 > - [`content/favorite-stories/`](content/favorite-stories/README.md)의 애장품 스토리: 공개 영상 화면에서 옮겨 적어 이 저장소에 보관합니다.
-> - `library` 카테고리의 스토리: 커뮤니티 기록 [Nikke Forbidden Library](https://github.com/VoMiRin/Nikke-Forbidden-Library)에서 가져와 API 형식으로 변환해 제공합니다. 단, [`content/library-stories/`](content/library-stories/README.md)의 대본은 공개 영상 화면에서 옮겨 적어 이 저장소에 보관합니다.
+> - `library` 카테고리의 스토리: 커뮤니티 기록 [Nikke Forbidden Library](https://github.com/VoMiRin/Nikke-Forbidden-Library)에서 가져와 API 형식으로 변환해 제공합니다. 미수록 스토리 임시 대본 규칙은 [`content/library-stories/`](content/library-stories/README.md)에 있습니다.
 > - 버스트 컷신: [ArtHub](https://github.com/Talors1225/arthub-viewer-web)의 공개 Spine 리소스를 참조합니다. [검증된 URL 메타데이터](content/burst-cutscenes/README.md)를 보관하며, 뷰어는 배경과 캐릭터를 하나의 컷신으로 재생합니다. 원본 게임 파일은 저장소에 포함하지 않고, 뷰어 요청 시 목록에 있는 파일만 중계·캐시합니다.
 >
 > 상업적 이용을 금지하며, 권리자의 요청이 있을 경우 즉시 서비스를 중단합니다.
@@ -51,7 +51,7 @@ BlablaLink(공식 위키 도구)의 CDN 데이터를 매일 동기화합니다. 
 
 ### 스토리 씬 — 5,342개 (한국어)
 
-메인/이벤트/돌발 스토리 + 호감도(Attractive) 시나리오의 전체 대본. 애장품 스토리 21편도 영상에서 옮긴 대본으로 함께 제공합니다. 게임 데이터에 없는 메신저·유실물·사이드 스토리·서브 퀘스트·이벤트 약 2000편은 `library` 카테고리에 있습니다. 출처는 [Nikke Forbidden Library](https://github.com/VoMiRin/Nikke-Forbidden-Library)입니다. 기록에도 없는 MARIA-n, SKY ON THE ROCK, A.C.P.U.! HO HO HOLD IT!(1부)는 영상에서 옮긴 대본으로 넣었습니다.
+메인/이벤트/돌발 스토리 + 호감도(Attractive) 시나리오의 전체 대본. 애장품 스토리 21편도 영상에서 옮긴 대본으로 함께 제공합니다. 게임 데이터에 없는 메신저·유실물·사이드 스토리·서브 퀘스트·이벤트(MARIA-n, SKY ON THE ROCK 포함) 약 2000편은 `library` 카테고리에 있습니다. 출처는 [Nikke Forbidden Library](https://github.com/VoMiRin/Nikke-Forbidden-Library)입니다. 기록에도 없는 A.C.P.U.! HO HO HOLD IT!(1부)는 영상에서 옮긴 대본으로 넣었습니다.
 
 | 항목 | 내용 |
 |------|------|

@@ -159,6 +159,7 @@ interface EventEntry {
   totalLines: number;
   scenes: string[];
   source?: string;
+  libraryCategory?: string;
 }
 
 interface FavoriteIndexEntry {
@@ -813,12 +814,25 @@ app.get("/api/scenes", async (c) => {
 // event_* scenes grouped per story event — episode/prologue/epilogue/
 // intermission/_e/_s suffixes are stripped to get the event id. Event
 // names aren't in the source data, so the id is the identifier.
-const eventGroups = async (): Promise<Map<string, EventEntry>> => {
+const eventGroups = memo(async (): Promise<Map<string, EventEntry>> => {
   const built = await getEvents();
-  if (built.length) return new Map(built.map((e) => [e.id, e]));
+  if (built.length) {
+    // older dist builds omit libraryCategory on library events; backfill from scenes.json
+    if (built.some((e) => e.source === "library" && !e.libraryCategory)) {
+      const scenes = await getScenes().catch(() => [] as SceneIndexEntry[]);
+      const byGid = new Map(scenes.map((s) => [s.groupId, s]));
+      return new Map(
+        built.map((e) => {
+          const cat = e.libraryCategory ?? (e.source === "library" ? byGid.get(e.scenes[0])?.libraryCategory : undefined);
+          return [e.id, cat ? { ...e, libraryCategory: cat } : e];
+        }),
+      );
+    }
+    return new Map(built.map((e) => [e.id, e]));
+  }
   // legacy dist without events.json — group scenes on the fly
   return groupEventScenes(await getScenes());
-};
+});
 
 app.get("/api/events", async (c) => {
   const { q } = c.req.query();
@@ -855,6 +869,7 @@ app.get("/api/events/:id", async (c) => {
         episodes: ev.episodes,
         totalLines: ev.totalLines,
         source: ev.source,
+        ...(ev.libraryCategory ? { libraryCategory: ev.libraryCategory } : {}),
         scenes: ev.scenes.map((g) => ({
           groupId: g,
           name: sceneIdx.get(g)?.name ?? null,

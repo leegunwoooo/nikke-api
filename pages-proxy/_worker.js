@@ -25958,7 +25958,7 @@ var noteMoreBuilds = (d) => {
 var INSTRUCTIONS = `Unofficial NIKKE (GODDESS OF VICTORY: NIKKE) game data. Data \xA9 SHIFT UP / Level Infinite.
 - Character names exist in ko/en/ja/zh-TW and searches match any of them; responses default to Korean (lang=ko).
 - Story scene scripts are Korean only. Favorite-item (\uC560\uC7A5\uD488, category "favorite") scripts are transcribed from videos, not game data: they may have typos and follow only the choice taken in the video (chosen: true).
-- category "library" scenes are stories the game data doesn't serve (messenger chats, lost relics, side stories, sub quests, older events), from a community archive. MARIA-n (lib_maria_n_*), SKY ON THE ROCK (lib_sky_on_the_rock_*), and A.C.P.U.! HO HO HOLD IT! Part 1 (lib_a_c_p_u_ho_ho_hold_it_1_*) are transcribed from videos instead, so they may have typos; MARIA-n has Parts 1 and 2 plus the epilogue cutscene (lib_maria_n_ep_00), without its field chatter. Its one real choice, in lib_maria_n_2_01, lists both options; the lines after it are the same either way. A.C.P.U.! HO HO HOLD IT! Part 1 lists both options for its two choices (in _03 and _06) and marks only the chosen branches (1.2 and 1.1). They have speaker names but no voice or icons. Lines inside a choice carry branch ("<block>.<option>", nested pairs for nested choices): read one branch, not all of them. next says which scene follows. Story collections are also events (source "library", ids lib_*): read_event marks those lines "[1.1] ..." and options "[\uC120\uD0DD\uC9C0 1.1] ...".
+- category "library" scenes are stories the game data doesn't serve (messenger chats, lost relics, side stories, sub quests, older events), from a community archive. A.C.P.U.! HO HO HOLD IT! Part 1 (lib_a_c_p_u_ho_ho_hold_it_1_*) is transcribed from a video instead, so it may have typos; it lists both options for its two choices (in _03 and _06) and marks only the chosen branches (1.2 and 1.1). They have speaker names but no voice or icons. Lines inside a choice carry branch ("<block>.<option>", nested pairs for nested choices): read one branch, not all of them. next says which scene follows. Story collections are also events (source "library", ids lib_*, with libraryCategory "event_stories"|"side_stories"|"special_stories"): read_event marks those lines "[1.1] ..." and options "[\uC120\uD0DD\uC9C0 1.1] ...".
 - Alternate versions (\uC774\uACA9, e.g. "\uB77C\uD53C : \uB808\uB4DC \uD6C4\uB4DC") are linked to their original: name searches and character story lookups cover every version unless a tool says otherwise.
 - Filters take English enum values; Korean terms map as noted in each parameter (e.g. \uCCA0\uAC11 = Iron).
 - Lists are paged with limit/offset. Oversized responses come back with a "truncated" object telling you how to fetch the rest.
@@ -26300,7 +26300,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     async (a) => call(
       api,
       "list_events",
-      `/api/events${qs({ q: a.q, limit: a.limit, offset: a.offset, fields: "id,title,episodes,totalLines,source" })}`
+      `/api/events${qs({ q: a.q, limit: a.limit, offset: a.offset, fields: "id,title,episodes,totalLines,source,libraryCategory" })}`
     )
   );
   server.registerTool(
@@ -27175,7 +27175,7 @@ function buildOpenapi(pkgVersion) {
             { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 500 }, description: "\uCD5C\uB300 500, \uBBF8\uC9C0\uC815 \uC2DC \uC804\uCCB4" },
             { name: "offset", in: "query", schema: { type: "integer", default: 0 } }
           ],
-          responses: { "200": { description: "\uC774\uBCA4\uD2B8 \uBAA9\uB85D \u2014 id\xB7episodes\xB7totalLines\xB7source\xB7scenes(groupId \uBC30\uC5F4)" } }
+          responses: { "200": { description: "\uC774\uBCA4\uD2B8 \uBAA9\uB85D \u2014 id\xB7episodes\xB7totalLines\xB7source\xB7libraryCategory(library\uB9CC)\xB7scenes(groupId \uBC30\uC5F4)" } }
         }
       },
       "/api/events/{id}": {
@@ -28385,11 +28385,23 @@ async function createApp(storage, options = {}) {
       scenes: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c))
     });
   });
-  const eventGroups = async () => {
+  const eventGroups = memo3(async () => {
     const built = await getEvents();
-    if (built.length) return new Map(built.map((e) => [e.id, e]));
+    if (built.length) {
+      if (built.some((e) => e.source === "library" && !e.libraryCategory)) {
+        const scenes = await getScenes().catch(() => []);
+        const byGid = new Map(scenes.map((s) => [s.groupId, s]));
+        return new Map(
+          built.map((e) => {
+            const cat = e.libraryCategory ?? (e.source === "library" ? byGid.get(e.scenes[0])?.libraryCategory : void 0);
+            return [e.id, cat ? { ...e, libraryCategory: cat } : e];
+          })
+        );
+      }
+      return new Map(built.map((e) => [e.id, e]));
+    }
     return groupEventScenes(await getScenes());
-  };
+  });
   app.get("/api/events", async (c) => {
     const { q } = c.req.query();
     let list = [...(await eventGroups()).values()];
@@ -28424,6 +28436,7 @@ async function createApp(storage, options = {}) {
           episodes: ev2.episodes,
           totalLines: ev2.totalLines,
           source: ev2.source,
+          ...ev2.libraryCategory ? { libraryCategory: ev2.libraryCategory } : {},
           scenes: ev2.scenes.map((g) => ({
             groupId: g,
             name: sceneIdx.get(g)?.name ?? null,
@@ -29813,7 +29826,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "b167401a3bae";
+var BUILD_ID = false ? void 0 : "552ff1f50da5";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
