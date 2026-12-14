@@ -896,6 +896,13 @@ async function main() {
   cubeIndex.sort((a, b) => a.id - b.id);
   await writeFile(path.join(OUT, "cubes.json"), JSON.stringify(cubeIndex));
   console.log(`cubes/: ${cubeIndex.length} items`);
+
+  // gif manifests are committed under manifests/ (render-*.ts writes them) —
+  // dist is rebuilt from scratch on every deploy, so they must be copied in
+  // or the *.gif routes 503 until the next manual render
+  const MANIFEST_DIR = path.resolve("manifests");
+  for (const f of await readdir(MANIFEST_DIR).catch(() => [] as string[]))
+    if (f.endsWith(".json")) await copyFile(path.join(MANIFEST_DIR, f), path.join(OUT, f));
 }
 
 // strip <color=#...>, <word_group=NNN>..</..> etc, keep inner text

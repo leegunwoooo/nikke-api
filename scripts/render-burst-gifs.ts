@@ -12,7 +12,8 @@
 //   npx tsx scripts/render-burst-gifs.ts --merge 4            # merge shard parts
 //
 // Output: ../nikke-api-media/burst-gif/<resourceId>_<skinIndex>.gif plus
-// data/dist/burst-gif-manifest.json (sizes + media repo commit for pinning).
+// manifests/burst-gif-manifest.json (sizes + media repo commit for pinning —
+// build.ts copies it into data/dist for serving).
 
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { execSync } from "node:child_process";
@@ -41,7 +42,9 @@ const ONLY = arg("only")?.split(",");
 // --dump 20,40 dumps those frame numbers as _<key>_f<n>.png for visual checks
 const DUMP = (arg("dump")?.split(",").map(Number) ?? []).filter((n) => Number.isInteger(n));
 const OUT_DIR = arg("out", join("..", "nikke-api-media", "burst-gif"))!;
-const MANIFEST = join("data", "dist", "burst-gif-manifest.json");
+// committed, not data/dist — dist is rebuilt from scratch on every deploy
+// and would wipe the manifest (build.ts copies manifests/ back into dist)
+const MANIFEST = join("manifests", "burst-gif-manifest.json");
 const SHARD = (() => {
   const s = arg("shard", "0/1")!.split("/").map(Number);
   return [s[0] ?? 0, s[1] || 1] as const;
@@ -93,7 +96,7 @@ if (arg("resync")) {
   const m: GifManifest = {};
   for (const f of readdirSync(OUT_DIR))
     if (f.endsWith(".gif")) m[f.slice(0, -4)] = { bytes: statSync(join(OUT_DIR, f)).size };
-  mkdirSync(join("data", "dist"), { recursive: true });
+  mkdirSync("manifests", { recursive: true });
   writeFileSync(MANIFEST, JSON.stringify(stampVersion(m)));
   console.log(`resynced → ${MANIFEST} (${Object.keys(m).length} entries)`);
   process.exit(0);
@@ -414,7 +417,7 @@ for (const entry of shardJobs) {
     console.warn(`FAIL ${key}: ${e.message}`);
   }
 }
-mkdirSync(join("data", "dist"), { recursive: true });
+mkdirSync("manifests", { recursive: true });
 writeFileSync(manifestPath, JSON.stringify(SHARD[1] === 1 ? stampVersion(manifest) : manifest));
 console.log(`done ${done} ok / ${failed} failed → ${OUT_DIR}`);
 if (SHARD[1] !== 1) console.log(`manifest part → ${manifestPath} (merge with other shards before use)`);
