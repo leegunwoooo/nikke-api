@@ -1,8 +1,9 @@
 // Renders the lobby (stand) idle animation of every nikke skin to an
 // animated image. Spine 4.1 canvas renderer + @napi-rs/canvas —no
 // browser needed. Output goes to the sibling nikke-api-media repo clone
-// (served through jsDelivr), while a small size manifest is written into
-// data/dist so the API can attach gif URLs to spine data.
+// (served through jsDelivr), while a small size manifest is committed to
+// manifests/ (build.ts copies it into data/dist) so the API can attach gif
+// URLs to spine data.
 //
 //   npx tsx scripts/render-spine-gifs.ts                      # all nikkes/skins
 //   npx tsx scripts/render-spine-gifs.ts --rid c010           # one character
@@ -124,7 +125,9 @@ const ANIMS = arg("anims", "idle")!.split(","); // idle | action | delight | ...
 const gifName = (key: string, anim: string) => (anim === "idle" ? key : `${key}_${anim}`);
 const FORMAT = arg("format", "gif") === "webp" ? "webp" : "gif";
 const OUT_DIR = arg("out", join("..", "nikke-api-media", `spine-${FORMAT}`))!;
-const MANIFEST = join("data", "dist", `spine-${FORMAT}-manifest.json`);
+// committed, not data/dist — dist is rebuilt from scratch on every deploy
+// and would wipe the manifest (build.ts copies manifests/ back into dist)
+const MANIFEST = join("manifests", `spine-${FORMAT}-manifest.json`);
 const SHARD = (() => {
   const s = arg("shard");
   if (!s) return [0, 1] as const;
@@ -306,7 +309,7 @@ if (arg("resync")) {
   for (const f of readdirSync(OUT_DIR))
     if (f.endsWith(`.${FORMAT}`))
       m[f.slice(0, -(FORMAT.length + 1))] = { bytes: statSync(join(OUT_DIR, f)).size };
-  mkdirSync(join("data", "dist"), { recursive: true });
+  mkdirSync("manifests", { recursive: true });
   writeFileSync(MANIFEST, JSON.stringify(stampVersion(m)));
   console.log(`resynced → ${MANIFEST} (${Object.keys(m).length} entries)`);
   process.exit(0);
@@ -361,7 +364,7 @@ for (const j of shardJobs) {
     }
   }
 }
-mkdirSync(join("data", "dist"), { recursive: true });
+mkdirSync("manifests", { recursive: true });
 writeFileSync(manifestPath, JSON.stringify(SHARD[1] === 1 ? stampVersion(manifest) : manifest));
 console.log(`done ${done} ok / ${failed} failed → ${OUT_DIR}`);
 if (SHARD[1] !== 1) console.log(`manifest part → ${manifestPath} (merge with other shards before use)`);

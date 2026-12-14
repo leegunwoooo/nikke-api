@@ -32,3 +32,4 @@ scripts/_p*.ts
 .wrangler/
 probe_*.json
 .tmp-*
+manifests/*.part*
