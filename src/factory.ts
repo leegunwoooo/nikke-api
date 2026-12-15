@@ -98,6 +98,18 @@ interface InternalBindings {
   boundBlablaid?: string;
 }
 
+type AreaResolution = { areaId: number } | { error: true; code?: number };
+
+// GetUserGamePlayerInfo is session-scoped: it ignores intl_open_id and always
+// reports the LOOKUP ACCOUNT's own server, so it can resolve the account's
+// area (the lineups default) but never a target player's. A target's server
+// is found by probing each candidate once — a player moves servers ~never,
+// so the result is memoized per openid. Module-level so tests can reset it.
+const targetAreaMemo = new Map<string, Promise<AreaResolution>>();
+const TARGET_AREA_MEMO_MAX = 512;
+
+export const resetTargetAreaMemo = () => targetAreaMemo.clear();
+
 export async function createApp(storage: Storage, options: { buildId?: string; publicOrigin?: string } = {}) {
   const origin = publicOrigin(options.publicOrigin);
 interface CharacterData {
@@ -1390,7 +1402,7 @@ app.get("/api/stages/:id/lineups", async (c) => {
   try {
     const creds = accountCreds();
     if (!creds) return c.json({ error: "blabla credentials not configured" }, 503);
-    const resolved = await resolveAreaId(c, creds.open_id);
+    const resolved = await resolveAccountArea(c);
     if ("error" in resolved)
       return c.json({ error: resolved.error, code: resolved.code }, 502);
     const res = await gameApi("Game", "GetMainQuestClearRankList", {
@@ -2160,12 +2172,56 @@ const openidInput = (c: Context) =>
   c.req.query("url") ??
   "";
 
-// ?area= lets an edge cache skip the playerInfo call — nikke_area_id
-// (the server the account is on) changes only on a server transfer
-async function resolveAreaId(c: Context, intlOpenId: string) {
+const probeTargetArea = async (intlOpenId: string, area: number) => {
+  const res = await gameApi("Game", "GetUserProfileBasicInfo", {
+    intl_open_id: intlOpenId,
+    nikke_area_id: area,
+  });
+  return res.code === 0
+    ? ({ ok: true, area } as const)
+    : ({ ok: false, code: res.code ?? 0 } as const);
+};
+
+const findTargetArea = async (intlOpenId: string): Promise<AreaResolution> => {
+  const results = await mapLimit(ROSTER_AREAS, 5, (a) => probeTargetArea(intlOpenId, a));
+  const hit = results.find((r): r is { ok: true; area: number } => r.ok);
+  if (hit) return { areaId: hit.area };
+  const codes = results.map((r) => (r.ok ? 0 : r.code));
+  // prefer a real failure code over the param-invalid noise wrong servers give
+  return { error: true, code: codes.find((c) => c !== 1303001) ?? codes[0] };
+};
+
+// ?area= lets an edge cache skip the probe — nikke_area_id (the server a
+// player is on) changes only on a server transfer
+async function resolveAreaId(c: Context, intlOpenId: string): Promise<AreaResolution> {
   const q = c.req.query("area");
   if (q && /^\d+$/.test(q)) return { areaId: Number(q) };
-  const info = await playerInfo<{ area_id?: string }>(intlOpenId);
+  let p = targetAreaMemo.get(intlOpenId);
+  if (!p) {
+    if (targetAreaMemo.size >= TARGET_AREA_MEMO_MAX)
+      targetAreaMemo.delete(targetAreaMemo.keys().next().value!);
+    p = findTargetArea(intlOpenId);
+    targetAreaMemo.set(intlOpenId, p);
+    // failures aren't worth memoizing — a transient upstream error would
+    // otherwise pin this openid to 502s until the isolate recycles. The
+    // identity check keeps a stale settle from evicting a newer probe.
+    const evict = () => {
+      if (targetAreaMemo.get(intlOpenId) === p) targetAreaMemo.delete(intlOpenId);
+    };
+    p.then((r) => ("error" in r ? evict() : undefined), evict);
+  }
+  return p;
+}
+
+async function resolveAccountArea(c: Context): Promise<AreaResolution> {
+  const q = c.req.query("area");
+  if (q && /^\d+$/.test(q)) return { areaId: Number(q) };
+  // the lookup account's own server — only the session-scoped playerInfo can
+  // report it. Called per request (no memo): reseeded creds on another
+  // server must take effect on the next call, not after an isolate recycle.
+  const creds = accountCreds();
+  if (!creds) throw new BlaCredentialsUnavailable("blabla credentials not configured");
+  const info = await playerInfo<{ area_id?: string }>(creds.open_id);
   if (info.code === 0 && info.data) return { areaId: Number(info.data.area_id ?? 0) };
   return { error: true, code: info.code };
 }
