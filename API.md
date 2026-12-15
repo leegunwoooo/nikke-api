@@ -1323,6 +1323,7 @@ BlablaLink 공유 프로필 링크로 유저 프로필을 조회합니다. 서�
 |----------|------|
 | `blablaid` | BlablaLink 공유 ID (base64 openid), 또는 공유 URL 전체 (`https://www.blablalink.com/user?openid=...` 통째로 넣어도 됨) |
 | `url` | `blablaid`와 동일 — 전체 URL. 구형 `openid`도 동작 |
+| `area` | 선택. 대상의 서버 영역 id — 83 KR · 81 JP · 84 Global · 82 NA · 85 SEA. 미지정 시 후보 서버를 순회해 자동 감지하고 openid별로 기억합니다 |
 
 ```
 GET /api/user?blablaid=<base64 openid>
@@ -1405,6 +1406,7 @@ GET /api/user/<blablaid>                          # 경로로도 가능
 | `name` | 선택. 이름 부분 일치 (전 언어, 대소문자·공백 무시 — `102`는 N102도 매칭) |
 | `q` | 선택(deprecated). `name`과 동일 — 하위 호환 별칭 |
 | `element` `class` `burst` `corporation` `weapon` `rarity` | 선택. [GET /api/nikkes](#get-apinikkes)와 동일한 필터 — AND 결합. 상세가 필요하면 [GET /api/user/:blablaid/nikke/:nameOrId](#get-apiuserblablaidnikkenameorid) 사용 |
+| `area` | 선택. 대상의 서버 영역 id — 미지정 시 자동 감지 ([GET /api/user](#get-apiuser)와 동일) |
 | `fields` | 선택. 응답 필드 선택 (`nikkes[]` 각 항목에 적용) |
 
 ```
@@ -1443,6 +1445,7 @@ GET /api/user/<blablaid>/nikke?element=Iron&burst=III  # 도감과 동일한 속
 | `names` | 쉼표로 구분한 이름이나 id, 최대 50개. 이름이 정확히 같은 니케를 우선합니다(`exact=1`과 같음) |
 | `all` | `all=1`이면 `names` 대신 보유 전원을 전투력순으로 조회합니다. `names`와 함께 쓸 수 없습니다 |
 | `offset` `limit` `page` | 찾은 니케 기준 페이지네이션 |
+| `area` | 선택. 대상의 서버 영역 id — 미지정 시 자동 감지 ([GET /api/user](#get-apiuser)와 동일) |
 | `fields` `lang` | 각 항목에 적용 |
 
 ```
@@ -1474,6 +1477,8 @@ GET /api/user/<blablaid>/nikke-builds?all=1&fields=character.name,favoriteItem
 매칭이 정확히 1명이면 상세 객체를, 복수면 목록(`{count, nikkes[]}`)을 반환합니다. `?fields=`로 상세 객체(또는 목록 항목)를 선택적으로 잘라낼 수 있습니다.
 
 `?exact=1`을 붙이면 복수 매칭 중 이름이 정확히 같은 니케(전 언어, 대소문자·공백·`:` 무시)가 1명일 때 그 니케의 상세를 반환하고, 나머지는 `alsoMatched: [{ id, name }]`에 담습니다. 예를 들어 `드레이크`는 `드레이크 : 그레이트 빌런`이 함께 있어도 `드레이크` 상세가 옵니다. 정확히 같은 이름이 없으면 기본 동작과 같습니다.
+
+`?area=`로 대상의 서버 영역 id를 직접 지정할 수 있습니다 — 미지정 시 자동 감지되며 다른 `/api/user` 경로와 동일합니다.
 
 ```
 GET /api/user/<blablaid>/nikke/아니스%20%3A%20스타   # 이름 (URL 인코딩)

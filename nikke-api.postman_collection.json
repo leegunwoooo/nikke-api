@@ -1442,6 +1442,12 @@
                   "key": "blablaid",
                   "value": "{{blablaid}}",
                   "description": "공유 ID 또는 공유 URL 전체 (구형 ?openid=/?url=도 동작)"
+                },
+                {
+                  "key": "area",
+                  "value": "83",
+                  "disabled": true,
+                  "description": "83 한국 | 81 일본 | 84 글로벌 | 82 북미 | 85 동남아 — 대상의 서버. 생략 시 자동 감지 후 openid별로 기억"
                 }
               ]
             }

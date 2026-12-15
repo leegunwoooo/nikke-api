@@ -7,6 +7,7 @@ import { test } from "node:test";
 process.env.NIKKE_DATA_DIR = path.join(import.meta.dirname, "fixtures/dist");
 const { default: app } = await import("../src/app.js");
 const { resetBlaSession } = await import("../src/blabla.js");
+const { resetTargetAreaMemo } = await import("../src/factory.js");
 
 const get = (url: string, headers?: Record<string, string>) =>
   app.request(url, headers ? { headers } : undefined);
@@ -558,6 +559,7 @@ function stubBlabla(opts: {
   lineup?: { code?: number; list?: unknown[]; msg?: string };
   codes?: { code?: number; list?: unknown[]; msg?: string };
   playerInfoCode?: number;
+  basicInfoArea?: number;
   outpostInfo?: Record<string, unknown>;
   outpostCode?: number;
   outpostUnavailable?: boolean;
@@ -565,6 +567,7 @@ function stubBlabla(opts: {
   const orig = globalThis.fetch;
   const envBackup = { ...process.env };
   resetBlaSession();
+  resetTargetAreaMemo();
   process.env.BLA_OPEN_ID ??= "test-openid";
   process.env.BLA_TOKEN ??= "test-token";
   const detailCalls: number[] = [];
@@ -615,8 +618,12 @@ function stubBlabla(opts: {
           : {},
       });
     }
-    if (url.includes("GetUserProfileBasicInfo"))
+    if (url.includes("GetUserProfileBasicInfo")) {
+      // area probes must fail on the wrong server — the real upstream does
+      if (opts.basicInfoArea != null && body.nikke_area_id !== opts.basicInfoArea)
+        return Response.json({ code: 1303001, msg: "param invalid", data: {} });
       return Response.json({ code: 0, data: { basic_info: { nickname: "t", lv: 1, character_count: 1, ...opts.basicInfo } } });
+    }
     if (url.includes("GetUserProfileOutpostInfo")) {
       if (opts.outpostUnavailable) throw new Error("fixture unavailable");
       return Response.json({
@@ -998,6 +1005,36 @@ test("profile returns a null outpost when the lookup is unavailable or nonpublic
     } finally {
       stub.restore();
     }
+  }
+});
+
+test("user endpoints find a non-KR target's server by probing, then memoize", async () => {
+  const stub = stubBlabla({
+    basicInfoArea: 81,
+    perArea: (a) =>
+      a === 81 ? { code: 0, characters: [{ name_code: 1, lv: 50 }] } : { code: 1303001 },
+  });
+  const basicInfoAreas: number[] = [];
+  const inner = globalThis.fetch;
+  globalThis.fetch = (async (input: any, init?: any) => {
+    const url = String(input?.url ?? input);
+    if (url.includes("GetUserProfileBasicInfo") && init?.body)
+      basicInfoAreas.push(JSON.parse(init.body).nikke_area_id);
+    return inner(input, init);
+  }) as typeof fetch;
+  try {
+    const profile = await json("/api/user/12345"); // no ?area=
+    assert.equal(profile.areaId, 81);
+    // the nikke list reuses the memoized area — its upstream call gets 81
+    const n = await json("/api/user/12345/nikke");
+    assert.equal(n.count, 1);
+    // one sweep of all five servers + the profile's own basic-info call;
+    // the second request added nothing — the area is memoized per openid
+    assert.deepEqual([...basicInfoAreas.slice(0, 5)].sort((a, b) => a - b), [81, 82, 83, 84, 85]);
+    assert.equal(basicInfoAreas.at(-1), 81);
+    assert.equal(basicInfoAreas.length, 6);
+  } finally {
+    stub.restore();
   }
 });
 

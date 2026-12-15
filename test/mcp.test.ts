@@ -6,6 +6,7 @@ process.env.NIKKE_DATA_DIR = path.join(import.meta.dirname, "fixtures/dist");
 const { default: app } = await import("../src/app.js");
 const { fitJson, resetUserRateLimit } = await import("../src/mcp.js");
 const { resetBlaSession } = await import("../src/blabla.js");
+const { resetTargetAreaMemo } = await import("../src/factory.js");
 
 // stateless 2025-era Streamable HTTP: every call is a standalone POST and the
 // JSON-RPC reply comes back as a single SSE message
@@ -373,6 +374,7 @@ test("llms.txt indexes the MCP guide and API docs", async () => {
 test("get_user_nikke resolves an exact name without a second lookup", async () => {
   resetUserRateLimit();
   resetBlaSession();
+  resetTargetAreaMemo();
   const orig = globalThis.fetch;
   const env = { ...process.env };
   process.env.BLA_OPEN_ID ??= "test-openid";
@@ -383,6 +385,7 @@ test("get_user_nikke resolves an exact name without a second lookup", async () =
     if (url.endsWith("/api/user/Login"))
       return new Response(JSON.stringify({ code: 0 }), { headers: { "set-cookie": "game_token=t; Path=/" } });
     if (url.includes("GetUserGamePlayerInfo")) return Response.json({ code: 0, data: { area_id: 83 } });
+    if (url.includes("GetUserProfileBasicInfo")) return Response.json({ code: 0, data: {} });
     if (url.includes("GetUserCharacters")) {
       lookups.push("characters");
       return Response.json({ code: 0, data: { characters: [{ name_code: 3003, lv: 100 }, { name_code: 5016, lv: 200 }] } });
@@ -409,6 +412,7 @@ test("get_user_nikke resolves an exact name without a second lookup", async () =
 test("get_user_nikke_builds passes the names through and needs a blablaid", async () => {
   resetUserRateLimit();
   resetBlaSession();
+  resetTargetAreaMemo();
   const orig = globalThis.fetch;
   const env = { ...process.env };
   process.env.BLA_OPEN_ID ??= "test-openid";
@@ -419,6 +423,7 @@ test("get_user_nikke_builds passes the names through and needs a blablaid", asyn
     if (url.endsWith("/api/user/Login"))
       return new Response(JSON.stringify({ code: 0 }), { headers: { "set-cookie": "game_token=t; Path=/" } });
     if (url.includes("GetUserGamePlayerInfo")) return Response.json({ code: 0, data: { area_id: 83 } });
+    if (url.includes("GetUserProfileBasicInfo")) return Response.json({ code: 0, data: {} });
     if (url.includes("GetUserCharacters"))
       return Response.json({ code: 0, data: { characters: [{ name_code: 3001, lv: 50 }, { name_code: 3003, lv: 100 }] } });
     if (url.includes("GetUserCharacterDetails")) {
@@ -456,6 +461,7 @@ test("search_favorites finds a character's 애장품 without opening each one", 
 test("get_user_nikke_builds says how to continue when a page isn't the whole answer", async () => {
   resetUserRateLimit();
   resetBlaSession();
+  resetTargetAreaMemo();
   const orig = globalThis.fetch;
   const env = { ...process.env };
   process.env.BLA_OPEN_ID ??= "test-openid";
@@ -466,6 +472,7 @@ test("get_user_nikke_builds says how to continue when a page isn't the whole ans
     if (url.endsWith("/api/user/Login"))
       return new Response(JSON.stringify({ code: 0 }), { headers: { "set-cookie": "game_token=t; Path=/" } });
     if (url.includes("GetUserGamePlayerInfo")) return Response.json({ code: 0, data: { area_id: 83 } });
+    if (url.includes("GetUserProfileBasicInfo")) return Response.json({ code: 0, data: {} });
     if (url.includes("GetUserCharacters")) return Response.json({ code: 0, data: { characters: owned } });
     if (url.includes("GetUserCharacterDetails")) return Response.json({ code: 0, data: { character_details: [], state_effects: [] } });
     return Response.json({ code: -1, msg: "unmocked" });
@@ -624,6 +631,7 @@ test("trusted MCP context binds the profile (no link arg needed)", async () => {
 test("get_stage_lineups hits the rank-list route and trims the payload", async () => {
   resetUserRateLimit();
   resetBlaSession();
+  resetTargetAreaMemo();
   const orig = globalThis.fetch;
   const env = { ...process.env };
   process.env.BLA_OPEN_ID ??= "test-openid";
@@ -633,6 +641,7 @@ test("get_stage_lineups hits the rank-list route and trims the payload", async (
     if (url.endsWith("/api/user/Login"))
       return new Response(JSON.stringify({ code: 0 }), { headers: { "set-cookie": "game_token=t; Path=/" } });
     if (url.includes("GetUserGamePlayerInfo")) return Response.json({ code: 0, data: { area_id: 83 } });
+    if (url.includes("GetUserProfileBasicInfo")) return Response.json({ code: 0, data: {} });
     if (url.includes("GetMainQuestClearRankList"))
       return Response.json({
         code: 0,

@@ -27829,6 +27829,8 @@ function makeNikkeMatchers(charRef) {
   const matchesNikke = (query, ch2) => !query ? true : matchesNikkeId(query, ch2) || matchesNikkeName(query, ch2);
   return { matchesNikkeId, matchesNikkeName, matchesNikke };
 }
+var targetAreaMemo = /* @__PURE__ */ new Map();
+var TARGET_AREA_MEMO_MAX = 512;
 async function createApp(storage, options = {}) {
   const origin = publicOrigin(options.publicOrigin);
   const characterData = JSON.parse(
@@ -28857,7 +28859,7 @@ async function createApp(storage, options = {}) {
     try {
       const creds = accountCreds();
       if (!creds) return c.json({ error: "blabla credentials not configured" }, 503);
-      const resolved = await resolveAreaId(c, creds.open_id);
+      const resolved = await resolveAccountArea(c);
       if ("error" in resolved)
         return c.json({ error: resolved.error, code: resolved.code }, 502);
       const res = await gameApi("Game", "GetMainQuestClearRankList", {
@@ -29496,12 +29498,54 @@ async function createApp(storage, options = {}) {
     }
   }
   const openidInput = (c) => c.req.param("blablaid") ?? c.req.query("blablaid") ?? c.req.query("openid") ?? c.req.query("url") ?? "";
+  const probeTargetArea = async (intlOpenId, area) => {
+    const res = await gameApi("Game", "GetUserProfileBasicInfo", {
+      intl_open_id: intlOpenId,
+      nikke_area_id: area
+    });
+    return res.code === 0 ? { ok: true, area } : { ok: false, code: res.code ?? 0 };
+  };
+  const findTargetArea = async (intlOpenId) => {
+    const results = await mapLimit(ROSTER_AREAS, 5, (a) => probeTargetArea(intlOpenId, a));
+    const hit = results.find((r) => r.ok);
+    if (hit) return { areaId: hit.area };
+    const codes = results.map((r) => r.ok ? 0 : r.code);
+    return { error: true, code: codes.find((c) => c !== 1303001) ?? codes[0] };
+  };
   async function resolveAreaId(c, intlOpenId) {
     const q = c.req.query("area");
     if (q && /^\d+$/.test(q)) return { areaId: Number(q) };
-    const info = await playerInfo(intlOpenId);
-    if (info.code === 0 && info.data) return { areaId: Number(info.data.area_id ?? 0) };
-    return { error: true, code: info.code };
+    let p = targetAreaMemo.get(intlOpenId);
+    if (!p) {
+      if (targetAreaMemo.size >= TARGET_AREA_MEMO_MAX)
+        targetAreaMemo.delete(targetAreaMemo.keys().next().value);
+      p = findTargetArea(intlOpenId);
+      targetAreaMemo.set(intlOpenId, p);
+      p.then(
+        (r) => {
+          if ("error" in r) targetAreaMemo.delete(intlOpenId);
+        },
+        () => targetAreaMemo.delete(intlOpenId)
+      );
+    }
+    return p;
+  }
+  const accountAreaId = memo3(async () => {
+    const creds = accountCreds();
+    if (!creds) throw new BlaCredentialsUnavailable("blabla credentials not configured");
+    const info = await playerInfo(creds.open_id);
+    if (info.code !== 0 || info.data?.area_id == null)
+      throw new UserUpstreamError(info.code ?? 0);
+    return Number(info.data.area_id);
+  });
+  async function resolveAccountArea(c) {
+    const q = c.req.query("area");
+    if (q && /^\d+$/.test(q)) return { areaId: Number(q) };
+    try {
+      return { areaId: await accountAreaId() };
+    } catch (e) {
+      return { error: true, code: e instanceof UserUpstreamError ? e.code : void 0 };
+    }
   }
   async function loadOwnedNikkes(c) {
     const q = openidInput(c);
@@ -29826,7 +29870,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "552ff1f50da5";
+var BUILD_ID = false ? void 0 : "ff4c8d5ce081";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
