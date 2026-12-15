@@ -2203,36 +2203,27 @@ async function resolveAreaId(c: Context, intlOpenId: string): Promise<AreaResolu
     p = findTargetArea(intlOpenId);
     targetAreaMemo.set(intlOpenId, p);
     // failures aren't worth memoizing — a transient upstream error would
-    // otherwise pin this openid to 502s until the isolate recycles
-    p.then(
-      (r) => {
-        if ("error" in r) targetAreaMemo.delete(intlOpenId);
-      },
-      () => targetAreaMemo.delete(intlOpenId),
-    );
+    // otherwise pin this openid to 502s until the isolate recycles. The
+    // identity check keeps a stale settle from evicting a newer probe.
+    const evict = () => {
+      if (targetAreaMemo.get(intlOpenId) === p) targetAreaMemo.delete(intlOpenId);
+    };
+    p.then((r) => ("error" in r ? evict() : undefined), evict);
   }
   return p;
 }
 
-// the lookup account's own server — only the session-scoped playerInfo can
-// report it; memoized since the account moves servers ~never
-const accountAreaId = memo(async (): Promise<number> => {
-  const creds = accountCreds();
-  if (!creds) throw new BlaCredentialsUnavailable("blabla credentials not configured");
-  const info = await playerInfo<{ area_id?: string }>(creds.open_id);
-  if (info.code !== 0 || info.data?.area_id == null)
-    throw new UserUpstreamError(info.code ?? 0);
-  return Number(info.data.area_id);
-});
-
 async function resolveAccountArea(c: Context): Promise<AreaResolution> {
   const q = c.req.query("area");
   if (q && /^\d+$/.test(q)) return { areaId: Number(q) };
-  try {
-    return { areaId: await accountAreaId() };
-  } catch (e) {
-    return { error: true, code: e instanceof UserUpstreamError ? e.code : undefined };
-  }
+  // the lookup account's own server — only the session-scoped playerInfo can
+  // report it. Called per request (no memo): reseeded creds on another
+  // server must take effect on the next call, not after an isolate recycle.
+  const creds = accountCreds();
+  if (!creds) throw new BlaCredentialsUnavailable("blabla credentials not configured");
+  const info = await playerInfo<{ area_id?: string }>(creds.open_id);
+  if (info.code === 0 && info.data) return { areaId: Number(info.data.area_id ?? 0) };
+  return { error: true, code: info.code };
 }
 
 // shared helper for the user-nikke routes: resolve the profile target

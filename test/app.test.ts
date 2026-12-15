@@ -1038,6 +1038,31 @@ test("user endpoints find a non-KR target's server by probing, then memoize", as
   }
 });
 
+test("a failed area probe is not memoized — the next request re-probes", async () => {
+  const opts = { basicInfoArea: 99 }; // matches no server → every probe gets 1303001
+  const stub = stubBlabla(opts);
+  const basicInfoAreas: number[] = [];
+  const inner = globalThis.fetch;
+  globalThis.fetch = (async (input: any, init?: any) => {
+    const url = String(input?.url ?? input);
+    if (url.includes("GetUserProfileBasicInfo") && init?.body)
+      basicInfoAreas.push(JSON.parse(init.body).nikke_area_id);
+    return inner(input, init);
+  }) as typeof fetch;
+  try {
+    const first = await get("/api/user/12345");
+    assert.notEqual(first.status, 200);
+    assert.equal(basicInfoAreas.length, 5); // one sweep, all wrong-server
+    // fix the fixture — the openid must re-probe instead of replaying the failure
+    opts.basicInfoArea = 81;
+    const profile = await json("/api/user/12345");
+    assert.equal(profile.areaId, 81);
+    assert.equal(basicInfoAreas.length, 11); // 5 re-probes + the profile's own call
+  } finally {
+    stub.restore();
+  }
+});
+
 test("user lookup errors use the public message and numeric upstream code", async () => {
   const upstream = 91;
   const stub = stubBlabla({ perArea: () => ({ code: upstream, msg: "upstream fixture message" }) });

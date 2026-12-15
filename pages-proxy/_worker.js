@@ -29521,31 +29521,21 @@ async function createApp(storage, options = {}) {
         targetAreaMemo.delete(targetAreaMemo.keys().next().value);
       p = findTargetArea(intlOpenId);
       targetAreaMemo.set(intlOpenId, p);
-      p.then(
-        (r) => {
-          if ("error" in r) targetAreaMemo.delete(intlOpenId);
-        },
-        () => targetAreaMemo.delete(intlOpenId)
-      );
+      const evict = () => {
+        if (targetAreaMemo.get(intlOpenId) === p) targetAreaMemo.delete(intlOpenId);
+      };
+      p.then((r) => "error" in r ? evict() : void 0, evict);
     }
     return p;
   }
-  const accountAreaId = memo3(async () => {
-    const creds = accountCreds();
-    if (!creds) throw new BlaCredentialsUnavailable("blabla credentials not configured");
-    const info = await playerInfo(creds.open_id);
-    if (info.code !== 0 || info.data?.area_id == null)
-      throw new UserUpstreamError(info.code ?? 0);
-    return Number(info.data.area_id);
-  });
   async function resolveAccountArea(c) {
     const q = c.req.query("area");
     if (q && /^\d+$/.test(q)) return { areaId: Number(q) };
-    try {
-      return { areaId: await accountAreaId() };
-    } catch (e) {
-      return { error: true, code: e instanceof UserUpstreamError ? e.code : void 0 };
-    }
+    const creds = accountCreds();
+    if (!creds) throw new BlaCredentialsUnavailable("blabla credentials not configured");
+    const info = await playerInfo(creds.open_id);
+    if (info.code === 0 && info.data) return { areaId: Number(info.data.area_id ?? 0) };
+    return { error: true, code: info.code };
   }
   async function loadOwnedNikkes(c) {
     const q = openidInput(c);
@@ -29870,7 +29860,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "ff4c8d5ce081";
+var BUILD_ID = false ? void 0 : "f777172b2791";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
