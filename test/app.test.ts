@@ -619,8 +619,10 @@ function stubBlabla(opts: {
       });
     }
     if (url.includes("GetUserProfileBasicInfo")) {
-      // area probes must fail on the wrong server — the real upstream does
-      if (opts.basicInfoArea != null && body.nikke_area_id !== opts.basicInfoArea)
+      // area probes must fail on the wrong server — the real upstream does.
+      // the fixture player lives on 83 unless a test points elsewhere
+      const basicArea = opts.basicInfoArea ?? 83;
+      if (body.nikke_area_id !== basicArea)
         return Response.json({ code: 1303001, msg: "param invalid", data: {} });
       return Response.json({ code: 0, data: { basic_info: { nickname: "t", lv: 1, character_count: 1, ...opts.basicInfo } } });
     }
@@ -1058,6 +1060,91 @@ test("a failed area probe is not memoized — the next request re-probes", async
     const profile = await json("/api/user/12345");
     assert.equal(profile.areaId, 81);
     assert.equal(basicInfoAreas.length, 11); // 5 re-probes + the profile's own call
+  } finally {
+    stub.restore();
+  }
+});
+
+// openids are per-server: the same id can be a different account elsewhere.
+// these stubs mimic that — every area answers, with different basic_info
+test("area probe prefers a played account over a same-id empty one elsewhere", async () => {
+  const stub = stubBlabla();
+  const inner = globalThis.fetch;
+  globalThis.fetch = (async (input: any, init?: any) => {
+    const url = String(input?.url ?? input);
+    if (url.includes("GetUserProfileBasicInfo") && init?.body) {
+      const area = JSON.parse(init.body).nikke_area_id;
+      if (area === 85)
+        return Response.json({ code: 0, data: { basic_info: { nickname: "real", lv: 200, character_count: 50 } } });
+      if (area === 83)
+        // a never-played account can share the openid on another server
+        return Response.json({ code: 0, data: { basic_info: { nickname: "empty", lv: 1, character_count: 0 } } });
+      return Response.json({ code: 1300017, data: {} });
+    }
+    return inner(input, init);
+  }) as typeof fetch;
+  try {
+    const profile = await json("/api/user/12345");
+    // first-hit order would pick 83 — the played account on 85 must win
+    assert.equal(profile.areaId, 85);
+    assert.equal(profile.profile.nickname, "real");
+  } finally {
+    stub.restore();
+  }
+});
+
+test("area probe refuses to guess when several servers have a played same-id account", async () => {
+  const stub = stubBlabla();
+  const inner = globalThis.fetch;
+  globalThis.fetch = (async (input: any, init?: any) => {
+    const url = String(input?.url ?? input);
+    if (url.includes("GetUserProfileBasicInfo") && init?.body) {
+      const area = JSON.parse(init.body).nikke_area_id;
+      if (area === 83 || area === 85)
+        return Response.json({ code: 0, data: { basic_info: { nickname: `p${area}`, lv: 100, character_count: 10 } } });
+      return Response.json({ code: 1300017, data: {} });
+    }
+    return inner(input, init);
+  }) as typeof fetch;
+  try {
+    const res = await get("/api/user/12345");
+    assert.equal(res.status, 409);
+    assert.deepEqual((await res.json()).areas, [83, 85]);
+    // ?area= still resolves it explicitly
+    const ok = await json("/api/user/12345?area=85");
+    assert.equal(ok.profile.nickname, "p85");
+  } finally {
+    stub.restore();
+  }
+});
+
+test("a transient probe failure is retried before trusting the sweep", async () => {
+  const stub = stubBlabla();
+  const inner = globalThis.fetch;
+  let failed83 = false;
+  const probeAreas: number[] = [];
+  globalThis.fetch = (async (input: any, init?: any) => {
+    const url = String(input?.url ?? input);
+    if (url.includes("GetUserProfileBasicInfo") && init?.body) {
+      const area = JSON.parse(init.body).nikke_area_id;
+      probeAreas.push(area);
+      if (area === 83 && !failed83) {
+        failed83 = true;
+        return Response.json({ code: -1, msg: "transient" });
+      }
+      if (area === 85)
+        return Response.json({ code: 0, data: { basic_info: { nickname: "empty", lv: 1, character_count: 0 } } });
+      if (area !== 83) return Response.json({ code: 1300017, data: {} });
+    }
+    return inner(input, init);
+  }) as typeof fetch;
+  try {
+    const profile = await json("/api/user/12345");
+    assert.equal(profile.areaId, 83);
+    assert.equal(profile.profile.nickname, "t");
+    // sweep(5) + one retry of 83 + the profile's own basic-info call
+    assert.equal(probeAreas.filter((a) => a === 83).length, 3);
+    assert.equal(probeAreas.length, 7);
   } finally {
     stub.restore();
   }

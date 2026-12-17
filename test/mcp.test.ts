@@ -33,6 +33,17 @@ const tool = async (name: string, args: Record<string, unknown> = {}) => {
   return { ...result, json };
 };
 
+// the fixture player lives on area 83 — other areas answer "not here",
+// like the real upstream does for a foreign openid
+const basicInfoStub = (init?: any) => {
+  const area = init?.body ? JSON.parse(init.body).nikke_area_id : 0;
+  return Response.json(
+    area === 83
+      ? { code: 0, data: { basic_info: { nickname: "t", lv: 1, character_count: 1 } } }
+      : { code: 1303001, data: {} },
+  );
+};
+
 test("mcp initialize + tools/list", async () => {
   const init = await rpc("initialize", {
     protocolVersion: "2025-06-18",
@@ -380,12 +391,12 @@ test("get_user_nikke resolves an exact name without a second lookup", async () =
   process.env.BLA_OPEN_ID ??= "test-openid";
   process.env.BLA_TOKEN ??= "test-token";
   const lookups: string[] = [];
-  globalThis.fetch = (async (input: any) => {
+  globalThis.fetch = (async (input: any, init?: any) => {
     const url = String(input?.url ?? input);
     if (url.endsWith("/api/user/Login"))
       return new Response(JSON.stringify({ code: 0 }), { headers: { "set-cookie": "game_token=t; Path=/" } });
     if (url.includes("GetUserGamePlayerInfo")) return Response.json({ code: 0, data: { area_id: 83 } });
-    if (url.includes("GetUserProfileBasicInfo")) return Response.json({ code: 0, data: {} });
+    if (url.includes("GetUserProfileBasicInfo")) return basicInfoStub(init);
     if (url.includes("GetUserCharacters")) {
       lookups.push("characters");
       return Response.json({ code: 0, data: { characters: [{ name_code: 3003, lv: 100 }, { name_code: 5016, lv: 200 }] } });
@@ -423,7 +434,7 @@ test("get_user_nikke_builds passes the names through and needs a blablaid", asyn
     if (url.endsWith("/api/user/Login"))
       return new Response(JSON.stringify({ code: 0 }), { headers: { "set-cookie": "game_token=t; Path=/" } });
     if (url.includes("GetUserGamePlayerInfo")) return Response.json({ code: 0, data: { area_id: 83 } });
-    if (url.includes("GetUserProfileBasicInfo")) return Response.json({ code: 0, data: {} });
+    if (url.includes("GetUserProfileBasicInfo")) return basicInfoStub(init);
     if (url.includes("GetUserCharacters"))
       return Response.json({ code: 0, data: { characters: [{ name_code: 3001, lv: 50 }, { name_code: 3003, lv: 100 }] } });
     if (url.includes("GetUserCharacterDetails")) {
@@ -467,12 +478,12 @@ test("get_user_nikke_builds says how to continue when a page isn't the whole ans
   process.env.BLA_OPEN_ID ??= "test-openid";
   process.env.BLA_TOKEN ??= "test-token";
   const owned = Array.from({ length: 60 }, (_, i) => ({ name_code: 9000 + i, lv: 1, combat: i }));
-  globalThis.fetch = (async (input: any) => {
+  globalThis.fetch = (async (input: any, init?: any) => {
     const url = String(input?.url ?? input);
     if (url.endsWith("/api/user/Login"))
       return new Response(JSON.stringify({ code: 0 }), { headers: { "set-cookie": "game_token=t; Path=/" } });
     if (url.includes("GetUserGamePlayerInfo")) return Response.json({ code: 0, data: { area_id: 83 } });
-    if (url.includes("GetUserProfileBasicInfo")) return Response.json({ code: 0, data: {} });
+    if (url.includes("GetUserProfileBasicInfo")) return basicInfoStub(init);
     if (url.includes("GetUserCharacters")) return Response.json({ code: 0, data: { characters: owned } });
     if (url.includes("GetUserCharacterDetails")) return Response.json({ code: 0, data: { character_details: [], state_effects: [] } });
     return Response.json({ code: -1, msg: "unmocked" });
@@ -641,7 +652,7 @@ test("get_stage_lineups hits the rank-list route and trims the payload", async (
     if (url.endsWith("/api/user/Login"))
       return new Response(JSON.stringify({ code: 0 }), { headers: { "set-cookie": "game_token=t; Path=/" } });
     if (url.includes("GetUserGamePlayerInfo")) return Response.json({ code: 0, data: { area_id: 83 } });
-    if (url.includes("GetUserProfileBasicInfo")) return Response.json({ code: 0, data: {} });
+    if (url.includes("GetUserProfileBasicInfo")) return basicInfoStub(init);
     if (url.includes("GetMainQuestClearRankList"))
       return Response.json({
         code: 0,

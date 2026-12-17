@@ -917,5 +917,29 @@ for (const p of [
   if (op) (op.parameters ??= []).push(fieldsParam);
 }
 
+// target-user endpoints auto-detect the player's server — ?area= overrides,
+// and an openid that is a played account on several servers answers 409
+// with the candidate areas (roster sweeps all areas itself, so it's excluded)
+const areaParam = {
+  name: "area",
+  in: "query" as const,
+  schema: { type: "integer" },
+  description: "대상의 서버 영역 id — 미지정 시 자동 감지 (83 KR · 81 JP · 84 Global · 82 NA · 85 SEA)",
+};
+for (const p of [
+  "/api/user",
+  "/api/user/{blablaid}/nikke",
+  "/api/user/{blablaid}/nikke/{nameOrId}",
+  "/api/user/{blablaid}/nikke-builds",
+]) {
+  const op = (openapi.paths as Record<string, any>)[p]?.get;
+  if (op) {
+    (op.parameters ??= []).push(areaParam);
+    (op.responses ??= {})["409"] = {
+      description: "같은 openid가 여러 서버에 실제 계정으로 존재 — areas 후보와 함께 ?area= 지정 필요",
+    };
+  }
+}
+
 return openapi;
 }

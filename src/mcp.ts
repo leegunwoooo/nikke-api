@@ -61,6 +61,11 @@ const BLABLAID = z
   .string()
   .min(1)
   .describe("BlablaLink share id (base64 openid) or the whole share URL (https://www.blablalink.com/user?openid=...). Optional when the connector is registered via POST /mcp/register");
+const AREA = z
+  .number()
+  .int()
+  .optional()
+  .describe("Server area: 83 KR · 81 JP · 84 Global · 82 NA · 85 SEA. Omit to auto-detect; needed when the same openid exists on several servers");
 
 // filter values are English and matched case-insensitively by the routes;
 // enums keep models from guessing, the Korean names map user wording
@@ -737,13 +742,13 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       title: "Get player profile",
       description:
         "A player's public profile (nickname, level, team combat, campaign progress, towers) from their BlablaLink share link. Live and rate limited.",
-      inputSchema: z.object({ blablaid: BLABLAID.optional(), lang: LANG }),
+      inputSchema: z.object({ blablaid: BLABLAID.optional(), area: AREA, lang: LANG }),
       annotations: LIVE,
     },
-    userTool("get_user_profile", (a: { blablaid?: string; lang: string }) => {
+    userTool("get_user_profile", (a: { blablaid?: string; area?: number; lang: string }) => {
       const blablaid = a.blablaid ?? boundBlablaid;
       return blablaid
-        ? call(api, "get_user_profile", `/api/user${qs({ blablaid, lang: a.lang })}`)
+        ? call(api, "get_user_profile", `/api/user${qs({ blablaid, area: a.area, lang: a.lang })}`)
         : needBlablaid();
     }),
   );
@@ -756,6 +761,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         "Characters a player owns with level, combat power, limit break (grade) and core, sorted by combat power (highest first) — enough for names and power rankings. Filters work like search_nikkes. Use get_user_nikke for one character's full build, get_user_nikke_builds for several, get_user_roster to cover every server. Live and rate limited.",
       inputSchema: z.object({
         blablaid: BLABLAID.optional(),
+        area: AREA,
         name: z.string().optional().describe("Name substring, any language"),
         ...FILTERS,
         fields: z.string().optional().describe("Comma-separated dot paths kept per entry, e.g. 'character.name,level'"),
@@ -763,7 +769,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       }),
       annotations: LIVE,
     },
-    userTool("get_user_nikkes", (a: Record<string, string | undefined>) => {
+    userTool("get_user_nikkes", (a: Record<string, string | number | undefined>) => {
       const blablaid = a.blablaid ?? boundBlablaid;
       if (!blablaid) return needBlablaid();
       return call(
@@ -771,6 +777,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         "get_user_nikkes",
         `/api/user/nikke${qs({
           blablaid,
+          area: a.area,
           name: a.name,
           element: a.element,
           class: a.class,
@@ -793,15 +800,16 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         "Build detail of one owned character: skill levels, equipment, cube, favorite item. favoriteItem.type is Favorite (애장품, level = phase 1–3) or Collection (a commander doll, level 0–15; not the character's own item); ownFavoriteItem is that character's 애장품, null when the game has none. An exact character name returns that character even when other owned versions also match — the rest are listed in alsoMatched. A name that only partially matches several owned characters returns a list — call again with an id. Live and rate limited.",
       inputSchema: z.object({
         blablaid: BLABLAID.optional(),
+        area: AREA,
         nameOrId: z.string().min(1).describe("Character name (partial, any language) or id"),
         lang: LANG,
       }),
       annotations: LIVE,
     },
-    userTool("get_user_nikke", (a: { blablaid?: string; nameOrId: string; lang: string }) => {
+    userTool("get_user_nikke", (a: { blablaid?: string; area?: number; nameOrId: string; lang: string }) => {
       const blablaid = a.blablaid ?? boundBlablaid;
       return blablaid
-        ? call(api, "get_user_nikke", `/api/user/nikke/${enc(a.nameOrId)}${qs({ blablaid, exact: "1", lang: a.lang })}`)
+        ? call(api, "get_user_nikke", `/api/user/nikke/${enc(a.nameOrId)}${qs({ blablaid, area: a.area, exact: "1", lang: a.lang })}`)
         : needBlablaid();
     }),
   );
@@ -814,6 +822,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         "Build detail of several owned characters in one call: skill levels, equipment, cube, favorite item. Omit nikkes to cover every owned character, strongest first. Use this instead of repeated get_user_nikke calls, which trip the rate limit. Exact names win over other versions; notFound and ambiguous report names it couldn't resolve. Pass fields when only some values are needed — a full build is about 1,700 characters per nikke. Long answers come back in pages — continue from truncated.nextOffset. Live and rate limited.",
       inputSchema: z.object({
         blablaid: BLABLAID.optional(),
+        area: AREA,
         nikkes: z.array(z.string().min(1)).min(1).max(50).optional().describe("Character names (any language) or ids. Omit for every owned character"),
         fields: z.string().optional().describe("Comma-separated dot paths kept per entry, e.g. 'character.name,favoriteItem'"),
         offset: OFFSET,
@@ -821,10 +830,10 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       }),
       annotations: LIVE,
     },
-    userTool("get_user_nikke_builds", (a: { blablaid?: string; nikkes?: string[]; fields?: string; offset?: number; lang: string }) => {
+    userTool("get_user_nikke_builds", (a: { blablaid?: string; area?: number; nikkes?: string[]; fields?: string; offset?: number; lang: string }) => {
       const blablaid = a.blablaid ?? boundBlablaid;
       return blablaid
-        ? call(api, "get_user_nikke_builds", `/api/user/nikke-builds${qs({ blablaid, ...(a.nikkes ? { names: a.nikkes.join(",") } : { all: "1" }), fields: a.fields, limit: a.fields ? undefined : BUILDS_PAGE, offset: a.offset, lang: a.lang })}`, noteMoreBuilds)
+        ? call(api, "get_user_nikke_builds", `/api/user/nikke-builds${qs({ blablaid, area: a.area, ...(a.nikkes ? { names: a.nikkes.join(",") } : { all: "1" }), fields: a.fields, limit: a.fields ? undefined : BUILDS_PAGE, offset: a.offset, lang: a.lang })}`, noteMoreBuilds)
         : needBlablaid();
     }),
   );

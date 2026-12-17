@@ -69,8 +69,9 @@ let refreshedSyncedAt: string | undefined; // what the data host reports after a
 };
 process.env.BLA_OPEN_ID = "test-openid";
 process.env.BLA_TOKEN = "test-token";
-globalThis.fetch = (async (input: any) => {
+globalThis.fetch = (async (input: any, init?: any) => {
   const url = String(input?.url ?? input);
+  const body = init?.body ? JSON.parse(init.body) : {};
   if (url.startsWith(DATA_HOST)) {
     try {
       const body = readFileSync(path.join(FIXTURES, url.slice(DATA_HOST.length)), "utf8");
@@ -88,7 +89,12 @@ globalThis.fetch = (async (input: any) => {
     return new Response(JSON.stringify({ code: 0 }), { headers: { "set-cookie": "game_token=t; Path=/" } });
   if (url.includes("GetUserGamePlayerInfo")) return Response.json({ code: 0, data: { area_id: 83 } });
   if (url.includes("GetUserProfileBasicInfo"))
-    return Response.json({ code: 0, data: { basic_info: { nickname: "t", lv: 1, character_count: 1 } } });
+    // the fixture player lives on 83 — other areas answer "not here"
+    return Response.json(
+      body.nikke_area_id === 83
+        ? { code: 0, data: { basic_info: { nickname: "t", lv: 1, character_count: 1 } } }
+        : { code: 1303001, data: {} },
+    );
   if (url.includes("GetUserProfileOutpostInfo"))
     return Response.json({ code: 0, data: { outpost_info: { synchro_level: 400 } } });
   return Response.json({ code: -1, msg: "unmocked" });

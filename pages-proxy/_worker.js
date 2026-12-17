@@ -25968,6 +25968,7 @@ var FAMILY = boolean2().default(true).describe("Also cover the character's other
 var LIMIT = number2().int().min(1).max(100).default(20);
 var OFFSET = number2().int().min(0).default(0);
 var BLABLAID = string2().min(1).describe("BlablaLink share id (base64 openid) or the whole share URL (https://www.blablalink.com/user?openid=...). Optional when the connector is registered via POST /mcp/register");
+var AREA = number2().int().optional().describe("Server area: 83 KR \xB7 81 JP \xB7 84 Global \xB7 82 NA \xB7 85 SEA. Omit to auto-detect; needed when the same openid exists on several servers");
 var FILTERS = {
   element: _enum(["Fire", "Water", "Wind", "Electronic", "Iron"]).optional().describe("Element: Fire=\uC791\uC5F4, Water=\uC218\uB0C9, Wind=\uD48D\uC555, Electronic=\uC804\uACA9, Iron=\uCCA0\uAC11"),
   class: _enum(["Attacker", "Defender", "Supporter"]).optional().describe("Class: Attacker=\uD654\uB825\uD615, Defender=\uBC29\uC5B4\uD615, Supporter=\uC9C0\uC6D0\uD615"),
@@ -26526,12 +26527,12 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     {
       title: "Get player profile",
       description: "A player's public profile (nickname, level, team combat, campaign progress, towers) from their BlablaLink share link. Live and rate limited.",
-      inputSchema: object({ blablaid: BLABLAID.optional(), lang: LANG }),
+      inputSchema: object({ blablaid: BLABLAID.optional(), area: AREA, lang: LANG }),
       annotations: LIVE
     },
     userTool("get_user_profile", (a) => {
       const blablaid = a.blablaid ?? boundBlablaid;
-      return blablaid ? call(api, "get_user_profile", `/api/user${qs({ blablaid, lang: a.lang })}`) : needBlablaid();
+      return blablaid ? call(api, "get_user_profile", `/api/user${qs({ blablaid, area: a.area, lang: a.lang })}`) : needBlablaid();
     })
   );
   server.registerTool(
@@ -26541,6 +26542,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
       description: "Characters a player owns with level, combat power, limit break (grade) and core, sorted by combat power (highest first) \u2014 enough for names and power rankings. Filters work like search_nikkes. Use get_user_nikke for one character's full build, get_user_nikke_builds for several, get_user_roster to cover every server. Live and rate limited.",
       inputSchema: object({
         blablaid: BLABLAID.optional(),
+        area: AREA,
         name: string2().optional().describe("Name substring, any language"),
         ...FILTERS,
         fields: string2().optional().describe("Comma-separated dot paths kept per entry, e.g. 'character.name,level'"),
@@ -26556,6 +26558,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
         "get_user_nikkes",
         `/api/user/nikke${qs({
           blablaid,
+          area: a.area,
           name: a.name,
           element: a.element,
           class: a.class,
@@ -26576,6 +26579,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
       description: "Build detail of one owned character: skill levels, equipment, cube, favorite item. favoriteItem.type is Favorite (\uC560\uC7A5\uD488, level = phase 1\u20133) or Collection (a commander doll, level 0\u201315; not the character's own item); ownFavoriteItem is that character's \uC560\uC7A5\uD488, null when the game has none. An exact character name returns that character even when other owned versions also match \u2014 the rest are listed in alsoMatched. A name that only partially matches several owned characters returns a list \u2014 call again with an id. Live and rate limited.",
       inputSchema: object({
         blablaid: BLABLAID.optional(),
+        area: AREA,
         nameOrId: string2().min(1).describe("Character name (partial, any language) or id"),
         lang: LANG
       }),
@@ -26583,7 +26587,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     },
     userTool("get_user_nikke", (a) => {
       const blablaid = a.blablaid ?? boundBlablaid;
-      return blablaid ? call(api, "get_user_nikke", `/api/user/nikke/${enc(a.nameOrId)}${qs({ blablaid, exact: "1", lang: a.lang })}`) : needBlablaid();
+      return blablaid ? call(api, "get_user_nikke", `/api/user/nikke/${enc(a.nameOrId)}${qs({ blablaid, area: a.area, exact: "1", lang: a.lang })}`) : needBlablaid();
     })
   );
   server.registerTool(
@@ -26593,6 +26597,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
       description: "Build detail of several owned characters in one call: skill levels, equipment, cube, favorite item. Omit nikkes to cover every owned character, strongest first. Use this instead of repeated get_user_nikke calls, which trip the rate limit. Exact names win over other versions; notFound and ambiguous report names it couldn't resolve. Pass fields when only some values are needed \u2014 a full build is about 1,700 characters per nikke. Long answers come back in pages \u2014 continue from truncated.nextOffset. Live and rate limited.",
       inputSchema: object({
         blablaid: BLABLAID.optional(),
+        area: AREA,
         nikkes: array(string2().min(1)).min(1).max(50).optional().describe("Character names (any language) or ids. Omit for every owned character"),
         fields: string2().optional().describe("Comma-separated dot paths kept per entry, e.g. 'character.name,favoriteItem'"),
         offset: OFFSET,
@@ -26602,7 +26607,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     },
     userTool("get_user_nikke_builds", (a) => {
       const blablaid = a.blablaid ?? boundBlablaid;
-      return blablaid ? call(api, "get_user_nikke_builds", `/api/user/nikke-builds${qs({ blablaid, ...a.nikkes ? { names: a.nikkes.join(",") } : { all: "1" }, fields: a.fields, limit: a.fields ? void 0 : BUILDS_PAGE, offset: a.offset, lang: a.lang })}`, noteMoreBuilds) : needBlablaid();
+      return blablaid ? call(api, "get_user_nikke_builds", `/api/user/nikke-builds${qs({ blablaid, area: a.area, ...a.nikkes ? { names: a.nikkes.join(",") } : { all: "1" }, fields: a.fields, limit: a.fields ? void 0 : BUILDS_PAGE, offset: a.offset, lang: a.lang })}`, noteMoreBuilds) : needBlablaid();
     })
   );
   server.registerTool(
@@ -29410,6 +29415,7 @@ async function createApp(storage, options = {}) {
     code;
   }
   const userUpstreamFailure = (c, code) => c.json({ error: "upstream lookup failed", code: Number.isFinite(code) ? code : void 0 }, 502);
+  const areaFailure = (c, resolved) => resolved.areas ? c.json({ error: "openid exists on multiple servers \u2014 pass ?area=", areas: resolved.areas }, 409) : userUpstreamFailure(c, resolved.code);
   const userException = (c, error2) => error2 instanceof BlaCredentialsUnavailable ? c.json({ error: "blabla credentials not configured" }, 503) : userUpstreamFailure(c, error2 instanceof UserUpstreamError ? error2.code : void 0);
   const publicOutpost = (response) => response.code === 0 ? response.data?.outpost_info ?? null : null;
   async function userProfile(c) {
@@ -29418,8 +29424,7 @@ async function createApp(storage, options = {}) {
     if (!target) return c.json({ error: "invalid blablaid" }, 400);
     try {
       const resolved = await resolveAreaId(c, target.intlOpenId);
-      if ("error" in resolved)
-        return userUpstreamFailure(c, resolved.code);
+      if ("error" in resolved) return areaFailure(c, resolved);
       const areaId = resolved.areaId;
       const body = { intl_open_id: target.intlOpenId, nikke_area_id: areaId };
       const [basic, outpost, { charRef, avatarRef, stageRef, recycles }] = await Promise.all([
@@ -29498,19 +29503,36 @@ async function createApp(storage, options = {}) {
     }
   }
   const openidInput = (c) => c.req.param("blablaid") ?? c.req.query("blablaid") ?? c.req.query("openid") ?? c.req.query("url") ?? "";
+  const AREA_PROBE_NOT_FOUND = /* @__PURE__ */ new Set([1300017, 1303001]);
   const probeTargetArea = async (intlOpenId, area) => {
     const res = await gameApi("Game", "GetUserProfileBasicInfo", {
       intl_open_id: intlOpenId,
       nikke_area_id: area
     });
-    return res.code === 0 ? { ok: true, area } : { ok: false, code: res.code ?? 0 };
+    if (res.code !== 0) return { ok: false, area, code: res.code ?? 0 };
+    const bi = res.data?.basic_info ?? {};
+    const populated = (bi.character_count ?? 0) > 0 || (bi.lv ?? 0) > 1;
+    return { ok: true, area, populated };
   };
-  const findTargetArea = async (intlOpenId) => {
-    const results = await mapLimit(ROSTER_AREAS, 5, (a) => probeTargetArea(intlOpenId, a));
-    const hit = results.find((r) => r.ok);
-    if (hit) return { areaId: hit.area };
+  const pickProbeArea = (results) => {
+    const hits = results.filter((r) => r.ok);
+    const candidates = hits.some((h) => h.populated) ? hits.filter((h) => h.populated) : hits;
+    if (candidates.length > 1)
+      return { error: true, areas: candidates.map((h) => h.area) };
+    if (candidates.length === 1) return { areaId: candidates[0].area };
     const codes = results.map((r) => r.ok ? 0 : r.code);
     return { error: true, code: codes.find((c) => c !== 1303001) ?? codes[0] };
+  };
+  const findTargetArea = async (intlOpenId) => {
+    const sweep = () => mapLimit(ROSTER_AREAS, 5, (a) => probeTargetArea(intlOpenId, a));
+    let results = await sweep();
+    const retryAreas = results.filter((r) => !r.ok && !AREA_PROBE_NOT_FOUND.has(r.code)).map((r) => r.area);
+    if (retryAreas.length) {
+      const retried = await mapLimit(retryAreas, 5, (a) => probeTargetArea(intlOpenId, a));
+      const byArea = new Map(retried.map((r) => [r.area, r]));
+      results = results.map((r) => r.ok ? r : byArea.get(r.area) ?? r);
+    }
+    return pickProbeArea(results);
   };
   async function resolveAreaId(c, intlOpenId) {
     const q = c.req.query("area");
@@ -29542,8 +29564,7 @@ async function createApp(storage, options = {}) {
     const target = decodeOpenid(q);
     if (!target) return { error: c.json({ error: "invalid blablaid" }, 400) };
     const resolved = await resolveAreaId(c, target.intlOpenId);
-    if ("error" in resolved)
-      return { error: userUpstreamFailure(c, resolved.code) };
+    if ("error" in resolved) return { error: areaFailure(c, resolved) };
     const body = { intl_open_id: target.intlOpenId, nikke_area_id: resolved.areaId };
     const chars = await gameApi("Game", "GetUserCharacters", body);
     if (chars.code !== 0)
@@ -29860,7 +29881,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "f777172b2791";
+var BUILD_ID = false ? void 0 : "909a55440cba";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
