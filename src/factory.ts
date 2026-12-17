@@ -98,7 +98,9 @@ interface InternalBindings {
   boundBlablaid?: string;
 }
 
-type AreaResolution = { areaId: number } | { error: true; code?: number };
+type AreaResolution =
+  | { areaId: number }
+  | { error: true; code?: number; areas?: number[] };
 
 // GetUserGamePlayerInfo is session-scoped: it ignores intl_open_id and always
 // reports the LOOKUP ACCOUNT's own server, so it can resolve the account's
@@ -2064,6 +2066,13 @@ class UserUpstreamError extends Error {
 const userUpstreamFailure = (c: Context, code?: number) =>
   c.json({ error: "upstream lookup failed", code: Number.isFinite(code) ? code : undefined }, 502);
 
+// same-id accounts can exist on several servers — when the probe can't pick
+// one, ask for ?area= instead of serving the wrong person's profile
+const areaFailure = (c: Context, resolved: Extract<AreaResolution, { error: true }>) =>
+  resolved.areas
+    ? c.json({ error: "openid exists on multiple servers — pass ?area=", areas: resolved.areas }, 409)
+    : userUpstreamFailure(c, resolved.code);
+
 const userException = (c: Context, error: unknown) =>
   error instanceof BlaCredentialsUnavailable
     ? c.json({ error: "blabla credentials not configured" }, 503)
@@ -2078,8 +2087,7 @@ async function userProfile(c: Context) {
   if (!target) return c.json({ error: "invalid blablaid" }, 400);
   try {
     const resolved = await resolveAreaId(c, target.intlOpenId);
-    if ("error" in resolved)
-      return userUpstreamFailure(c, resolved.code);
+    if ("error" in resolved) return areaFailure(c, resolved);
     const areaId = resolved.areaId;
     const body = { intl_open_id: target.intlOpenId, nikke_area_id: areaId };
     const [basic, outpost, { charRef, avatarRef, stageRef, recycles }] = await Promise.all([
@@ -2172,23 +2180,55 @@ const openidInput = (c: Context) =>
   c.req.query("url") ??
   "";
 
-const probeTargetArea = async (intlOpenId: string, area: number) => {
+// intl_open_ids are per-server — the same id can belong to a different
+// (usually empty) account on another server, so a bare code-0 hit is not
+// proof the probe found the target
+type AreaProbeHit = { ok: true; area: number; populated: boolean };
+type AreaProbeMiss = { ok: false; area: number; code: number };
+type AreaProbe = AreaProbeHit | AreaProbeMiss;
+
+// codes that definitively mean "no such player here" — anything else may be
+// transient and earns one retry before the sweep result is trusted
+const AREA_PROBE_NOT_FOUND = new Set([1300017, 1303001]);
+
+const probeTargetArea = async (intlOpenId: string, area: number): Promise<AreaProbe> => {
   const res = await gameApi("Game", "GetUserProfileBasicInfo", {
     intl_open_id: intlOpenId,
     nikke_area_id: area,
   });
-  return res.code === 0
-    ? ({ ok: true, area } as const)
-    : ({ ok: false, code: res.code ?? 0 } as const);
+  if (res.code !== 0) return { ok: false, area, code: res.code ?? 0 };
+  const bi = (res.data as any)?.basic_info ?? {};
+  const populated = (bi.character_count ?? 0) > 0 || (bi.lv ?? 0) > 1;
+  return { ok: true, area, populated };
 };
 
-const findTargetArea = async (intlOpenId: string): Promise<AreaResolution> => {
-  const results = await mapLimit(ROSTER_AREAS, 5, (a) => probeTargetArea(intlOpenId, a));
-  const hit = results.find((r): r is { ok: true; area: number } => r.ok);
-  if (hit) return { areaId: hit.area };
+const pickProbeArea = (results: AreaProbe[]): AreaResolution => {
+  const hits = results.filter((r): r is AreaProbeHit => r.ok);
+  // played accounts beat same-id empties elsewhere; several played hits are
+  // genuinely ambiguous — refuse rather than serve the wrong person's profile
+  const candidates = hits.some((h) => h.populated) ? hits.filter((h) => h.populated) : hits;
+  if (candidates.length > 1)
+    return { error: true, areas: candidates.map((h) => h.area) };
+  if (candidates.length === 1) return { areaId: candidates[0]!.area };
   const codes = results.map((r) => (r.ok ? 0 : r.code));
   // prefer a real failure code over the param-invalid noise wrong servers give
   return { error: true, code: codes.find((c) => c !== 1303001) ?? codes[0] };
+};
+
+const findTargetArea = async (intlOpenId: string): Promise<AreaResolution> => {
+  const sweep = () => mapLimit(ROSTER_AREAS, 5, (a) => probeTargetArea(intlOpenId, a));
+  let results = await sweep();
+  // a transient miss can hide the true area while a foreign same-id account
+  // elsewhere still hits — retry non-definitive failures once
+  const retryAreas = results
+    .filter((r): r is AreaProbeMiss => !r.ok && !AREA_PROBE_NOT_FOUND.has(r.code))
+    .map((r) => r.area);
+  if (retryAreas.length) {
+    const retried = await mapLimit(retryAreas, 5, (a) => probeTargetArea(intlOpenId, a));
+    const byArea = new Map(retried.map((r) => [r.area, r]));
+    results = results.map((r) => (r.ok ? r : byArea.get(r.area) ?? r));
+  }
+  return pickProbeArea(results);
 };
 
 // ?area= lets an edge cache skip the probe — nikke_area_id (the server a
@@ -2233,8 +2273,7 @@ async function loadOwnedNikkes(c: Context) {
   const target = decodeOpenid(q);
   if (!target) return { error: c.json({ error: "invalid blablaid" }, 400) };
   const resolved = await resolveAreaId(c, target.intlOpenId);
-  if ("error" in resolved)
-    return { error: userUpstreamFailure(c, resolved.code) };
+  if ("error" in resolved) return { error: areaFailure(c, resolved) };
   const body = { intl_open_id: target.intlOpenId, nikke_area_id: resolved.areaId };
   const chars = await gameApi("Game", "GetUserCharacters", body);
   if (chars.code !== 0)

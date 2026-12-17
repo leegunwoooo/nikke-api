@@ -1323,7 +1323,7 @@ BlablaLink 공유 프로필 링크로 유저 프로필을 조회합니다. 서�
 |----------|------|
 | `blablaid` | BlablaLink 공유 ID (base64 openid), 또는 공유 URL 전체 (`https://www.blablalink.com/user?openid=...` 통째로 넣어도 됨) |
 | `url` | `blablaid`와 동일 — 전체 URL. 구형 `openid`도 동작 |
-| `area` | 선택. 대상의 서버 영역 id — 83 KR · 81 JP · 84 Global · 82 NA · 85 SEA. 미지정 시 후보 서버를 순회해 자동 감지하고 openid별로 기억합니다 |
+| `area` | 선택. 대상의 서버 영역 id — 83 KR · 81 JP · 84 Global · 82 NA · 85 SEA. 미지정 시 후보 서버를 순회해 자동 감지하고 openid별로 기억합니다. 같은 openid가 여러 서버에 실제 계정으로 존재하면 409와 함께 후보 `areas`를 돌려주니 `?area=`로 지정하세요 |
 
 ```
 GET /api/user?blablaid=<base64 openid>
@@ -1333,7 +1333,7 @@ GET /api/user/<blablaid>                          # 경로로도 가능
 
 보유 니케 목록·개별 상세는 [GET /api/user/:blablaid/nikke](#get-apiuserblablaidnikke)를 사용하세요.
 
-숨김 전진기지는 프로필의 `outpost`에 `{"isHidden": true}`만 반환합니다. 전진기지 정보가 비공개이거나 조회할 수 없으면 프로필과 로스터의 `outpost`는 `null`입니다. 기본 프로필 조회의 필수 업스트림 실패는 502 `{"error":"upstream lookup failed"}`로 응답하고 업스트림 숫자 코드가 있으면 `code`도 포함합니다. 조회 계정이 설정되지 않으면 503 `{"error":"blabla credentials not configured"}`를 반환합니다.
+숨김 전진기지는 프로필의 `outpost`에 `{"isHidden": true}`만 반환합니다. 전진기지 정보가 비공개이거나 조회할 수 없으면 프로필과 로스터의 `outpost`는 `null`입니다. 기본 프로필 조회의 필수 업스트림 실패는 502 `{"error":"upstream lookup failed"}`로 응답하고 업스트림 숫자 코드가 있으면 `code`도 포함합니다. openid가 여러 서버에서 실제 계정(보유 니케가 있는 계정)으로 확인되면 어느 쪽인지 알 수 없어 409 `{"error":"openid exists on multiple servers — pass ?area=","areas":[...]}`를 반환합니다 — `?area=`로 대상을 지정하세요. 조회 계정이 설정되지 않으면 503 `{"error":"blabla credentials not configured"}`를 반환합니다.
 
 ### 응답
 

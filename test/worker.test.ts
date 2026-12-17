@@ -20,9 +20,15 @@ const CREDS = JSON.stringify({ open_id: "test-openid", token: "test-token", uid:
 
 // DIST_HOST reads come from the fixtures, BlablaLink is scripted per area.
 // areaCalls records which servers GetUserCharacters was asked for.
+// the fixture player lives on 83 — other areas answer "not here", like the
+// real upstream does for a foreign openid. Tests that exercise ?area= or a
+// KV-remembered non-83 area override this.
+const defaultBasicInfo = (a: number) =>
+  a === 83 ? { nickname: "t", lv: 1, character_count: 1 } : null;
+
 function stubFetch(
   perArea: (area: number) => { code: number; characters?: unknown[]; msg?: string } = () => ({ code: 0 }),
-  opts: { missing?: string[] } = {},
+  opts: { missing?: string[]; basicInfo?: (area: number) => Record<string, unknown> | null } = {},
 ) {
   const orig = globalThis.fetch;
   resetBlaSession();
@@ -47,8 +53,10 @@ function stubFetch(
     if (url.endsWith("/api/user/Login"))
       return new Response(JSON.stringify({ code: 0 }), { headers: { "set-cookie": "game_token=t; Path=/" } });
     if (url.includes("GetUserGamePlayerInfo")) return Response.json({ code: 0, data: { area_id: 83 } });
-    if (url.includes("GetUserProfileBasicInfo"))
-      return Response.json({ code: 0, data: { basic_info: { nickname: "t", lv: 1, character_count: 1 } } });
+    if (url.includes("GetUserProfileBasicInfo")) {
+      const bi = (opts.basicInfo ?? defaultBasicInfo)(body.nikke_area_id);
+      return Response.json(bi ? { code: 0, data: { basic_info: bi } } : { code: 1303001, data: {} });
+    }
     if (url.includes("GetUserCharacters")) {
       areaCalls.push(body.nikke_area_id);
       const r = perArea(body.nikke_area_id);
@@ -174,7 +182,10 @@ test("legacy /api/user/roster?blablaid= also sweeps every server", async () => {
 
 test("profile, nikke and nikke-builds still use the remembered area", async () => {
   const id = "1000000000000000005";
-  const stub = stubFetch((a) => ({ code: 0, characters: [{ name_code: 3003, lv: a }] }));
+  const stub = stubFetch((a) => ({ code: 0, characters: [{ name_code: 3003, lv: a }] }), {
+    // the KV-remembered area answers directly — the probe never runs
+    basicInfo: () => ({ nickname: "t", lv: 1, character_count: 1 }),
+  });
   try {
     const { env } = envOf({ [id]: "81" });
     const profile = await send(env, `/api/user/${id}`);
@@ -208,7 +219,16 @@ test("a rate-limited empty server still returns the account's roster", async () 
 
 test("a caller's ?area= is never remembered", async () => {
   const id = "1000000000000000007";
-  const stub = stubFetch();
+  const stub = stubFetch(undefined, {
+    // 84/81 answer explicit ?area= calls with an empty same-id account —
+    // unpopulated, so the auto-detect probe still lands on the played 83
+    basicInfo: (a) =>
+      a === 83
+        ? { nickname: "t", lv: 1, character_count: 1 }
+        : a === 81 || a === 84
+          ? { nickname: "e", lv: 1, character_count: 0 }
+          : null,
+  });
   try {
     const { env, kv } = envOf();
     const first = await send(env, `/api/user/${id}?area=84`);

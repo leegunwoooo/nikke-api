@@ -171,6 +171,7 @@ curl -X POST https://nikke-api.pages.dev/mcp \
 - 응답이 60,000자(`read_event`는 페이지당 20,000자)를 넘으면 목록 뒤쪽을 덜어내고 `truncated`(`returned`·`omitted`·`nextOffset`)를 붙여 돌려줍니다. 나머지는 `offset`으로 이어서 받습니다.
 - 유저 도구는 공유 계정으로 게임 API를 실시간 호출하므로 서버 인스턴스당 분당 30회로 제한됩니다. 전체 로스터 조회(`/api/user/:blablaid/roster`)는 너무 무거워 MCP 도구로 제공하지 않습니다.
 - 유저 도구에는 BlablaLink 공유 ID나 공유 URL 전체(`https://www.blablalink.com/user?openid=...`)를 넣습니다.
+- `get_user_profile`·`get_user_nikkes`·`get_user_nikke`·`get_user_nikke_builds`는 대상의 서버를 자동 감지합니다. 같은 openid가 여러 서버에 실제 계정으로 존재하면 후보 `areas`와 함께 오류가 오니 `area`(83 KR · 81 JP · 84 Global · 82 NA · 85 SEA)로 지정하세요.
 
 질문 예시:
 
