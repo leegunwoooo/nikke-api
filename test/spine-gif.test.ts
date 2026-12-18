@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { rename } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
 process.env.NIKKE_DATA_DIR = path.join(import.meta.dirname, "fixtures/dist");
 const { default: app } = await import("../src/app.js");
+const { createApp } = await import("../src/factory.js");
+const { fsStorage } = await import("../src/storage.js");
 
 const get = (url: string) => app.request(url);
 const json = async (url: string) => {
@@ -17,22 +18,31 @@ const json = async (url: string) => {
 // commit, not @main, so jsDelivr's 7-day cache can't serve stale renders
 const GIF_BASE = "https://cdn.jsdelivr.net/gh/leegunwoooo/nikke-api-media@deadbeef/spine-gif";
 
-// must run before any successful manifest read: a missing manifest is an
-// unavailable dependency, not "no gif for this skin" (deploy-order gap)
-test("spine.gif answers 503 while the gif manifest can't be read", async () => {
+// a missing manifest is an unavailable dependency, not "no gif for this skin"
+// (deploy-order gap). simulated with a dedicated app whose storage rejects
+// manifest reads — renaming the shared fixture file would race the parallel
+// test files that read it
+const brokenManifestApp = async () => {
   const dir = path.join(import.meta.dirname, "fixtures/dist");
-  const f = path.join(dir, "spine-gif-manifest.json");
-  await rename(f, `${f}.bak`);
-  try {
-    const res = await get("/api/nikkes/1/spine.gif");
-    assert.equal(res.status, 503);
-    // the JSON spine route degrades instead of failing
-    const spine = await get("/api/nikkes/1/spine");
-    assert.equal(spine.status, 200);
-    assert.equal((await spine.json()).spine.stand.gif, undefined);
-  } finally {
-    await rename(`${f}.bak`, f);
-  }
+  const base = fsStorage(dir);
+  return createApp(
+    {
+      ...base,
+      readJson: <T,>(rel: string): Promise<T> =>
+        rel.includes("gif-manifest") ? Promise.reject(new Error("missing")) : base.readJson<T>(rel),
+    },
+    { publicOrigin: "https://api.example" },
+  );
+};
+
+test("spine.gif answers 503 while the gif manifest can't be read", async () => {
+  const broken = await brokenManifestApp();
+  const res = await broken.request("/api/nikkes/1/spine.gif");
+  assert.equal(res.status, 503);
+  // the JSON spine route degrades instead of failing
+  const spine = await broken.request("/api/nikkes/1/spine");
+  assert.equal(spine.status, 200);
+  assert.equal((await spine.json()).spine.stand.gif, undefined);
 });
 
 test("spine response attaches gif urls where the manifest has a render", async () => {
