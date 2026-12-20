@@ -934,9 +934,31 @@ app.get("/api/scenes/:groupId", async (c) => {
   } catch {
     return c.json({ error: "not found" }, 404);
   }
+  const { page, limit, offset, around, radius } = c.req.query();
   const fields = fieldsOf(c);
-  if (fields || wantsLang(c)) return c.json(pickFields(JSON.parse(body), fields));
-  return c.body(body, 200, { "Content-Type": "application/json" });
+  const paging = page !== undefined || limit !== undefined || offset !== undefined;
+  if (around === undefined && radius === undefined && !paging && !fields && !wantsLang(c))
+    return c.body(body, 200, { "Content-Type": "application/json" });
+
+  const scene = JSON.parse(body);
+  const count = scene.lines.length;
+  if (around !== undefined) {
+    if (paging) return c.json({ error: "around is mutually exclusive with paging" }, 400);
+    const center = Number(around), r = Number(radius ?? 5);
+    if (!/^\d+$/.test(around) || center >= count) return c.json({ error: "invalid around" }, 400);
+    if (!/^\d+$/.test(radius ?? "5") || r > 25) return c.json({ error: "invalid radius" }, 400);
+    const start = Math.max(0, center - r);
+    return c.json(pickFields({ ...scene, count, offset: start, lines: scene.lines.slice(start, center + r + 1) }, fields));
+  }
+  if (radius !== undefined) return c.json({ error: "radius requires around" }, 400);
+  if (!paging) return c.json(pickFields(scene, fields));
+  const pg = pageQuery(c, count);
+  if ("error" in pg) return c.json({ error: pg.error }, 400);
+  const end = pg.off + pg.lim;
+  return c.json(pickFields({
+    ...scene, count, offset: pg.off, lines: scene.lines.slice(pg.off, end),
+    ...(end < count ? { nextOffset: end } : {}),
+  }, fields));
 });
 
 // every scene's dialogue reduced to speaker + text + normalized speaker,

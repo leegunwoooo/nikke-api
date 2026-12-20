@@ -182,6 +182,7 @@ export function fitJson(body: string, max = MAX_CHARS): { text: string; isError?
     JSON.stringify({
       ...obj,
       [key]: items.slice(0, n),
+      ...(key === "lines" && typeof obj.count === "number" ? { nextOffset: offset + n } : {}),
       truncated: {
         field: key,
         returned: n,
@@ -453,6 +454,10 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         "Dialogue of one scene as {speaker, text} lines (Korean), by groupId from search_scenes or get_event.",
       inputSchema: z.object({
         groupId: z.string().min(1),
+        offset: OFFSET.optional().describe("Raw line offset. Resume with truncated.nextOffset or nextOffset."),
+        limit: z.number().int().min(1).max(500).optional(),
+        around: OFFSET.optional().describe("Raw line number from search_lines, instead of offset/limit"),
+        radius: z.number().int().min(0).max(25).optional().describe("Rows either side of around (default 5)"),
         includeMedia: z
           .boolean()
           .default(false)
@@ -460,7 +465,11 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       }),
       annotations: READ_ONLY,
     },
-    async (a) => call(api, "get_scene", `/api/scenes/${enc(a.groupId)}`, shapeScene(a.includeMedia)),
+    async ({ groupId, includeMedia, around, radius, offset, limit }) => call(
+      api, "get_scene",
+      `/api/scenes/${enc(groupId)}${qs({ around, radius, offset: offset ?? (around === undefined ? 0 : undefined), limit })}`,
+      shapeScene(includeMedia),
+    ),
   );
 
   server.registerTool(
