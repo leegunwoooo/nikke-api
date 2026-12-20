@@ -694,6 +694,7 @@ app.get("/", (c) =>
       "GET /api/events": "story event list — event_* scene groups; filter: q",
       "GET /api/events/:id": "event detail — episode scene list",
       "GET /api/events/:id/script": "whole event script, episode by episode ('speaker: text')",
+      "GET /api/character-voice": "Korean dialogue samples, endings and addresses by speaker",
       "GET /api/lines": "dialogue search; q (text) and/or speaker, family, category; 50 per page by default",
       "GET /api/nikkes/:id/spine": "Spine animation asset URLs (stand/aim/cover) and burstCutscene, per costume; stand.gif points to a pre-rendered lobby idle gif",
       "GET /api/nikkes/:id/spine.gif?skin=&anim=": "302 redirect to a pre-rendered lobby animation gif on jsDelivr (idle, action)",
@@ -1126,6 +1127,70 @@ app.get("/api/events/:id/script", async (c) => {
 const validChapter = (v: string) => /^\d+$/.test(v) && Number.isSafeInteger(Number(v));
 const withinChapter = (scene: SceneIndexEntry | undefined, cap?: string) =>
   cap === undefined || (scene?.category === "main" && scene.chapter != null && scene.chapter <= Number(cap));
+
+type Quote = {
+  groupId: string; line: number; speaker: string; text: string;
+  previousSpeaker?: string; scene: ReturnType<typeof sceneLabel>;
+};
+
+function balanced(samples: Map<string, Quote[]>, limit: number) {
+  const result: Quote[] = [];
+  for (let index = 0; index < limit; index++) {
+    for (const items of samples.values()) {
+      if (items[index]) result.push(items[index]);
+      if (result.length === limit) return result;
+    }
+  }
+  return result;
+}
+
+app.get("/api/character-voice", async (c) => {
+  const { speaker, maxChapter, withSpeaker } = c.req.query();
+  const limit = Number(c.req.query("limit") ?? 18);
+  if (!speaker || !norm(speaker)) return c.json({ error: "speaker required" }, 400);
+  if (withSpeaker !== undefined && !norm(withSpeaker)) return c.json({ error: "invalid withSpeaker" }, 400);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 60) return c.json({ error: "invalid limit" }, 400);
+  if (maxChapter !== undefined && !validChapter(maxChapter)) return c.json({ error: "invalid maxChapter" }, 400);
+  const fam = truthy(c.req.query("family")) ? families.byName(speaker) : undefined;
+  const names = new Set((fam ? families.names(fam) : [speaker]).map(norm));
+  const [scenes, evOf, scripts] = await Promise.all([
+    getScenes(), eventOfScene(), getScripts(maxChapter === undefined ? undefined : "main"),
+  ]);
+  const samples = new Map<string, Quote[]>();
+  const endings = new Map<string, number>(), addresses = new Map<string, number>();
+  const top = (counts: Map<string, number>) =>
+    [...counts].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([text, count]) => ({ text, count }));
+  let matchedLines = 0;
+  for (const scene of scenes) {
+    if (!withinChapter(scene, maxChapter)) continue;
+    const { groupId, category = "etc" } = scene;
+    const sc = scripts.get(groupId);
+    if (!sc || !sc.sns.some(name => names.has(name))) continue;
+    let best = -1;
+    for (const [i, [si, text]] of sc.l.entries()) {
+      if (!names.has(sc.sns[si]) || !text.trim()) continue;
+      if (withSpeaker && (!i || sc.sns[sc.l[i - 1][0]] !== norm(withSpeaker))) continue;
+      matchedLines++;
+      for (const [ending] of text.matchAll(/[가-힣]{2,3}(?=[.!?…~]+|$)/g))
+        endings.set(ending, (endings.get(ending) ?? 0) + 1);
+      for (const [address] of text.matchAll(/[가-힣]{1,6}님|선배|후배|대장|지휘관|@UserName/g))
+        addresses.set(address, (addresses.get(address) ?? 0) + 1);
+      // Prefer a complete, medium-length utterance over a pause or a monologue.
+      if (best < 0 || Math.abs(text.length - 36) < Math.abs(sc.l[best][1].length - 36)) best = i;
+    }
+    if (best < 0) continue;
+    const items = samples.get(category) ?? [];
+    if (items.length >= limit) continue;
+    const [si, text] = sc.l[best];
+    items.push({
+      groupId, line: best, speaker: sc.sp[si], text,
+      previousSpeaker: best ? sc.sp[sc.l[best - 1][0]] : undefined,
+      scene: sceneLabel(scene, evOf.get(groupId)),
+    });
+    samples.set(category, items);
+  }
+  return c.json({ speaker, matchedLines, endings: top(endings), addresses: top(addresses), samples: balanced(samples, limit) });
+});
 
 // full-text search over dialogue; speaker narrows to one character (and,
 // with family=1, every version of them)

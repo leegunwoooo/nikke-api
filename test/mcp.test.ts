@@ -709,3 +709,22 @@ test("get_redeem_codes wraps /api/codes without a session", async () => {
     resetUserRateLimit();
   }
 });
+
+test("get_scene pages raw markers and search_lines finds co-speakers", async () => {
+  const groupId = "event_firstaffection_01";
+  const page = (await tool("get_scene", { groupId, includeMedia: true, offset: 1, limit: 1 })).json;
+  assert.equal(page.lines[0].window, "SubScenario");
+  assert.equal(page.nextOffset, 2);
+  const context = (await tool("get_scene", { groupId, around: 2, radius: 0 })).json;
+  assert.equal(context.lines[0].speaker, "앵커");
+  const hits = (await tool("search_lines", { speaker: "앵커", withSpeaker: "Narration", exactSpeaker: true })).json;
+  assert.equal(hits.lines[0].line, 2);
+});
+
+test("voice samples preserve source positions and respect spoiler caps", async () => {
+  const data = (await tool("get_character_voice", { speaker: "라피", maxChapter: 0 })).json;
+  assert.equal(data.matchedLines, 1);
+  assert.deepEqual(data.samples.map((q: any) => [q.groupId, q.line]), [["d_main_01_01", 0]]);
+  const anchor = (await tool("get_character_voice", { speaker: "앵커" })).json;
+  assert.ok(anchor.addresses.some((a: any) => a.text === "지휘관님"));
+});

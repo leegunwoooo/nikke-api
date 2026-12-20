@@ -556,6 +556,30 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
   );
 
   server.registerTool(
+    "get_character_voice",
+    {
+      title: "Get character voice lines",
+      description:
+        "Sample Korean dialogue across scenes and categories, with source lines, previous speaker, heuristic endings and address counts. Exact speaker unless family is true. Returns up to 60 lines (default 18).",
+      inputSchema: z.object({
+        speaker: z.string().describe("Character name (Korean, e.g. 라피)"),
+        family: FAMILY,
+        maxChapter: z.number().int().nonnegative().optional().describe("Only include main-story lines up to this chapter (main only)"),
+        limit: z.number().int().min(1).max(60).default(18),
+        withSpeaker: z.string().optional().describe("Only quotes immediately after this Korean speaker"),
+      }),
+      annotations: READ_ONLY,
+    },
+    async (a) => {
+      return call(
+        api,
+        "get_character_voice",
+        `/api/character-voice${qs({ speaker: a.speaker, withSpeaker: a.withSpeaker, family: a.family ? 1 : undefined, maxChapter: a.maxChapter, limit: a.limit })}`,
+      );
+    },
+  );
+
+  server.registerTool(
     "search_lines",
     {
       title: "Search story dialogue",
