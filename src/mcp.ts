@@ -562,8 +562,11 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       description:
         "Full-text search over every story line (main, events, sudden, affection, favorite items, library — Korean). Find who said something, where a phrase or topic comes up, or all lines of one speaker. Each hit names its scene and event; read around it with get_scene.",
       inputSchema: z.object({
-        q: z.string().optional().describe("Text to find in the dialogue (Korean), punctuation ignored"),
+        q: z.string().optional().describe("Text to find in the dialogue (Korean), punctuation ignored except punctuation-only searches with speaker"),
         speaker: z.string().optional().describe("Only lines spoken by this character (Korean name, e.g. 라피)"),
+        exactSpeaker: z.boolean().optional().describe("Match normalized speaker exactly unless family is set"),
+        withSpeaker: z.string().optional().describe("A different speaker in the same scene (exact Korean name)"),
+        maxChapter: z.number().int().nonnegative().optional().describe("Only main story through this chapter"),
         family: FAMILY,
         category: z.enum(SCENE_CATEGORIES).optional(),
         limit: LIMIT,
@@ -576,7 +579,8 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       return call(
         api,
         "search_lines",
-        `/api/lines${qs({ q: a.q, speaker: a.speaker, family: a.family ? 1 : undefined, category: a.category, limit: a.limit, offset: a.offset })}`,
+        `/api/lines${qs({ q: a.q, speaker: a.speaker, exactSpeaker: a.exactSpeaker ? 1 : undefined,
+          withSpeaker: a.withSpeaker, maxChapter: a.maxChapter, family: a.family ? 1 : undefined, category: a.category, limit: a.limit, offset: a.offset })}`,
       );
     },
   );

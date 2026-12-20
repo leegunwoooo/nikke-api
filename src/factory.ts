@@ -1123,16 +1123,24 @@ app.get("/api/events/:id/script", async (c) => {
   });
 });
 
+const validChapter = (v: string) => /^\d+$/.test(v) && Number.isSafeInteger(Number(v));
+const withinChapter = (scene: SceneIndexEntry | undefined, cap?: string) =>
+  cap === undefined || (scene?.category === "main" && scene.chapter != null && scene.chapter <= Number(cap));
+
 // full-text search over dialogue; speaker narrows to one character (and,
 // with family=1, every version of them)
 app.get("/api/lines", async (c) => {
-  const { q, speaker, category } = c.req.query();
+  const { q, speaker, category, maxChapter } = c.req.query();
+  const withSpeaker = norm(c.req.query("withSpeaker") ?? "");
+  const exactSpeaker = truthy(c.req.query("exactSpeaker"));
+  if (maxChapter !== undefined && !validChapter(maxChapter)) return c.json({ error: "invalid maxChapter" }, 400);
+  if (c.req.query("withSpeaker") !== undefined && !withSpeaker) return c.json({ error: "invalid withSpeaker" }, 400);
   if (!q && !speaker) return c.json({ error: "q or speaker required" }, 400);
   // cheap validation happens before any data loading — bad page/limit or a
   // query that normalizes to nothing shouldn't read a single file
   const nq = q ? searchNorm(q) : "";
   const ns = speaker ? norm(speaker) : "";
-  if (!nq && !ns) return c.json({ error: "q or speaker required" }, 400);
+  if ((!nq && !ns) || (q && !q.trim()) || (speaker && !ns)) return c.json({ error: "q or speaker required" }, 400);
   const page = c.req.query("page"), limit = c.req.query("limit"), offset = c.req.query("offset");
   for (const [k, v] of Object.entries({ page, limit, offset })) {
     if (v !== undefined && v !== "" && (!Number.isInteger(Number(v)) || Number(v) < (k === "offset" ? 0 : 1))) {
@@ -1144,7 +1152,7 @@ app.get("/api/lines", async (c) => {
   const [scenes, evOf, scripts] = await Promise.all([
     getScenes(),
     eventOfScene(),
-    getScripts(category),
+    getScripts(maxChapter !== undefined && !category ? "main" : category),
   ]);
   const idx = new Map(scenes.map((s) => [s.groupId, s]));
   // count every match but only materialize hits inside the requested page
@@ -1156,7 +1164,8 @@ app.get("/api/lines", async (c) => {
   const lim = pg0.limit ? Math.min(pg0.limit, 500) : 50;
   const off = pg0.page ? (pg0.page - 1) * lim : (pg0.offset ?? 0);
   for (const [g, sc] of scripts) {
-    if (!speaker && nq) {
+    if (!withinChapter(idx.get(g), maxChapter)) continue;
+    if (!speaker && !withSpeaker && nq) {
       // fast path — one indexOf scan over the joined normalized blob
       let pos = 0;
       while ((pos = sc.joint.indexOf(nq, pos)) !== -1) {
@@ -1164,16 +1173,22 @@ app.get("/api/lines", async (c) => {
         if (count >= off && hits.length < lim)
           hits.push({ groupId: g, line: i, speaker: sc.sp[sc.l[i][0]] ?? "", text: sc.l[i][1] });
         count++;
-        pos++;
+        pos = sc.off[i + 1] ?? sc.joint.length;
       }
       continue;
     }
+
+    if (withSpeaker && !sc.l.some(([si]) => (sc.sns[si] ?? "") === withSpeaker)) continue;
+
     sc.l.forEach(([si, t], i) => {
       const nsLine = sc.sns[si] ?? "";
-      // speaker is a normalized substring match, so "라피" also finds
-      // "라피 : 레드 후드" — family=1 additionally covers every version name
-      if (speaker && !(speakers ? speakers.has(nsLine) : nsLine.includes(ns))) return;
-      if (nq && !searchNorm(t).includes(nq)) return;
+      if (speaker && !(speakers ? speakers.has(nsLine) : exactSpeaker ? nsLine === ns : nsLine.includes(ns))) return;
+      if (withSpeaker && nsLine === withSpeaker) return;
+      if (nq) {
+        if (!searchNorm(t).includes(nq)) return;
+      } else if (q && !t.includes(q)) {
+        return;
+      }
       if (count >= off && hits.length < lim)
         hits.push({ groupId: g, line: i, speaker: sc.sp[si] ?? "", text: t });
       count++;
