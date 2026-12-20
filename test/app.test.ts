@@ -1405,3 +1405,35 @@ test("/api/codes upstream error -> 502", async () => {
     stub.restore();
   }
 });
+
+test("ambiguous assets and appearances offer candidates, exact names win", async () => {
+  for (const route of ["spine", "appearances", "spine.gif", "burst.gif", "burst"]) {
+    const result = await json("/api/nikkes/Anc/" + route);
+    assert.deepEqual(result.characters.map((n: any) => n.id), [2, 3]);
+  }
+  assert.equal((await json("/api/nikkes/Anchor/spine")).id, 2);
+});
+
+test("raw offsets and context include cutscene markers", async () => {
+  const path = "/api/scenes/event_firstaffection_01";
+  const page = await json(path + "?offset=1&limit=1");
+  assert.equal(page.nextOffset, 2);
+  assert.equal(page.lines[0].window, "SubScenario");
+  const around = await json(path + "?around=2&radius=1");
+  assert.equal(around.offset, 1);
+  assert.deepEqual(around.lines, (await json(path)).lines.slice(1));
+  for (const query of ["offset=0&around=2", "radius=1", "around=3", "around=0&radius=26"])
+    assert.equal((await get(path + "?" + query)).status, 400);
+});
+
+test("one hit per row, literal punctuation, exact speakers and chapter limits", async () => {
+  const lines = (query: string) => json("/api/lines?" + query);
+  assert.equal((await lines("q=가가가")).count, 1);
+  assert.equal((await lines("speaker=라피&q=!")).count, 0);
+  assert.equal((await lines("speaker=라피&q=...&maxChapter=0")).count, 1);
+  assert.equal((await lines("speaker=앵&exactSpeaker=1")).count, 0);
+  assert.equal((await lines("speaker=앵커&withSpeaker=Narration")).count, 1);
+  assert.equal((await lines("speaker=앵커&withSpeaker=라피")).count, 0);
+  assert.equal((await lines("speaker=라피&maxChapter=0")).count, 1);
+  assert.equal((await get("/api/lines?speaker=라피&maxChapter=-1")).status, 400);
+});
