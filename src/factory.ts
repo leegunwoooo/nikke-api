@@ -832,7 +832,10 @@ app.get("/api/meta/filters", async (c) => {
 
 app.get("/api/scenes", async (c) => {
   const { q, category, nikke, limit, offset } = c.req.query();
+  const maxChapter = c.req.query("maxChapter");
+  if (maxChapter !== undefined && !validChapter(maxChapter)) return c.json({ error: "invalid maxChapter" }, 400);
   let list = await getScenes();
+  if (maxChapter !== undefined) list = list.filter(scene => withinChapter(scene, maxChapter));
   if (category) list = list.filter((s) => s.category === category);
   const fam = nikke && truthy(c.req.query("family")) ? families.byName(nikke) : undefined;
   if (fam) {
@@ -930,13 +933,18 @@ app.get("/api/events/:id", async (c) => {
 app.get("/api/scenes/:groupId", async (c) => {
   const gid = c.req.param("groupId");
   if (!/^[\w-]+$/.test(gid)) return c.json({ error: "invalid groupId" }, 400);
+  const { page, limit, offset, around, radius, maxChapter } = c.req.query();
+  if (maxChapter !== undefined) {
+    if (!validChapter(maxChapter)) return c.json({ error: "invalid maxChapter" }, 400);
+    if (!withinChapter((await getScenes()).find(s => s.groupId === gid), maxChapter))
+      return c.json({ error: "scene outside chapter range" }, 404);
+  }
   let body: string;
   try {
     body = await storage.readText(path.join("scenes", `${gid}.json`));
   } catch {
     return c.json({ error: "not found" }, 404);
   }
-  const { page, limit, offset, around, radius } = c.req.query();
   const fields = fieldsOf(c);
   const paging = page !== undefined || limit !== undefined || offset !== undefined;
   if (around === undefined && radius === undefined && !paging && !fields && !wantsLang(c))
@@ -1216,6 +1224,7 @@ app.get("/api/lines", async (c) => {
   // cheap validation happens before any data loading — bad page/limit or a
   // query that normalizes to nothing shouldn't read a single file
   const nq = q ? searchNorm(q) : "";
+  const punctuation = q && !nq ? q.trim().replaceAll("…", "...") : "";
   const ns = speaker ? norm(speaker) : "";
   if ((!nq && !ns) || (q && !q.trim()) || (speaker && !ns)) return c.json({ error: "q or speaker required" }, 400);
   const page = c.req.query("page"), limit = c.req.query("limit"), offset = c.req.query("offset");
@@ -1224,7 +1233,7 @@ app.get("/api/lines", async (c) => {
       return c.json({ error: `invalid ${k}` }, 400);
     }
   }
-  const fam = speaker && truthy(c.req.query("family")) ? families.byName(speaker) : undefined;
+  const fam = speaker && !exactSpeaker && truthy(c.req.query("family")) ? families.byName(speaker) : undefined;
   const speakers = fam ? new Set(families.names(fam).map(norm)) : undefined;
   const [scenes, evOf, scripts] = await Promise.all([
     getScenes(),
@@ -1263,7 +1272,7 @@ app.get("/api/lines", async (c) => {
       if (withSpeaker && nsLine === withSpeaker) return;
       if (nq) {
         if (!searchNorm(t).includes(nq)) return;
-      } else if (q && !t.includes(q)) {
+      } else if (punctuation && !t.replaceAll("…", "...").includes(punctuation)) {
         return;
       }
       if (count >= off && hits.length < lim)
@@ -1376,16 +1385,18 @@ app.get("/api/nikkes/:id/appearances", async (c) => {
   if (Array.isArray(n)) return c.json(candidates(n));
   const fam = n ? families.of(n) : families.byName(key);
   if (!fam) return c.json({ error: "not found" }, 404);
-  const { category } = c.req.query();
+  const { category, maxChapter } = c.req.query();
+  if (maxChapter !== undefined && !validChapter(maxChapter)) return c.json({ error: "invalid maxChapter" }, 400);
   const speakers = new Set(families.names(fam).map(norm));
   const [scenes, evOf, scripts] = await Promise.all([
     getScenes(),
     eventOfScene(),
-    getScripts(category),
+    getScripts(maxChapter !== undefined && !category ? "main" : category),
   ]);
   const idx = new Map(scenes.map((s) => [s.groupId, s]));
   const rows: { groupId: string; lines: number }[] = [];
   for (const [g, sc] of scripts) {
+    if (!withinChapter(idx.get(g), maxChapter)) continue;
     const spoken = sc.l.filter(([si]) => speakers.has(sc.sns[si] ?? "")).length;
     if (spoken) rows.push({ groupId: g, lines: spoken });
   }

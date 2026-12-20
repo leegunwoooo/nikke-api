@@ -55,6 +55,7 @@ const FAMILY = z
   .boolean()
   .default(true)
   .describe("Also cover the character's other versions (original + 이격). Default true");
+const MAX_CHAPTER = z.number().int().nonnegative().optional().describe("Only main story through this chapter");
 const LIMIT = z.number().int().min(1).max(100).default(20);
 const OFFSET = z.number().int().min(0).default(0);
 const BLABLAID = z
@@ -154,7 +155,7 @@ const text = (t: string, isError = false) => ({
  * array is cut from the end and a `truncated` note says how to page on.
  * Bodies with no array to cut become an error asking for a narrower query.
  */
-export function fitJson(body: string, max = MAX_CHARS): { text: string; isError?: boolean } {
+export function fitJson(body: string, max = MAX_CHARS, rawRows?: number[]): { text: string; isError?: boolean } {
   if (body.length <= max) return { text: body };
   let data: unknown;
   try {
@@ -178,16 +179,18 @@ export function fitJson(body: string, max = MAX_CHARS): { text: string; isError?
   }
   const items = obj[key] as unknown[];
   const offset = typeof obj.offset === "number" ? obj.offset : 0;
+  // The lean scene view can hide cutscene rows. Continue at the first omitted raw row.
+  const resume = (n: number) => offset + (key === "lines" ? rawRows?.[n] ?? n : n);
   const render = (n: number) =>
     JSON.stringify({
       ...obj,
       [key]: items.slice(0, n),
-      ...(key === "lines" && typeof obj.count === "number" ? { nextOffset: offset + n } : {}),
+      ...(key === "lines" && typeof obj.count === "number" ? { nextOffset: resume(n) } : {}),
       truncated: {
         field: key,
         returned: n,
         omitted: items.length - n,
-        ...(typeof obj.count === "number" ? { nextOffset: offset + n } : {}),
+        ...(typeof obj.count === "number" ? { nextOffset: resume(n) } : {}),
         hint: "response was too large — page with offset/limit or request fewer fields",
       },
     });
@@ -248,8 +251,15 @@ async function call(api: Fetcher, tool: string, path: string, shape?: (data: any
     return result(out.text, !location);
   }
   let body = await res.text();
-  if (res.ok && shape) body = JSON.stringify(shape(JSON.parse(body)));
-  const out = fitJson(body, max);
+  let rawRows: number[] | undefined;
+  if (res.ok && shape) {
+    const raw = JSON.parse(body);
+    const shaped = shape(raw);
+    body = JSON.stringify(shaped);
+    if (tool === "get_scene" && shaped !== raw && body.length > max)
+      rawRows = raw.lines.flatMap((l: any, i: number) => l.window === "SubScenario" ? [] : [i]);
+  }
+  const out = fitJson(body, max, rawRows);
   logCall(tool, res.status, started, out.text.length);
   return result(out.text, !res.ok || out.isError);
 }
@@ -429,6 +439,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       description:
         "List story scene scripts (Korean): main story, events, sudden (돌발), affection, favorite-item (애장품) and library scenes (messenger, lost relics, side stories, sub quests, events missing from the game data). q also matches a library scene's collection, e.g. \"ARK RANGER\" or \"blabla\". Use get_scene to read the dialogue.",
       inputSchema: z.object({
+        maxChapter: MAX_CHAPTER,
         q: z.string().optional().describe("Scene name or groupId substring"),
         category: z.enum(SCENE_CATEGORIES).optional(),
         nikke: z.string().optional().describe("Affection and favorite-item scenes of this character (name or id)"),
@@ -442,7 +453,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       call(
         api,
         "search_scenes",
-        `/api/scenes${qs({ q: a.q, category: a.category, nikke: a.nikke, family: a.family ? 1 : undefined, limit: a.limit, offset: a.offset })}`,
+        `/api/scenes${qs({ q: a.q, maxChapter: a.maxChapter, category: a.category, nikke: a.nikke, family: a.family ? 1 : undefined, limit: a.limit, offset: a.offset })}`,
       ),
   );
 
@@ -453,10 +464,11 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       description:
         "Dialogue of one scene as {speaker, text} lines (Korean), by groupId from search_scenes or get_event.",
       inputSchema: z.object({
+        maxChapter: MAX_CHAPTER,
         groupId: z.string().min(1),
-        offset: OFFSET.optional().describe("Raw line offset. Resume with truncated.nextOffset or nextOffset."),
+        offset: z.number().int().nonnegative().optional().describe("Raw line offset. Resume with truncated.nextOffset or nextOffset."),
         limit: z.number().int().min(1).max(500).optional(),
-        around: OFFSET.optional().describe("Raw line number from search_lines, instead of offset/limit"),
+        around: z.number().int().nonnegative().optional().describe("Raw line number from search_lines, instead of offset/limit"),
         radius: z.number().int().min(0).max(25).optional().describe("Rows either side of around (default 5)"),
         includeMedia: z
           .boolean()
@@ -465,9 +477,9 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       }),
       annotations: READ_ONLY,
     },
-    async ({ groupId, includeMedia, around, radius, offset, limit }) => call(
+    async ({ groupId, includeMedia, maxChapter, around, radius, offset, limit }) => call(
       api, "get_scene",
-      `/api/scenes/${enc(groupId)}${qs({ around, radius, offset: offset ?? (around === undefined ? 0 : undefined), limit })}`,
+      `/api/scenes/${enc(groupId)}${qs({ maxChapter, around, radius, offset: offset ?? (around === undefined ? 0 : undefined), limit })}`,
       shapeScene(includeMedia),
     ),
   );
@@ -576,7 +588,6 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
     },
   );
 
-
   server.registerTool(
     "get_character_voice",
     {
@@ -585,8 +596,8 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         "Sample Korean dialogue across scenes and categories, with source lines, previous speaker, heuristic endings and address counts. Exact speaker unless family is true. Returns up to 60 lines (default 18).",
       inputSchema: z.object({
         speaker: z.string().describe("Character name (Korean, e.g. 라피)"),
-        family: FAMILY,
-        maxChapter: z.number().int().nonnegative().optional().describe("Only include main-story lines up to this chapter (main only)"),
+        family: z.boolean().default(false).describe("Include other versions of the character"),
+        maxChapter: MAX_CHAPTER,
         limit: z.number().int().min(1).max(60).default(18),
         withSpeaker: z.string().optional().describe("Only quotes immediately after this Korean speaker"),
       }),
@@ -610,9 +621,9 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       inputSchema: z.object({
         q: z.string().optional().describe("Text to find in the dialogue (Korean), punctuation ignored except punctuation-only searches with speaker"),
         speaker: z.string().optional().describe("Only lines spoken by this character (Korean name, e.g. 라피)"),
-        exactSpeaker: z.boolean().optional().describe("Match normalized speaker exactly unless family is set"),
+        exactSpeaker: z.boolean().optional().describe("Match normalized speaker exactly, overriding family"),
         withSpeaker: z.string().optional().describe("A different speaker in the same scene (exact Korean name)"),
-        maxChapter: z.number().int().nonnegative().optional().describe("Only main story through this chapter"),
+        maxChapter: MAX_CHAPTER,
         family: FAMILY,
         category: z.enum(SCENE_CATEGORIES).optional(),
         limit: LIMIT,
@@ -626,7 +637,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         api,
         "search_lines",
         `/api/lines${qs({ q: a.q, speaker: a.speaker, exactSpeaker: a.exactSpeaker ? 1 : undefined,
-          withSpeaker: a.withSpeaker, maxChapter: a.maxChapter, family: a.family ? 1 : undefined, category: a.category, limit: a.limit, offset: a.offset })}`,
+          withSpeaker: a.withSpeaker, maxChapter: a.maxChapter, family: a.family && !a.exactSpeaker ? 1 : undefined, category: a.category, limit: a.limit, offset: a.offset })}`,
       );
     },
   );
@@ -638,6 +649,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       description:
         "Every story scene a character speaks in (all of their versions), with line counts, plus the story events they appear in ranked by how much they talk. Answers 'which events feature X' or 'where does X show up'.",
       inputSchema: z.object({
+        maxChapter: MAX_CHAPTER,
         nameOrId: z.string().min(1).describe("Character name (any language) or id"),
         category: z.enum(SCENE_CATEGORIES).optional(),
         limit: LIMIT,
@@ -649,7 +661,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       call(
         api,
         "nikke_appearances",
-        `/api/nikkes/${enc(a.nameOrId)}/appearances${qs({ category: a.category, limit: a.limit, offset: a.offset })}`,
+        `/api/nikkes/${enc(a.nameOrId)}/appearances${qs({ maxChapter: a.maxChapter, category: a.category, limit: a.limit, offset: a.offset })}`,
       ),
   );
 

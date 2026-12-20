@@ -734,3 +734,20 @@ test("get_data_changes pages additions from the latest snapshot", async () => {
   assert.equal(diff.count, 2);
   assert.equal(diff.changes[0].groupId, "d_main_01_01");
 });
+
+test("chapter cap excludes side stories from discovery and reading", async () => {
+  const scenes = (await tool("search_scenes", { maxChapter: 0 })).json;
+  assert.deepEqual(scenes.scenes.map((s: any) => s.groupId), ["d_main_01_01"]);
+  const blocked = await tool("get_scene", { groupId: "event_firstaffection_01", maxChapter: 0 });
+  assert.equal(blocked.isError, true);
+  const appearances = (await tool("nikke_appearances", { nameOrId: "라피", maxChapter: 0 })).json;
+  assert.equal(appearances.count, 1);
+});
+
+test("a truncated lean scene resumes at the raw row after hidden markers", () => {
+  const lines = ["a".repeat(350), "b".repeat(350)];
+  const page = JSON.parse(fitJson(JSON.stringify({ lines, count: 10, offset: 7 }), 650, [0, 2]).text);
+  assert.equal(page.lines.length, 1);
+  assert.equal(page.nextOffset, 9);
+  assert.equal(page.truncated.nextOffset, 9);
+});

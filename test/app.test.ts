@@ -1431,6 +1431,7 @@ test("one hit per row, literal punctuation, exact speakers and chapter limits", 
   assert.equal((await lines("q=가가가")).count, 1);
   assert.equal((await lines("speaker=라피&q=!")).count, 0);
   assert.equal((await lines("speaker=라피&q=...&maxChapter=0")).count, 1);
+  assert.equal((await lines("speaker=라피&q=…&maxChapter=0")).count, 1);
   assert.equal((await lines("speaker=앵&exactSpeaker=1")).count, 0);
   assert.equal((await lines("speaker=앵커&withSpeaker=Narration")).count, 1);
   assert.equal((await lines("speaker=앵커&withSpeaker=라피")).count, 0);
