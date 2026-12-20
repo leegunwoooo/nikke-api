@@ -694,6 +694,7 @@ app.get("/", (c) =>
       "GET /api/events": "story event list — event_* scene groups; filter: q",
       "GET /api/events/:id": "event detail — episode scene list",
       "GET /api/events/:id/script": "whole event script, episode by episode ('speaker: text')",
+      "GET /api/changes": "character and scene additions since the preceding data release",
       "GET /api/character-voice": "Korean dialogue samples, endings and addresses by speaker",
       "GET /api/lines": "dialogue search; q (text) and/or speaker, family, category; 50 per page by default",
       "GET /api/nikkes/:id/spine": "Spine animation asset URLs (stand/aim/cover) and burstCutscene, per costume; stand.gif points to a pre-rendered lobby idle gif",
@@ -1143,6 +1144,17 @@ function balanced(samples: Map<string, Quote[]>, limit: number) {
   }
   return result;
 }
+
+app.get("/api/changes", async (c) => {
+  const data = await storage.readJson<{ from: string; to: string; changes: unknown[] }>("changes.json").catch(() => null);
+  if (!data || data.to !== characterData.syncedAt)
+    return c.json({ error: "changes unavailable for this data release" }, 503);
+  const count = data.changes.length;
+  const pg = pageQuery(c, count);
+  if ("error" in pg) return c.json({ error: pg.error }, 400);
+  const limit = c.req.query("limit") || pg.page ? pg.lim : 50;
+  return c.json({ from: data.from, to: data.to, count, offset: pg.off, changes: data.changes.slice(pg.off, pg.off + limit) });
+});
 
 app.get("/api/character-voice", async (c) => {
   const { speaker, maxChapter, withSpeaker } = c.req.query();

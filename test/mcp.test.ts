@@ -728,3 +728,9 @@ test("voice samples preserve source positions and respect spoiler caps", async (
   const anchor = (await tool("get_character_voice", { speaker: "앵커" })).json;
   assert.ok(anchor.addresses.some((a: any) => a.text === "지휘관님"));
 });
+
+test("get_data_changes pages additions from the latest snapshot", async () => {
+  const diff = (await tool("get_data_changes", { offset: 1, limit: 1 })).json;
+  assert.equal(diff.count, 2);
+  assert.equal(diff.changes[0].groupId, "d_main_01_01");
+});

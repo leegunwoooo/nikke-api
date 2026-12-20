@@ -556,6 +556,28 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
   );
 
   server.registerTool(
+    "get_data_changes",
+    {
+      title: "Get data changes",
+      description:
+        "List new characters, new scenes and added dialogue counts since the previous data release with pagination. Use limit and offset to page through the change log.",
+      inputSchema: z.object({
+        limit: LIMIT,
+        offset: OFFSET,
+      }),
+      annotations: READ_ONLY,
+    },
+    async (a) => {
+      return call(
+        api,
+        "get_data_changes",
+        `/api/changes${qs({ limit: a.limit, offset: a.offset })}`,
+      );
+    },
+  );
+
+
+  server.registerTool(
     "get_character_voice",
     {
       title: "Get character voice lines",
