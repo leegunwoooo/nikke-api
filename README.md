@@ -118,8 +118,10 @@ GET /api/user/<blablaid>/nikke/아니스               # 부분 일치 → 매�
 | `GET /api/nikkes/:id/spine` | 스탠딩·사격·엄폐 Spine 리소스와 `burstCutscene` — 기본 외형과 각 코스튬. `stand.gif`/`stand.gifs`에 미리 렌더된 로비 애니메이션 GIF 링크(jsDelivr) |
 | `GET /api/nikkes/:id/spine.gif` | 로비 애니메이션 GIF로 302 리다이렉트 — `?skin=` 코스튬 선택, `?anim=` 애니메이션(`idle` 대기, `action` 터치 리액션) |
 | `GET /api/scenes` | 씬 목록 — `?category=`(`main`/`event`/`sudden`/`attractive`/`favorite`/`library`) `?nikke=` `?q=` `?limit=`/`?offset=`/`?page=` |
-| `GET /api/scenes/:groupId` | 씬 대본 — 대사별 화자/아이콘/보이스 |
-| `GET /api/lines` | 대사 전문 검색 — `?q=`(구두점 무시) 또는 `?speaker=` 필수, `?category=` `?nikke=` `?family=` `?limit=`(기본 50, 최대 500)/`?offset=`/`?page=` |
+| `GET /api/scenes/:groupId` | 씬 대본과 음성. `offset`·`limit`으로 이어 읽거나 `around`·`radius`로 앞뒤 문맥 조회 |
+| `GET /api/character-voice` | 화자별 대사 표본·호칭·말끝 빈도. [예시](API.md#get-apicharacter-voice) |
+| `GET /api/changes` | 직전 데이터 배포와 비교한 신규 캐릭터·씬·추가 대사 수 |
+| `GET /api/lines` | 대사 검색. `q` 또는 `speaker` 필수. `exactSpeaker`·`withSpeaker`·`maxChapter`·`category`·`family` `?limit=`(기본 50, 최대 500)/`?offset=`/`?page=` |
 | `GET /api/nikkes/:id/appearances` | 캐릭터 등장 씬 — 대사 많은 순, 이벤트별 롤업 포함, `?category=` |
 | `GET /api/events` | 스토리 이벤트 목록 — `event_*` 씬 그룹 묶음, `?q=` `?limit=`/`?offset=`/`?page=` |
 | `GET /api/events/:id` | 이벤트 상세 — 에피소드별 씬 목록 |

@@ -4,6 +4,7 @@ import { SCENE_CATEGORIES } from "./scene-categories.js";
 
 export function buildOpenapi(pkgVersion: string) {
 
+const maxChapter = { name: "maxChapter", in: "query", schema: { type: "integer", minimum: 0 }, description: "지정 챕터까지의 메인 스토리만" };
 const localized = {
   type: "object",
   properties: {
@@ -248,7 +249,7 @@ const openapi = {
           { name: "id", in: "path", required: true, schema: { type: "string" }, description: "캐릭터 ID / resourceId / 이름", example: "라피" },
           { name: "skin", in: "query", schema: { type: "integer", default: 0 }, description: "코스튬 skinIndex (0=기본 외형)" },
         ],
-        responses: { "302": { description: "GIF 파일로 리다이렉트" }, "400": { description: "잘못된 skin" }, "404": { description: "캐릭터 없음 또는 렌더 없음" }, "503": { description: "gif 매니페스트 일시 불가 — 재시도" } },
+        responses: { "200": { description: "모호한 이름의 후보 목록" }, "302": { description: "GIF 파일로 리다이렉트" }, "400": { description: "잘못된 skin" }, "404": { description: "캐릭터 없음 또는 렌더 없음" }, "503": { description: "gif 매니페스트 일시 불가 — 재시도" } },
       },
     },
     "/api/nikkes/{id}/spine": {
@@ -272,7 +273,7 @@ const openapi = {
           { name: "skin", in: "query", schema: { type: "integer", default: 0 }, description: "코스튬 skinIndex (0=기본 외형)" },
           { name: "anim", in: "query", schema: { type: "string", default: "idle" }, description: "애니메이션 이름 — idle(로비 대기), action(터치 리액션). 렌더 목록은 spine 응답의 stand.gifs" },
         ],
-        responses: { "302": { description: "GIF 파일로 리다이렉트" }, "400": { description: "잘못된 skin" }, "404": { description: "캐릭터 없음 또는 렌더 없음" }, "503": { description: "gif 매니페스트 일시 불가 — 재시도" } },
+        responses: { "200": { description: "모호한 이름의 후보 목록" }, "302": { description: "GIF 파일로 리다이렉트" }, "400": { description: "잘못된 skin" }, "404": { description: "캐릭터 없음 또는 렌더 없음" }, "503": { description: "gif 매니페스트 일시 불가 — 재시도" } },
       },
     },
     "/api/scenes": {
@@ -280,6 +281,7 @@ const openapi = {
         tags: ["scenes"],
         summary: "씬 목록",
         parameters: [
+          maxChapter,
           { name: "category", in: "query", schema: { type: "string", enum: [...SCENE_CATEGORIES] } },
           { name: "nikke", in: "query", schema: { type: "string" }, description: "호감도 씬 대상 니케" },
           { name: "family", in: "query", schema: { type: "string", enum: ["1", "true"] }, description: "원본·이격까지 함께 (nikke를 모든 버전 이름과 정확히 매칭)" },
@@ -325,13 +327,41 @@ const openapi = {
         responses: { "200": { description: "에피소드별 대본 — count는 전체 에피소드 수" }, "404": { description: "없음" } },
       },
     },
+    "/api/character-voice": {
+      get: {
+        tags: ["scenes"],
+        summary: "카테고리별 대사 표본과 호칭·말끝 빈도",
+        parameters: [
+          maxChapter,
+          { name: "speaker", in: "query", required: true, schema: { type: "string" } },
+          { name: "withSpeaker", in: "query", schema: { type: "string" }, description: "바로 앞 줄의 화자" },
+          { name: "family", in: "query", schema: { type: "string", enum: ["1", "true"] } },
+          { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 60, default: 18 } },
+        ],
+        responses: { "200": { description: "출처가 있는 대사 표본과 빈도" }, "400": { description: "잘못된 조건" } },
+      },
+    },
+    "/api/changes": {
+      get: {
+        tags: ["scenes"],
+        summary: "직전 데이터 배포 이후 추가된 캐릭터·씬·대사 수",
+        parameters: [
+          { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 500, default: 50 } },
+          { name: "offset", in: "query", schema: { type: "integer", minimum: 0 } },
+        ],
+        responses: { "200": { description: "변경 목록" }, "503": { description: "이 버전에 비교 자료 없음" } },
+      },
+    },
     "/api/lines": {
       get: {
         tags: ["scenes"],
         summary: "대사 검색 — 전체 스토리의 대사 본문·화자 (q 또는 speaker 필수)",
         parameters: [
-          { name: "q", in: "query", schema: { type: "string" }, description: "대사 본문 부분 일치 (문장부호·공백 무시)" },
-          { name: "speaker", in: "query", schema: { type: "string" }, description: "화자 이름 (한국어, 정확히 일치)" },
+          maxChapter,
+          { name: "exactSpeaker", in: "query", schema: { type: "string", enum: ["1","true"] }, description: "화자 정확히 일치, family보다 우선" },
+          { name: "withSpeaker", in: "query", schema: { type: "string" }, description: "같은 씬의 다른 화자" },
+          { name: "q", in: "query", schema: { type: "string" }, description: "대사 본문 부분 일치. 화자 지정 시 문장부호만으로 검색 가능" },
+          { name: "speaker", in: "query", schema: { type: "string" }, description: "화자 이름 (한국어, 기본 부분 일치)" },
           { name: "family", in: "query", schema: { type: "string", enum: ["1", "true"] }, description: "화자를 원본·이격 전체로 확장" },
           { name: "category", in: "query", schema: { type: "string", enum: [...SCENE_CATEGORIES] } },
           { name: "page", in: "query", schema: { type: "integer", minimum: 1 } },
@@ -346,6 +376,7 @@ const openapi = {
         tags: ["scenes"],
         summary: "캐릭터 등장 씬 — 원본·이격 합산, 대사 수 순, 이벤트별 집계 포함",
         parameters: [
+          maxChapter,
           { name: "id", in: "path", required: true, schema: { type: "string" }, example: "아니스", description: "캐릭터 id / resourceId / 이름" },
           { name: "category", in: "query", schema: { type: "string", enum: [...SCENE_CATEGORIES] } },
           { name: "page", in: "query", schema: { type: "integer", minimum: 1 } },
@@ -380,7 +411,13 @@ const openapi = {
       get: {
         tags: ["scenes"],
         summary: "씬 대본 — 대사별 화자/아이콘/보이스",
-        parameters: [{ name: "groupId", in: "path", required: true, schema: { type: "string" }, example: "d_ex_armory_01" }],
+        parameters: [
+          maxChapter,
+          { name: "around", in: "query", schema: { type: "integer", minimum: 0 }, description: "원본 줄 번호. 페이지와 함께 쓸 수 없음" },
+          { name: "radius", in: "query", schema: { type: "integer", minimum: 0, maximum: 25, default: 5 } },
+          { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 500 } },
+          { name: "offset", in: "query", schema: { type: "integer", minimum: 0 } },
+          { name: "groupId", in: "path", required: true, schema: { type: "string" }, example: "d_ex_armory_01" }],
         responses: { "200": { description: "씬 대본" }, "404": { description: "없음" } },
       },
     },
