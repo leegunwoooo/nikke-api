@@ -608,6 +608,36 @@ function findByName(q: string): Nikke[] {
   });
 }
 
+function resolveCharacter(key: string): Nikke | Nikke[] | undefined {
+  if (/^\d+$/.test(key)) {
+    const id = Number(key);
+    const hit = byId.get(id) ?? byResourceId.get(id);
+    if (hit) return hit;
+  }
+
+  const hits = findByName(key);
+  if (hits.length === 0) return undefined;
+
+  const nq = norm(key);
+  const exact = hits.find((n) =>
+    Object.values(n.name).some((name) => norm(name) === nq)
+  );
+  if (exact) return exact;
+
+  return hits.length === 1 ? hits[0] : hits;
+}
+
+function candidates(hits: Nikke[]) {
+  return {
+    count: hits.length,
+    characters: hits.map((n) => ({
+      id: n.id,
+      resourceId: n.resourceId,
+      name: n.name,
+    })),
+  };
+}
+
 // endpoints that stream raw files via c.body skip the lang middleware —
 // when a valid ?lang= is present they must go through c.json instead
 const wantsLang = (c: Context) => {
@@ -1140,7 +1170,8 @@ app.get("/api/lines", async (c) => {
 // stand entries get a `gif` link when a pre-rendered lobby animation exists.
 app.get("/api/nikkes/:id/spine", async (c) => {
   const key = c.req.param("id");
-  const found = /^\d+$/.test(key) ? byId.get(Number(key)) ?? byResourceId.get(Number(key)) : findByName(key)[0];
+  const found = resolveCharacter(key);
+  if (Array.isArray(found)) return c.json(candidates(found));
   if (!found) return c.json({ error: "not found" }, 404);
   const [detail, gm, bgm] = await Promise.all([
     getDetail(found.id) as Promise<{ voices?: DetailVoice[] } | null>,
@@ -1172,7 +1203,8 @@ app.get("/api/nikkes/:id/spine", async (c) => {
 // so this hands out a redirect rather than proxying them.
 app.get("/api/nikkes/:id/spine.gif", async (c) => {
   const key = c.req.param("id");
-  const found = /^\d+$/.test(key) ? byId.get(Number(key)) ?? byResourceId.get(Number(key)) : findByName(key)[0];
+  const found = resolveCharacter(key);
+  if (Array.isArray(found)) return c.json(candidates(found));
   if (!found) return c.json({ error: "not found" }, 404);
   const skin = Number(c.req.query("skin") ?? "0");
   if (!Number.isInteger(skin) || skin < 0) return c.json({ error: "invalid skin" }, 400);
@@ -1189,7 +1221,8 @@ app.get("/api/nikkes/:id/spine.gif", async (c) => {
 // jsDelivr (nikke-api-media/burst-gif), the API only redirects.
 app.get("/api/nikkes/:id/burst.gif", async (c) => {
   const key = c.req.param("id");
-  const found = /^\d+$/.test(key) ? byId.get(Number(key)) ?? byResourceId.get(Number(key)) : findByName(key)[0];
+  const found = resolveCharacter(key);
+  if (Array.isArray(found)) return c.json(candidates(found));
   if (!found) return c.json({ error: "not found" }, 404);
   const skin = Number(c.req.query("skin") ?? "0");
   if (!Number.isInteger(skin) || skin < 0) return c.json({ error: "invalid skin" }, 400);
@@ -1202,9 +1235,8 @@ app.get("/api/nikkes/:id/burst.gif", async (c) => {
 
 app.get("/api/nikkes/:id/burst", async (c) => {
   const key = c.req.param("id");
-  const hit = /^\d+$/.test(key) ? byId.get(Number(key)) ?? byResourceId.get(Number(key)) : undefined;
-  const hits = hit ? [hit] : findByName(key);
-  const exact = hits.find(n => Object.values(n.name).some(name => norm(name) === norm(key)));
+  const match = resolveCharacter(key);
+  if (!match) return c.json({ error: "not found" }, 404);
   // started up front so the manifest and detail reads overlap
   const bgmP = getBurstGifManifest().catch(() => ({} as GifManifest));
   const voiced = async (n: Nikke) => withBurstVoices(n, await getDetail(n.id) as { voices?: DetailVoice[] } | null);
@@ -1215,21 +1247,19 @@ app.get("/api/nikkes/:id/burst", async (c) => {
     burstCutscene: withBurstGif(n.burstCutscene ?? null, bgm, n.resourceId, 0),
     costumes: n.costumes.map(co => ({ id: co.id, skinIndex: co.skinIndex, name: co.name, burstCutscene: withBurstGif(co.burstCutscene ?? null, bgm, n.resourceId, co.skinIndex) })),
   });
-  if (exact || hits.length === 1) {
-    const [n, bgm] = await Promise.all([voiced(exact ?? hits[0]), bgmP]);
+  if (!Array.isArray(match)) {
+    const [n, bgm] = await Promise.all([voiced(match), bgmP]);
     return c.json(pickFields(row(n, bgm), fieldsOf(c)));
   }
-  if (hits.length > 1) {
-    const [ns, bgm] = await Promise.all([Promise.all(hits.map(voiced)), bgmP]);
-    return c.json({ count: hits.length, characters: pickFields(ns.map(n => row(n, bgm)), fieldsOf(c)) });
-  }
-  return c.json({ error: "not found" }, 404);
+  const [ns, bgm] = await Promise.all([Promise.all(match.map(voiced)), bgmP]);
+  return c.json({ count: ns.length, characters: pickFields(ns.map(n => row(n, bgm)), fieldsOf(c)) });
 });
 
 // every scene a character speaks in (all versions of them), most lines first
 app.get("/api/nikkes/:id/appearances", async (c) => {
   const key = c.req.param("id");
-  const n = /^\d+$/.test(key) ? byId.get(Number(key)) ?? byResourceId.get(Number(key)) : findByName(key)[0];
+  const n = resolveCharacter(key);
+  if (Array.isArray(n)) return c.json(candidates(n));
   const fam = n ? families.of(n) : families.byName(key);
   if (!fam) return c.json({ error: "not found" }, 404);
   const { category } = c.req.query();
