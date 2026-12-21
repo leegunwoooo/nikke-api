@@ -382,6 +382,26 @@ test("version stamp falls back to characters.json when _stamp.json is missing", 
   }
 });
 
+test("catalog filters survive the edge and use distinct cache keys", async () => {
+  const stub = stubFetch();
+  try {
+    resetWorkerMemos();
+    edge.clear();
+    const { env } = envOf();
+    const read = async (path: string) => {
+      const res = await send(env, "/api/skills?" + path);
+      assert.equal(res.status, 200);
+      return (await res.json() as { count: number }).count;
+    };
+    assert.equal(await read("functionId=45"), 1);
+    assert.equal(await read("functionId=46"), 0);
+    assert.equal(await read("characterId=1"), 1);
+    assert.equal((await send(env, "/api/skills?snapshot=bad")).status, 400);
+  } finally {
+    stub.restore();
+  }
+});
+
 // junk query params must not mint unique cache keys — ?x=1 and ?x=2 are the
 // same resource, so the second request has to be a HIT
 test("unknown query params are stripped before cache keying", async () => {

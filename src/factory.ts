@@ -1,3 +1,4 @@
+import { catalogRoutes, filterCatalog, type CatalogRow } from "./catalog.js";
 import recruitmentData from "../content/recruitments.json" with { type: "json" };
 import { filterActors, tracks, type VoiceActor } from "./voice-actors.js";
 import { compareSnapshots, unpackSnapshot, type SnapshotIndex, type SnapshotRow } from "./snapshots.js";
@@ -688,6 +689,7 @@ app.get("/", (c) =>
     source: "Unofficial — data © SHIFT UP / Level Infinite",
     syncedAt: characterData.syncedAt,
     endpoints: {
+      ...Object.fromEntries(catalogRoutes.map(r => ["GET " + r.path, r.summary])),
       "GET /api/nikkes":
         "list; filters: q, element, class, burst, corporation, weapon, rarity; limit/offset pagination",
       "GET /api/nikkes/:id": "detail by id / resourceId / name (fuzzy)",
@@ -778,6 +780,51 @@ app.get("/api/recruitments", c => {
     (!nikke || r.nikkeId === Number(nikke)) && (!year || r.start.startsWith(year)) &&
     (!kind || r.kind === kind) && (rerun === undefined || r.rerun === truthy(rerun))));
 });
+
+const catalogManifest = memo(() => storage.readJson<{ snapshot: string; history: string[] }>("catalog/meta/manifest.json"));
+const catalogLists = new Map<string, () => Promise<CatalogRow[]>>();
+for (const route of catalogRoutes) {
+  if (route.scope !== "meta" && !catalogLists.has(route.file))
+    catalogLists.set(route.file, lazyIndex<CatalogRow>("catalog/" + route.file + ".json"));
+  app.get(route.path, async c => {
+    const query = c.req.query();
+    const id = c.req.param("id");
+    if (id !== undefined && (!/^[1-9][0-9]*$/.test(id) || !Number.isSafeInteger(Number(id))))
+      return c.json({ error: "invalid id" }, 400);
+    let root = "catalog/";
+    if (query.snapshot !== undefined) {
+      if (!/^[0-9]{17}$/.test(query.snapshot)) return c.json({ error: "invalid snapshot" }, 400);
+      const index = await catalogManifest().catch(() => null);
+      if (!index) return c.json({ error: "catalog unavailable" }, 503);
+      if (query.snapshot !== index.snapshot) {
+        if (!index.history.includes(query.snapshot)) return c.json({ error: "snapshot not found" }, 404);
+        root += "snapshots/" + query.snapshot + "/";
+      }
+    }
+    const file = root + route.file + ".json";
+    const cached = root === "catalog/" ? catalogLists.get(route.file) : undefined;
+    const data = await (cached ? cached() : storage.readJson<CatalogRow[] | CatalogRow>(file)).catch(() => null);
+    if (!data) return c.json({ error: "catalog unavailable" }, 503);
+    if (route.file === "meta/sources") {
+      const version = await storage.readJson<{ syncedAt: string }>(root + "meta/manifest.json").catch(() => null);
+      if (!version) return c.json({ error: "catalog unavailable" }, 503);
+      return c.json({ ...data, syncedAt: version.syncedAt });
+    }
+    if (route.scope === "meta") return c.json(data);
+    if (!Array.isArray(data)) return c.json({ error: "invalid catalog" }, 503);
+    if (route.scope === "detail" || route.scope === "references") {
+      const item = data.find(row => row.id === Number(id));
+      if (!item) return c.json({ error: "not found" }, 404);
+      if (route.scope === "detail") return c.json(pickFields(item, fieldsOf(c)));
+      return paged(c, "rows", item.references as unknown[], {}, fieldsOf(c));
+    }
+    const rows = route.scope === "variants" ? data.filter(row => row.characterId === Number(id)) : data;
+    if (route.scope === "variants" && !rows.length) return c.json({ error: "not found" }, 404);
+    const results = filterCatalog(route.filters, rows, query);
+    if (typeof results === "string") return c.json({ error: results }, 400);
+    return paged(c, "rows", results, {}, fieldsOf(c));
+  });
+}
 
 const actors = lazyIndex<VoiceActor>("voice-actors.json");
 const actorView = ({ characterIds, ...actor }: VoiceActor) => ({
@@ -1219,11 +1266,11 @@ function balanced(samples: Map<string, Quote[]>, limit: number) {
 const snapshotIndex = memo(() => storage.readJson<SnapshotIndex>("snapshots/index.json"));
 const readSnapshot = async (id: string) => unpackSnapshot(await storage.readJson(`snapshots/${id}.json`));
 
-function paged(c: Context, key: string, rows: unknown[], meta: object = {}) {
+function paged(c: Context, key: string, rows: unknown[], meta: object = {}, fields?: string[]) {
   const pg = pageQuery(c, rows.length);
   if ("error" in pg) return c.json({ error: pg.error }, 400);
   const limit = c.req.query("limit") || pg.page ? pg.lim : 50;
-  return c.json({ ...meta, count: rows.length, offset: pg.off, [key]: rows.slice(pg.off, pg.off + limit) });
+  return c.json({ ...meta, count: rows.length, offset: pg.off, [key]: pickFields(rows.slice(pg.off, pg.off + limit), fields) });
 }
 
 app.get("/api/snapshots", async c => {

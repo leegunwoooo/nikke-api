@@ -1,3 +1,4 @@
+import { catalogPaths } from "./catalog.js";
 // OpenAPI 3.1 spec — served at /openapi.json, rendered by /docs (Scalar)
 // the version comes from the data bundle (characters.json version stamp)
 import { SCENE_CATEGORIES } from "./scene-categories.js";
@@ -196,6 +197,7 @@ const openapi = {
     { name: "misc" },
   ],
   paths: {
+    ...catalogPaths(historyParams),
     "/api/nikkes": {
       get: {
         tags: ["nikkes"],
