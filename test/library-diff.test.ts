@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { diffLibrary, renderIssue } from "../scripts/library-diff.js";
+import { diffLibrary, renderIssue, shouldNotify } from "../scripts/library-diff.js";
 import type { LibraryScene } from "../scripts/library-stories.js";
 
 const scene = (groupId: string, texts: string[], extra: Partial<LibraryScene> = {}): LibraryScene => ({
@@ -60,4 +60,11 @@ test("long lists are capped", () => {
   const many = Array.from({ length: 60 }, (_, i) => scene(`s${i}`, ["가"], { collection: `묶음${i}` }));
   const body = render(diffLibrary([], many));
   assert.match(body, /- 외 10개/);
+});
+
+test("archive-only commits stay quiet unless dialogue or parser warnings change", () => {
+  const same = diffLibrary([], []);
+  assert.equal(shouldNotify(same, ["a", "b"], ["b", "a"]), false);
+  assert.equal(shouldNotify(same, ["a"], ["b"]), true);
+  assert.equal(shouldNotify(diffLibrary([], [scene("new", ["hi"])]), [], []), true);
 });

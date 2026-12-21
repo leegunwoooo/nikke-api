@@ -709,3 +709,45 @@ test("get_redeem_codes wraps /api/codes without a session", async () => {
     resetUserRateLimit();
   }
 });
+
+test("get_scene pages raw markers and search_lines finds co-speakers", async () => {
+  const groupId = "event_firstaffection_01";
+  const page = (await tool("get_scene", { groupId, includeMedia: true, offset: 1, limit: 1 })).json;
+  assert.equal(page.lines[0].window, "SubScenario");
+  assert.equal(page.nextOffset, 2);
+  const context = (await tool("get_scene", { groupId, around: 2, radius: 0 })).json;
+  assert.equal(context.lines[0].speaker, "앵커");
+  const hits = (await tool("search_lines", { speaker: "앵커", withSpeaker: "Narration", exactSpeaker: true })).json;
+  assert.equal(hits.lines[0].line, 2);
+});
+
+test("voice samples preserve source positions and respect spoiler caps", async () => {
+  const data = (await tool("get_character_voice", { speaker: "라피", maxChapter: 0 })).json;
+  assert.equal(data.matchedLines, 1);
+  assert.deepEqual(data.samples.map((q: any) => [q.groupId, q.line]), [["d_main_01_01", 0]]);
+  const anchor = (await tool("get_character_voice", { speaker: "앵커" })).json;
+  assert.ok(anchor.addresses.some((a: any) => a.text === "지휘관님"));
+});
+
+test("get_data_changes pages additions from the latest snapshot", async () => {
+  const diff = (await tool("get_data_changes", { offset: 1, limit: 1 })).json;
+  assert.equal(diff.count, 2);
+  assert.equal(diff.changes[0].groupId, "d_main_01_01");
+});
+
+test("chapter cap excludes side stories from discovery and reading", async () => {
+  const scenes = (await tool("search_scenes", { maxChapter: 0 })).json;
+  assert.deepEqual(scenes.scenes.map((s: any) => s.groupId), ["d_main_01_01"]);
+  const blocked = await tool("get_scene", { groupId: "event_firstaffection_01", maxChapter: 0 });
+  assert.equal(blocked.isError, true);
+  const appearances = (await tool("nikke_appearances", { nameOrId: "라피", maxChapter: 0 })).json;
+  assert.equal(appearances.count, 1);
+});
+
+test("a truncated lean scene resumes at the raw row after hidden markers", () => {
+  const lines = ["a".repeat(350), "b".repeat(350)];
+  const page = JSON.parse(fitJson(JSON.stringify({ lines, count: 10, offset: 7 }), 650, [0, 2]).text);
+  assert.equal(page.lines.length, 1);
+  assert.equal(page.nextOffset, 9);
+  assert.equal(page.truncated.nextOffset, 9);
+});

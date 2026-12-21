@@ -1,7 +1,7 @@
 import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { diffLibrary, renderIssue } from "./library-diff.js";
+import { diffLibrary, renderIssue, shouldNotify } from "./library-diff.js";
 import { LIBRARY_COMMIT, LIBRARY_REPO, readLibraryStories, syncLibrary } from "./library-stories.js";
 
 // Compares the archive's main branch with the pinned commit and writes an issue
@@ -45,7 +45,7 @@ async function main() {
       renderIssue({ repo: LIBRARY_REPO, base, head, diff, warnings: after.warnings, baseWarnings: before.warnings.length }),
     );
     console.log(`archive ${base.slice(0, 7)} -> ${head.slice(0, 7)}: +${diff.added.length} ~${diff.changed.length} -${diff.removed.length}`);
-    await output(true);
+    await output(shouldNotify(diff, before.warnings, after.warnings));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

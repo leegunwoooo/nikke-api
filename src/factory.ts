@@ -608,6 +608,36 @@ function findByName(q: string): Nikke[] {
   });
 }
 
+function resolveCharacter(key: string): Nikke | Nikke[] | undefined {
+  if (/^\d+$/.test(key)) {
+    const id = Number(key);
+    const hit = byId.get(id) ?? byResourceId.get(id);
+    if (hit) return hit;
+  }
+
+  const hits = findByName(key);
+  if (hits.length === 0) return undefined;
+
+  const nq = norm(key);
+  const exact = hits.find((n) =>
+    Object.values(n.name).some((name) => norm(name) === nq)
+  );
+  if (exact) return exact;
+
+  return hits.length === 1 ? hits[0] : hits;
+}
+
+function candidates(hits: Nikke[]) {
+  return {
+    count: hits.length,
+    characters: hits.map((n) => ({
+      id: n.id,
+      resourceId: n.resourceId,
+      name: n.name,
+    })),
+  };
+}
+
 // endpoints that stream raw files via c.body skip the lang middleware —
 // when a valid ?lang= is present they must go through c.json instead
 const wantsLang = (c: Context) => {
@@ -664,6 +694,8 @@ app.get("/", (c) =>
       "GET /api/events": "story event list — event_* scene groups; filter: q",
       "GET /api/events/:id": "event detail — episode scene list",
       "GET /api/events/:id/script": "whole event script, episode by episode ('speaker: text')",
+      "GET /api/changes": "character and scene additions since the preceding data release",
+      "GET /api/character-voice": "Korean dialogue samples, endings and addresses by speaker",
       "GET /api/lines": "dialogue search; q (text) and/or speaker, family, category; 50 per page by default",
       "GET /api/nikkes/:id/spine": "Spine animation asset URLs (stand/aim/cover) and burstCutscene, per costume; stand.gif points to a pre-rendered lobby idle gif",
       "GET /api/nikkes/:id/spine.gif?skin=&anim=": "302 redirect to a pre-rendered lobby animation gif on jsDelivr (idle, action)",
@@ -800,7 +832,10 @@ app.get("/api/meta/filters", async (c) => {
 
 app.get("/api/scenes", async (c) => {
   const { q, category, nikke, limit, offset } = c.req.query();
+  const maxChapter = c.req.query("maxChapter");
+  if (maxChapter !== undefined && !validChapter(maxChapter)) return c.json({ error: "invalid maxChapter" }, 400);
   let list = await getScenes();
+  if (maxChapter !== undefined) list = list.filter(scene => withinChapter(scene, maxChapter));
   if (category) list = list.filter((s) => s.category === category);
   const fam = nikke && truthy(c.req.query("family")) ? families.byName(nikke) : undefined;
   if (fam) {
@@ -898,6 +933,12 @@ app.get("/api/events/:id", async (c) => {
 app.get("/api/scenes/:groupId", async (c) => {
   const gid = c.req.param("groupId");
   if (!/^[\w-]+$/.test(gid)) return c.json({ error: "invalid groupId" }, 400);
+  const { page, limit, offset, around, radius, maxChapter } = c.req.query();
+  if (maxChapter !== undefined) {
+    if (!validChapter(maxChapter)) return c.json({ error: "invalid maxChapter" }, 400);
+    if (!withinChapter((await getScenes()).find(s => s.groupId === gid), maxChapter))
+      return c.json({ error: "scene outside chapter range" }, 404);
+  }
   let body: string;
   try {
     body = await storage.readText(path.join("scenes", `${gid}.json`));
@@ -905,8 +946,29 @@ app.get("/api/scenes/:groupId", async (c) => {
     return c.json({ error: "not found" }, 404);
   }
   const fields = fieldsOf(c);
-  if (fields || wantsLang(c)) return c.json(pickFields(JSON.parse(body), fields));
-  return c.body(body, 200, { "Content-Type": "application/json" });
+  const paging = page !== undefined || limit !== undefined || offset !== undefined;
+  if (around === undefined && radius === undefined && !paging && !fields && !wantsLang(c))
+    return c.body(body, 200, { "Content-Type": "application/json" });
+
+  const scene = JSON.parse(body);
+  const count = scene.lines.length;
+  if (around !== undefined) {
+    if (paging) return c.json({ error: "around is mutually exclusive with paging" }, 400);
+    const center = Number(around), r = Number(radius ?? 5);
+    if (!/^\d+$/.test(around) || center >= count) return c.json({ error: "invalid around" }, 400);
+    if (!/^\d+$/.test(radius ?? "5") || r > 25) return c.json({ error: "invalid radius" }, 400);
+    const start = Math.max(0, center - r);
+    return c.json(pickFields({ ...scene, count, offset: start, lines: scene.lines.slice(start, center + r + 1) }, fields));
+  }
+  if (radius !== undefined) return c.json({ error: "radius requires around" }, 400);
+  if (!paging) return c.json(pickFields(scene, fields));
+  const pg = pageQuery(c, count);
+  if ("error" in pg) return c.json({ error: pg.error }, 400);
+  const end = pg.off + pg.lim;
+  return c.json(pickFields({
+    ...scene, count, offset: pg.off, lines: scene.lines.slice(pg.off, end),
+    ...(end < count ? { nextOffset: end } : {}),
+  }, fields));
 });
 
 // every scene's dialogue reduced to speaker + text + normalized speaker,
@@ -1071,28 +1133,112 @@ app.get("/api/events/:id/script", async (c) => {
   });
 });
 
+const validChapter = (v: string) => /^\d+$/.test(v) && Number.isSafeInteger(Number(v));
+const withinChapter = (scene: SceneIndexEntry | undefined, cap?: string) =>
+  cap === undefined || (scene?.category === "main" && scene.chapter != null && scene.chapter <= Number(cap));
+
+type Quote = {
+  groupId: string; line: number; speaker: string; text: string;
+  previousSpeaker?: string; scene: ReturnType<typeof sceneLabel>;
+};
+
+function balanced(samples: Map<string, Quote[]>, limit: number) {
+  const result: Quote[] = [];
+  for (let index = 0; index < limit; index++) {
+    for (const items of samples.values()) {
+      if (items[index]) result.push(items[index]);
+      if (result.length === limit) return result;
+    }
+  }
+  return result;
+}
+
+app.get("/api/changes", async (c) => {
+  const data = await storage.readJson<{ from: string; to: string; changes: unknown[] }>("changes.json").catch(() => null);
+  if (!data || data.to !== characterData.syncedAt)
+    return c.json({ error: "changes unavailable for this data release" }, 503);
+  const count = data.changes.length;
+  const pg = pageQuery(c, count);
+  if ("error" in pg) return c.json({ error: pg.error }, 400);
+  const limit = c.req.query("limit") || pg.page ? pg.lim : 50;
+  return c.json({ from: data.from, to: data.to, count, offset: pg.off, changes: data.changes.slice(pg.off, pg.off + limit) });
+});
+
+app.get("/api/character-voice", async (c) => {
+  const { speaker, maxChapter, withSpeaker } = c.req.query();
+  const limit = Number(c.req.query("limit") ?? 18);
+  if (!speaker || !norm(speaker)) return c.json({ error: "speaker required" }, 400);
+  if (withSpeaker !== undefined && !norm(withSpeaker)) return c.json({ error: "invalid withSpeaker" }, 400);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 60) return c.json({ error: "invalid limit" }, 400);
+  if (maxChapter !== undefined && !validChapter(maxChapter)) return c.json({ error: "invalid maxChapter" }, 400);
+  const fam = truthy(c.req.query("family")) ? families.byName(speaker) : undefined;
+  const names = new Set((fam ? families.names(fam) : [speaker]).map(norm));
+  const [scenes, evOf, scripts] = await Promise.all([
+    getScenes(), eventOfScene(), getScripts(maxChapter === undefined ? undefined : "main"),
+  ]);
+  const samples = new Map<string, Quote[]>();
+  const endings = new Map<string, number>(), addresses = new Map<string, number>();
+  const top = (counts: Map<string, number>) =>
+    [...counts].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([text, count]) => ({ text, count }));
+  let matchedLines = 0;
+  for (const scene of scenes) {
+    if (!withinChapter(scene, maxChapter)) continue;
+    const { groupId, category = "etc" } = scene;
+    const sc = scripts.get(groupId);
+    if (!sc || !sc.sns.some(name => names.has(name))) continue;
+    let best = -1;
+    for (const [i, [si, text]] of sc.l.entries()) {
+      if (!names.has(sc.sns[si]) || !text.trim()) continue;
+      if (withSpeaker && (!i || sc.sns[sc.l[i - 1][0]] !== norm(withSpeaker))) continue;
+      matchedLines++;
+      for (const [ending] of text.matchAll(/[가-힣]{2,3}(?=[.!?…~]+|$)/g))
+        endings.set(ending, (endings.get(ending) ?? 0) + 1);
+      for (const [address] of text.matchAll(/[가-힣]{1,6}님|선배|후배|대장|지휘관|@UserName/g))
+        addresses.set(address, (addresses.get(address) ?? 0) + 1);
+      // Prefer a complete, medium-length utterance over a pause or a monologue.
+      if (best < 0 || Math.abs(text.length - 36) < Math.abs(sc.l[best][1].length - 36)) best = i;
+    }
+    if (best < 0) continue;
+    const items = samples.get(category) ?? [];
+    if (items.length >= limit) continue;
+    const [si, text] = sc.l[best];
+    items.push({
+      groupId, line: best, speaker: sc.sp[si], text,
+      previousSpeaker: best ? sc.sp[sc.l[best - 1][0]] : undefined,
+      scene: sceneLabel(scene, evOf.get(groupId)),
+    });
+    samples.set(category, items);
+  }
+  return c.json({ speaker, matchedLines, endings: top(endings), addresses: top(addresses), samples: balanced(samples, limit) });
+});
+
 // full-text search over dialogue; speaker narrows to one character (and,
 // with family=1, every version of them)
 app.get("/api/lines", async (c) => {
-  const { q, speaker, category } = c.req.query();
+  const { q, speaker, category, maxChapter } = c.req.query();
+  const withSpeaker = norm(c.req.query("withSpeaker") ?? "");
+  const exactSpeaker = truthy(c.req.query("exactSpeaker"));
+  if (maxChapter !== undefined && !validChapter(maxChapter)) return c.json({ error: "invalid maxChapter" }, 400);
+  if (c.req.query("withSpeaker") !== undefined && !withSpeaker) return c.json({ error: "invalid withSpeaker" }, 400);
   if (!q && !speaker) return c.json({ error: "q or speaker required" }, 400);
   // cheap validation happens before any data loading — bad page/limit or a
   // query that normalizes to nothing shouldn't read a single file
   const nq = q ? searchNorm(q) : "";
+  const punctuation = q && !nq ? q.trim().replaceAll("…", "...") : "";
   const ns = speaker ? norm(speaker) : "";
-  if (!nq && !ns) return c.json({ error: "q or speaker required" }, 400);
+  if ((!nq && !ns) || (q && !q.trim()) || (speaker && !ns)) return c.json({ error: "q or speaker required" }, 400);
   const page = c.req.query("page"), limit = c.req.query("limit"), offset = c.req.query("offset");
   for (const [k, v] of Object.entries({ page, limit, offset })) {
     if (v !== undefined && v !== "" && (!Number.isInteger(Number(v)) || Number(v) < (k === "offset" ? 0 : 1))) {
       return c.json({ error: `invalid ${k}` }, 400);
     }
   }
-  const fam = speaker && truthy(c.req.query("family")) ? families.byName(speaker) : undefined;
+  const fam = speaker && !exactSpeaker && truthy(c.req.query("family")) ? families.byName(speaker) : undefined;
   const speakers = fam ? new Set(families.names(fam).map(norm)) : undefined;
   const [scenes, evOf, scripts] = await Promise.all([
     getScenes(),
     eventOfScene(),
-    getScripts(category),
+    getScripts(maxChapter !== undefined && !category ? "main" : category),
   ]);
   const idx = new Map(scenes.map((s) => [s.groupId, s]));
   // count every match but only materialize hits inside the requested page
@@ -1104,7 +1250,8 @@ app.get("/api/lines", async (c) => {
   const lim = pg0.limit ? Math.min(pg0.limit, 500) : 50;
   const off = pg0.page ? (pg0.page - 1) * lim : (pg0.offset ?? 0);
   for (const [g, sc] of scripts) {
-    if (!speaker && nq) {
+    if (!withinChapter(idx.get(g), maxChapter)) continue;
+    if (!speaker && !withSpeaker && nq) {
       // fast path — one indexOf scan over the joined normalized blob
       let pos = 0;
       while ((pos = sc.joint.indexOf(nq, pos)) !== -1) {
@@ -1112,16 +1259,22 @@ app.get("/api/lines", async (c) => {
         if (count >= off && hits.length < lim)
           hits.push({ groupId: g, line: i, speaker: sc.sp[sc.l[i][0]] ?? "", text: sc.l[i][1] });
         count++;
-        pos++;
+        pos = sc.off[i + 1] ?? sc.joint.length;
       }
       continue;
     }
+
+    if (withSpeaker && !sc.l.some(([si]) => (sc.sns[si] ?? "") === withSpeaker)) continue;
+
     sc.l.forEach(([si, t], i) => {
       const nsLine = sc.sns[si] ?? "";
-      // speaker is a normalized substring match, so "라피" also finds
-      // "라피 : 레드 후드" — family=1 additionally covers every version name
-      if (speaker && !(speakers ? speakers.has(nsLine) : nsLine.includes(ns))) return;
-      if (nq && !searchNorm(t).includes(nq)) return;
+      if (speaker && !(speakers ? speakers.has(nsLine) : exactSpeaker ? nsLine === ns : nsLine.includes(ns))) return;
+      if (withSpeaker && nsLine === withSpeaker) return;
+      if (nq) {
+        if (!searchNorm(t).includes(nq)) return;
+      } else if (punctuation && !t.replaceAll("…", "...").includes(punctuation)) {
+        return;
+      }
       if (count >= off && hits.length < lim)
         hits.push({ groupId: g, line: i, speaker: sc.sp[si] ?? "", text: t });
       count++;
@@ -1140,7 +1293,8 @@ app.get("/api/lines", async (c) => {
 // stand entries get a `gif` link when a pre-rendered lobby animation exists.
 app.get("/api/nikkes/:id/spine", async (c) => {
   const key = c.req.param("id");
-  const found = /^\d+$/.test(key) ? byId.get(Number(key)) ?? byResourceId.get(Number(key)) : findByName(key)[0];
+  const found = resolveCharacter(key);
+  if (Array.isArray(found)) return c.json(candidates(found));
   if (!found) return c.json({ error: "not found" }, 404);
   const [detail, gm, bgm] = await Promise.all([
     getDetail(found.id) as Promise<{ voices?: DetailVoice[] } | null>,
@@ -1172,7 +1326,8 @@ app.get("/api/nikkes/:id/spine", async (c) => {
 // so this hands out a redirect rather than proxying them.
 app.get("/api/nikkes/:id/spine.gif", async (c) => {
   const key = c.req.param("id");
-  const found = /^\d+$/.test(key) ? byId.get(Number(key)) ?? byResourceId.get(Number(key)) : findByName(key)[0];
+  const found = resolveCharacter(key);
+  if (Array.isArray(found)) return c.json(candidates(found));
   if (!found) return c.json({ error: "not found" }, 404);
   const skin = Number(c.req.query("skin") ?? "0");
   if (!Number.isInteger(skin) || skin < 0) return c.json({ error: "invalid skin" }, 400);
@@ -1189,7 +1344,8 @@ app.get("/api/nikkes/:id/spine.gif", async (c) => {
 // jsDelivr (nikke-api-media/burst-gif), the API only redirects.
 app.get("/api/nikkes/:id/burst.gif", async (c) => {
   const key = c.req.param("id");
-  const found = /^\d+$/.test(key) ? byId.get(Number(key)) ?? byResourceId.get(Number(key)) : findByName(key)[0];
+  const found = resolveCharacter(key);
+  if (Array.isArray(found)) return c.json(candidates(found));
   if (!found) return c.json({ error: "not found" }, 404);
   const skin = Number(c.req.query("skin") ?? "0");
   if (!Number.isInteger(skin) || skin < 0) return c.json({ error: "invalid skin" }, 400);
@@ -1202,9 +1358,8 @@ app.get("/api/nikkes/:id/burst.gif", async (c) => {
 
 app.get("/api/nikkes/:id/burst", async (c) => {
   const key = c.req.param("id");
-  const hit = /^\d+$/.test(key) ? byId.get(Number(key)) ?? byResourceId.get(Number(key)) : undefined;
-  const hits = hit ? [hit] : findByName(key);
-  const exact = hits.find(n => Object.values(n.name).some(name => norm(name) === norm(key)));
+  const match = resolveCharacter(key);
+  if (!match) return c.json({ error: "not found" }, 404);
   // started up front so the manifest and detail reads overlap
   const bgmP = getBurstGifManifest().catch(() => ({} as GifManifest));
   const voiced = async (n: Nikke) => withBurstVoices(n, await getDetail(n.id) as { voices?: DetailVoice[] } | null);
@@ -1215,33 +1370,33 @@ app.get("/api/nikkes/:id/burst", async (c) => {
     burstCutscene: withBurstGif(n.burstCutscene ?? null, bgm, n.resourceId, 0),
     costumes: n.costumes.map(co => ({ id: co.id, skinIndex: co.skinIndex, name: co.name, burstCutscene: withBurstGif(co.burstCutscene ?? null, bgm, n.resourceId, co.skinIndex) })),
   });
-  if (exact || hits.length === 1) {
-    const [n, bgm] = await Promise.all([voiced(exact ?? hits[0]), bgmP]);
+  if (!Array.isArray(match)) {
+    const [n, bgm] = await Promise.all([voiced(match), bgmP]);
     return c.json(pickFields(row(n, bgm), fieldsOf(c)));
   }
-  if (hits.length > 1) {
-    const [ns, bgm] = await Promise.all([Promise.all(hits.map(voiced)), bgmP]);
-    return c.json({ count: hits.length, characters: pickFields(ns.map(n => row(n, bgm)), fieldsOf(c)) });
-  }
-  return c.json({ error: "not found" }, 404);
+  const [ns, bgm] = await Promise.all([Promise.all(match.map(voiced)), bgmP]);
+  return c.json({ count: ns.length, characters: pickFields(ns.map(n => row(n, bgm)), fieldsOf(c)) });
 });
 
 // every scene a character speaks in (all versions of them), most lines first
 app.get("/api/nikkes/:id/appearances", async (c) => {
   const key = c.req.param("id");
-  const n = /^\d+$/.test(key) ? byId.get(Number(key)) ?? byResourceId.get(Number(key)) : findByName(key)[0];
+  const n = resolveCharacter(key);
+  if (Array.isArray(n)) return c.json(candidates(n));
   const fam = n ? families.of(n) : families.byName(key);
   if (!fam) return c.json({ error: "not found" }, 404);
-  const { category } = c.req.query();
+  const { category, maxChapter } = c.req.query();
+  if (maxChapter !== undefined && !validChapter(maxChapter)) return c.json({ error: "invalid maxChapter" }, 400);
   const speakers = new Set(families.names(fam).map(norm));
   const [scenes, evOf, scripts] = await Promise.all([
     getScenes(),
     eventOfScene(),
-    getScripts(category),
+    getScripts(maxChapter !== undefined && !category ? "main" : category),
   ]);
   const idx = new Map(scenes.map((s) => [s.groupId, s]));
   const rows: { groupId: string; lines: number }[] = [];
   for (const [g, sc] of scripts) {
+    if (!withinChapter(idx.get(g), maxChapter)) continue;
     const spoken = sc.l.filter(([si]) => speakers.has(sc.sns[si] ?? "")).length;
     if (spoken) rows.push({ groupId: g, lines: spoken });
   }

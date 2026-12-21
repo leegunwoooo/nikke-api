@@ -159,7 +159,9 @@ curl -X POST https://nikke-api.pages.dev/mcp \
 | `api_get` | 전용 도구가 없는 조회: 스테이지, 코스튬, 장비, 큐브, 아바타, 필터 값, 기록실(archives), 유실물(`relics`), 원본 테이블, `/api/nikkes/:id/spine.gif`·`/api/nikkes/:id/burst.gif`(리다이렉트는 `{redirect}`로 반환) (`/api/user`는 막혀 있음) |
 | `search` / `fetch` | 캐릭터·이벤트·씬·소장품 통합 검색 / id로 문서 가져오기 (ChatGPT 커넥터 규격, id 형식 `nikke:201601`·`event:event_claymore`) |
 | `read_event` | 이벤트 하나의 대본 전체를 에피소드 순서대로 (`화자: 대사`). 요약·다시 들려주기용. 긴 이벤트는 여러 페이지로 오니 `truncated.nextOffset`으로 이어 받습니다 |
-| `search_lines` | 대사 본문·화자로 전체 스토리 검색. 결과마다 씬·이벤트 표시 |
+| `search_lines` | 한 줄당 한 건. `exactSpeaker`로 이격 제외, `withSpeaker`로 같은 씬의 다른 화자 지정. 화자와 문장부호 검색 가능 |
+| `get_character_voice` | 한국어 `speaker`의 씬별 표본, 호칭·말끝 빈도 추정. `family` 기본 false. `withSpeaker`는 바로 앞 줄 화자 |
+| `get_data_changes` | 직전 배포 이후 신규 캐릭터·씬·추가 대사 수. `limit`·`offset` 지원 |
 | `nikke_appearances` | 캐릭터가 나오는 씬과 이벤트를 대사 수 순으로 |
 | `compare_nikkes` | 2–4명의 프로필·스킬을 한 번에 (이름이 정확히 맞는 캐릭터 우선) |
 | `story_route` / `next_story` | 스토리 감상 순서 (커뮤니티 가이드 기준, 50챕터까지. 가이드에 없는 애장품 스토리는 맨 끝) / 지금 진행 위치에서 다음에 볼 스토리 |
@@ -196,3 +198,10 @@ curl -X POST https://nikke-api.pages.dev/mcp \
 | 유저 도구가 `rate limited — retry in Ns` | 분당 호출 한도에 걸렸습니다. 안내된 초만큼 기다린 뒤 다시 호출합니다. |
 
 직접 배포한 서버를 쓴다면 위 URL의 도메인만 자기 주소로 바꾸면 됩니다. 로컬에서는 `npm run dev` 후 `http://localhost:3000/mcp`로 MCP Inspector에서 확인할 수 있습니다.
+
+
+### 대사 이어 읽기와 스포일러 제한
+
+`search_lines`의 `groupId`와 `line`을 `get_scene`의 `groupId`와 `around`에 넣습니다. `radius`는 기본 5입니다. 전체 대본은 `around` 없이 `limit`과 `offset`으로 읽고, 다음 요청의 `offset`에는 `truncated.nextOffset` 또는 `nextOffset`을 넣습니다. `includeMedia`를 유지하면 컷신 마커와 음성 링크도 이어집니다.
+
+`search_scenes`, `get_scene`, `search_lines`, `nikke_appearances`, `get_character_voice`에 `maxChapter`를 지정하면 해당 장까지의 메인 스토리만 나옵니다. 호출별 옵션입니다.

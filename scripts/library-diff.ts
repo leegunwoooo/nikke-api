@@ -104,3 +104,8 @@ export function renderIssue(o: {
   );
   return out.join("\n");
 }
+
+export function shouldNotify(diff: LibraryDiff, before: string[], after: string[]): boolean {
+  return diff.added.length + diff.removed.length + diff.changed.length > 0 ||
+    JSON.stringify([...before].sort()) !== JSON.stringify([...after].sort());
+}

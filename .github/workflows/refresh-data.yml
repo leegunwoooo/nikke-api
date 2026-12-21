@@ -76,6 +76,21 @@ jobs:
         if: steps.decide.outputs.deploy == 'yes'
         run: npm run sync && npm run build
 
+      - name: Compare with the previous data release
+        if: steps.decide.outputs.deploy == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/previous"
+          gh release download data-latest -p dist.tar.gz -D "$RUNNER_TEMP/previous"
+          tar -xzf "$RUNNER_TEMP/previous/dist.tar.gz" -C "$RUNNER_TEMP/previous"
+          node --import tsx --input-type=module <<'JS'
+          import { writeFile } from "node:fs/promises";
+          import { dataChanges } from "./scripts/data-changes.ts";
+          const diff = await dataChanges(process.env.RUNNER_TEMP + "/previous/dist", "data/dist");
+          await writeFile("data/dist/changes.json", JSON.stringify(diff));
+          JS
+
       # the API worker reads dist over HTTP from the nikke-api-data Pages
       # project — refreshing data is just a static deploy, no backend rebuild
       - name: Generate file manifest

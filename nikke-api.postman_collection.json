@@ -714,6 +714,41 @@
               ]
             }
           }
+        },
+        {
+          "name": "두 화자의 대사",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/lines?speaker=라피&withSpeaker=아니스&exactSpeaker=1&maxChapter=10"
+          }
+        },
+        {
+          "name": "앞뒤 대사",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/scenes/d_main_01_03_e?around=1&radius=5"
+          }
+        },
+        {
+          "name": "씬 이어 읽기",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/scenes/d_main_01_03_e?offset=0&limit=20"
+          }
+        },
+        {
+          "name": "말투 표본",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/character-voice?speaker=라피&limit=18"
+          }
+        },
+        {
+          "name": "데이터 변경 내역",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/changes?offset=0&limit=50"
+          }
         }
       ]
     },

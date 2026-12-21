@@ -28,6 +28,8 @@
 - [GET /api/events](#get-apievents) — 스토리 이벤트 목록
 - [GET /api/events/:id](#get-apieventsid) — 이벤트 상세 (에피소드 씬 목록)
 - [GET /api/events/:id/script](#get-apieventsidscript) — 이벤트 전체 대본 (에피소드별)
+- [GET /api/character-voice](#get-apicharacter-voice) — 말투 표본
+- [GET /api/changes](#get-apichanges) — 데이터 변경 내역
 - [GET /api/lines](#get-apilines) — 대사 검색 (본문·화자)
 - [GET /api/nikkes/:id/appearances](#get-apinikkesidappearances) — 캐릭터 등장 씬·이벤트
 - [GET /api/story/route](#get-apistoryroute) — 스토리 감상 순서
@@ -609,6 +611,10 @@ GET /api/scenes?category=main&limit=20&offset=0
 
 ## GET /api/scenes/:groupId
 
+`?around=93&radius=5`는 0부터 세는 원본 93번 줄과 앞뒤 5줄을 반환합니다. 반경은 0~25이며 페이지 조건과 함께 쓸 수 없습니다. `?offset=0&limit=100`으로 읽으면 다음 원본 줄 번호가 `nextOffset`에 옵니다. 컷신 마커도 줄 번호에 포함됩니다.
+
+씬 목록·상세, 등장 장면, 대사 검색, 말투 표본에서 `maxChapter=10`을 지정하면 챕터가 확인된 메인 0~10장만 조회됩니다. 범위 밖의 상세 조회는 404입니다. 호출마다 지정하세요.
+
 해당 씬의 대본을 반환합니다 (한국어). `?fields=`로 씬 객체를 잘라낼 수 있습니다 (예: `?fields=groupId,name`).
 
 ```
@@ -729,7 +735,19 @@ GET /api/events/event_BunnyX777/script?limit=1
 }
 ```
 
+## GET /api/character-voice
+
+`/api/character-voice?speaker=라피&withSpeaker=아니스&limit=12`는 아니스의 다음 줄에 나온 라피 대사를 찾습니다. 대화 상대를 추론하지 않습니다. 기본은 화자 정확히 일치이며 `family=1`은 이격도 포함합니다. `samples`는 씬마다 36자에 가장 가까운 대사 하나를 골라 카테고리를 번갈아 채웁니다(기본 18개, 최대 60개). `groupId`와 `line`으로 원문을 확인하세요. 전체 일치 대사에서 센 `endings`(말끝 한글 2~3자)와 `addresses`(호칭 후보)는 정규식 기반 추정치입니다.
+
+## GET /api/changes
+
+`?limit=50&offset=0`으로 직전 데이터 배포(`from`)와 이번 배포(`to`) 사이의 추가분을 조회합니다. `changes`의 `kind`는 신규 캐릭터 `character`, 신규 씬 `scene`, 대사가 추가된 기존 씬 `updated`입니다. `addedLines`는 화자와 본문 조합의 순증 건수 합입니다. 이동은 제외하고 수정은 새 대사로 셉니다. 비교 자료가 없는 버전은 503입니다.
+
 ## GET /api/lines
+
+한 줄에서 여러 번 일치해도 한 번만 셉니다. `speaker=라피&q=...`처럼 화자와 함께 문장부호만 검색할 수 있습니다. `…`와 `...`는 같습니다. `exactSpeaker=1`은 정규화한 화자 이름이 같은 줄만 찾으며 `family`보다 우선합니다. `withSpeaker=아니스`를 붙이면 아니스도 말하는 씬에서 다른 화자의 대사를 찾습니다.
+
+Spine·버스트·GIF·등장 씬 조회는 정확한 이름을 우선합니다. 부분 이름에 여러 후보가 있으면 HTTP 200과 `{count, characters}`를 반환하므로 원하는 ID로 다시 조회하세요.
 
 모든 씬(메인·이벤트·돌발·호감도·애장품·`library`)의 대사를 검색합니다. `q`와 `speaker` 중 하나는 필요하고, 둘 다 공백·구분자뿐이면 400입니다. `limit`이 없으면 50건씩 돌려주고 `count`는 전체 일치 수입니다. 처음 호출할 때 대본 전체를 한 번 읽어 메모리에 올립니다.
 
