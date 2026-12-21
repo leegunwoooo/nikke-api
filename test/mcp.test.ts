@@ -751,3 +751,22 @@ test("a truncated lean scene resumes at the raw row after hidden markers", () =>
   assert.equal(page.nextOffset, 9);
   assert.equal(page.truncated.nextOffset, 9);
 });
+
+test("actor search, detail and reverse lookup keep audio separate from display language", async () => {
+  const actors = (await tool("search_voice_actors", { q: "石川", voiceLang: "ja" })).json;
+  const actor = (await tool("get_voice_actor", { id: actors.voiceActors[0].id })).json;
+  assert.equal(actor.name.en, "Yui Ishikawa");
+  const found = (await tool("search_nikkes", { cv: "이시카와", voiceLang: "ja", lang: "ko" })).json;
+  assert.deepEqual(found.characters.map((n: any) => n.name), ["라피"]);
+  assert.equal((await app.request("/api/nikkes?voiceLang=nope")).status, 400);
+});
+
+test("recruitments keep published percentages and corrected end dates", async () => {
+  const result = (await tool("search_recruitments", { q: "이브", year: 2025, rerun: false })).json;
+  const eve = result.recruitments.find((r: any) => r.name === "이브");
+  assert.equal(eve.end, "2025-07-10T04:59:59+09:00");
+  assert.match(eve.correction, /6280133$/);
+  const reruns = (await tool("search_recruitments", { year: 2023, rerun: true, kind: "limited" })).json;
+  assert.equal(reruns.recruitments.filter((r: any) => r.rate === 0.5).length, 4);
+  assert.equal((await app.request("/api/recruitments?year=23")).status, 400);
+});

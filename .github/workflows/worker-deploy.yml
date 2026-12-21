@@ -9,6 +9,7 @@ on:
     paths:
       - "src/**"
       - "content/burst-cutscenes/**"
+      - "content/recruitments.json"
       - "worker/**"
       - "scripts/emit-pages-worker.ts"
       - "pages-proxy/wrangler.toml"

@@ -1,3 +1,6 @@
+import recruitmentData from "../content/recruitments.json" with { type: "json" };
+import { filterActors, tracks, type VoiceActor } from "./voice-actors.js";
+import { compareSnapshots, unpackSnapshot, type SnapshotIndex, type SnapshotRow } from "./snapshots.js";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { cors } from "hono/cors";
@@ -694,6 +697,13 @@ app.get("/", (c) =>
       "GET /api/events": "story event list — event_* scene groups; filter: q",
       "GET /api/events/:id": "event detail — episode scene list",
       "GET /api/events/:id/script": "whole event script, episode by episode ('speaker: text')",
+      "GET /api/recruitments": "Korean recruitment history by q, nikke, year, kind and rerun",
+      "GET /api/voice-actors": "voice credits by q (localized name) or voiceLang (audio track)",
+      "GET /api/voice-actors/:id": "localized credit and character roles",
+      "GET /api/snapshots": "character data versions, newest first",
+      "GET /api/snapshots/:id": "character stats, skills and credits by version; ?nikke=id",
+      "GET /api/patches": "character changes between snapshots; ?from=&to=&nikke=",
+      "GET /api/nikkes/:id/cv-history": "recorded voice credits by character ID",
       "GET /api/changes": "character and scene additions since the preceding data release",
       "GET /api/character-voice": "Korean dialogue samples, endings and addresses by speaker",
       "GET /api/lines": "dialogue search; q (text) and/or speaker, family, category; 50 per page by default",
@@ -746,6 +756,50 @@ app.get("/", (c) =>
   }),
 );
 
+const seenRecruitments = new Set<number>();
+const noticeUrl = (id: number) => `https://game.naver.com/lounge/nikke/board/detail/${id}`;
+const recruitments = recruitmentData.map(({ notice, correction, ...row }) => {
+  const rerun = seenRecruitments.has(row.nikkeId);
+  seenRecruitments.add(row.nikkeId);
+  return { ...row, rerun, source: noticeUrl(notice), ...(correction ? { correction: noticeUrl(correction) } : {}) };
+}).reverse();
+
+app.get("/api/recruitments", c => {
+  const { q, nikke, year, rerun, kind } = c.req.query();
+  if (nikke !== undefined && !/^\d+$/.test(nikke)) return c.json({ error: "invalid nikke" }, 400);
+  if (year !== undefined && !/^\d{4}$/.test(year)) return c.json({ error: "invalid year" }, 400);
+  if (rerun !== undefined && !["0", "1", "true", "false"].includes(rerun))
+    return c.json({ error: "invalid rerun" }, 400);
+  if (kind !== undefined && !["limited", "special", "selection"].includes(kind))
+    return c.json({ error: "invalid kind" }, 400);
+  const ids = q ? new Set(findByName(q).map(n => n.id)) : undefined;
+  return paged(c, "recruitments", recruitments.filter(r =>
+    (!q || norm(r.name).includes(norm(q)) || ids?.has(r.nikkeId)) &&
+    (!nikke || r.nikkeId === Number(nikke)) && (!year || r.start.startsWith(year)) &&
+    (!kind || r.kind === kind) && (rerun === undefined || r.rerun === truthy(rerun))));
+});
+
+const actors = lazyIndex<VoiceActor>("voice-actors.json");
+const actorView = ({ characterIds, ...actor }: VoiceActor) => ({
+  ...actor, characters: characterIds.map(id => ({ id, name: byId.get(id)?.name })),
+});
+
+app.get("/api/voice-actors", async c => {
+  const { q, voiceLang } = c.req.query();
+  if (voiceLang !== undefined && !tracks.some(track => track === voiceLang))
+    return c.json({ error: "invalid voiceLang" }, 400);
+  const index = await actors().catch(() => null);
+  if (!index) return c.json({ error: "voice actor index unavailable" }, 503);
+  return paged(c, "voiceActors", filterActors(index, q, voiceLang).map(actorView));
+});
+
+app.get("/api/voice-actors/:id", async c => {
+  const index = await actors().catch(() => null);
+  if (!index) return c.json({ error: "voice actor index unavailable" }, 503);
+  const actor = index.find(a => a.id === c.req.param("id"));
+  return actor ? c.json(actorView(actor)) : c.json({ error: "not found" }, 404);
+});
+
 app.get("/api/nikkes", async (c) => {
   const { q, element, class: cls, burst, corporation, weapon, rarity, limit, offset } = c.req.query();
   let list = characters;
@@ -754,6 +808,15 @@ app.get("/api/nikkes", async (c) => {
   // characters (original + 이격), grouped per family
   if (q && truthy(c.req.query("family"))) {
     list = [...new Set(list.map((n) => families.of(n)))].flatMap((f) => f.members);
+  }
+  const { cv, voiceLang } = c.req.query();
+  if (cv || voiceLang !== undefined) {
+    if (voiceLang !== undefined && !tracks.some(track => track === voiceLang))
+      return c.json({ error: "invalid voiceLang" }, 400);
+    const index = await actors().catch(() => null);
+    if (!index) return c.json({ error: "voice actor index unavailable" }, 503);
+    const ids = new Set(filterActors(index, cv, voiceLang).flatMap(a => a.characterIds));
+    list = list.filter(n => ids.has(n.id));
   }
   const n = (v?: string) => v?.toLowerCase();
   if (element) list = list.filter((x) => n(x.element ?? undefined) === n(element));
@@ -1152,6 +1215,58 @@ function balanced(samples: Map<string, Quote[]>, limit: number) {
   }
   return result;
 }
+
+const snapshotIndex = memo(() => storage.readJson<SnapshotIndex>("snapshots/index.json"));
+const readSnapshot = async (id: string) => unpackSnapshot(await storage.readJson(`snapshots/${id}.json`));
+
+function paged(c: Context, key: string, rows: unknown[], meta: object = {}) {
+  const pg = pageQuery(c, rows.length);
+  if ("error" in pg) return c.json({ error: pg.error }, 400);
+  const limit = c.req.query("limit") || pg.page ? pg.lim : 50;
+  return c.json({ ...meta, count: rows.length, offset: pg.off, [key]: rows.slice(pg.off, pg.off + limit) });
+}
+
+app.get("/api/snapshots", async c => {
+  const index = await snapshotIndex().catch(() => null);
+  if (!index) return c.json({ error: "snapshot index unavailable" }, 503);
+  return paged(c, "snapshots", index.snapshots);
+});
+
+app.get("/api/snapshots/:id", async c => {
+  const index = await snapshotIndex().catch(() => null);
+  if (!index) return c.json({ error: "snapshot index unavailable" }, 503);
+  const meta = index.snapshots.find(s => s.id === c.req.param("id"));
+  if (!meta) return c.json({ error: "unknown snapshot" }, 404);
+  const nikke = c.req.query("nikke");
+  if (nikke !== undefined && !/^\d+$/.test(nikke)) return c.json({ error: "invalid nikke" }, 400);
+  const rows = await readSnapshot(meta.id);
+  return paged(c, "characters", nikke ? rows.filter(r => r.id === Number(nikke)) : rows, meta);
+});
+
+app.get("/api/patches", async c => {
+  const index = await snapshotIndex().catch(() => null);
+  if (!index) return c.json({ error: "snapshot index unavailable" }, 503);
+  const { to = index.snapshots[0]?.id, nikke } = c.req.query();
+  const pos = index.snapshots.findIndex(s => s.id === to);
+  const from = c.req.query("from") ?? index.snapshots[pos + 1]?.id;
+  if (pos < 0 || (from !== undefined && !index.snapshots.some(s => s.id === from)))
+    return c.json({ error: "unknown snapshot" }, 404);
+  if (nikke !== undefined && !/^\d+$/.test(nikke)) return c.json({ error: "invalid nikke" }, 400);
+  if (!from || from === to) return paged(c, "changes", [], { from: from ?? null, to });
+  const [a, b] = await Promise.all([readSnapshot(from), readSnapshot(to)]);
+  const filter = (r: SnapshotRow) => !nikke || r.id === Number(nikke);
+  return paged(c, "changes", compareSnapshots(a.filter(filter), b.filter(filter)), { from, to });
+});
+
+app.get("/api/nikkes/:id/cv-history", async c => {
+  const id = c.req.param("id");
+  if (!/^\d+$/.test(id)) return c.json({ error: "numeric character id required" }, 400);
+  const index = await snapshotIndex().catch(() => null);
+  if (!index) return c.json({ error: "snapshot index unavailable" }, 503);
+  const rows = index.credits[id];
+  if (!rows) return c.json({ error: "not found" }, 404);
+  return paged(c, "history", rows, { id: Number(id) });
+});
 
 app.get("/api/changes", async (c) => {
   const data = await storage.readJson<{ from: string; to: string; changes: unknown[] }>("changes.json").catch(() => null);

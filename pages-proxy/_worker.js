@@ -210,6 +210,217 @@ var getQueryParams = (url2, key2) => {
 };
 var decodeURIComponent_ = decodeURIComponent;
 
+// content/recruitments.json
+var recruitments_default = [
+  { nikkeId: 235201, name: "\uD5EC\uB984", kind: "special", start: "2022-11-10", end: "2022-11-24T04:59:59+09:00", rate: 2, notice: 1084342 },
+  { nikkeId: 110001, name: "\uB77C\uD50C\uB77C\uC2A4", kind: "special", start: "2022-11-24", end: "2022-12-08T04:59:59+09:00", rate: 2, notice: 1150520 },
+  { nikkeId: 320301, name: "\uB8E8\uD53C : \uC708\uD130 \uC1FC\uD37C", kind: "limited", start: "2022-12-08", end: "2022-12-28T23:59:59+09:00", rate: 2, notice: 1229552 },
+  { nikkeId: 112101, name: "\uC564 : \uBBF8\uB77C\uD074 \uD398\uC5B4\uB9AC", kind: "limited", start: "2022-12-15T05:00:00+09:00", end: "2022-12-28T23:59:59+09:00", rate: 2, notice: 1229552 },
+  { nikkeId: 426001, name: "\uBAA8\uB354\uB2C8\uC544", kind: "special", start: "2023-01-01T00:00:00+09:00", end: "2023-01-19T04:59:59+09:00", rate: 1, notice: 1315669 },
+  { nikkeId: 111101, name: "\uC790\uCE7C", kind: "special", start: "2023-01-12", end: "2023-01-25T23:59:59+09:00", rate: 2, notice: 1399525 },
+  { nikkeId: 311201, name: "\uBC14\uC774\uD37C", kind: "special", start: "2023-01-19T05:00:00+09:00", end: "2023-01-31T23:59:59+09:00", rate: 2, notice: 1399525 },
+  { nikkeId: 331101, name: "\uCF54\uCF54\uC544", kind: "special", start: "2023-02-01", end: "2023-02-15T04:59:59+09:00", rate: 2, notice: 1505272 },
+  { nikkeId: 331201, name: "\uC18C\uB2E4", kind: "special", start: "2023-02-08T05:00:00+09:00", end: "2023-02-21T23:59:59+09:00", rate: 2, notice: 1505272 },
+  { nikkeId: 580001, name: "\uB9C8\uD0A4\uB9C8", kind: "limited", start: "2023-02-22", end: "2023-03-15T04:59:59+09:00", rate: 2, notice: 1598708 },
+  { nikkeId: 580101, name: "\uD30C\uC6CC", kind: "limited", start: "2023-02-22", end: "2023-03-15T04:59:59+09:00", rate: 2, notice: 1598708 },
+  { nikkeId: 338101, name: "\uBE44\uC2A4\uD0B7", kind: "special", start: "2023-03-15", end: "2023-03-30T04:59:59+09:00", rate: 2, notice: 1686443 },
+  { nikkeId: 583601, name: "\uC0AC\uCFE0\uB77C", kind: "special", start: "2023-03-30", end: "2023-04-13T04:59:59+09:00", rate: 2, notice: 1738458 },
+  { nikkeId: 204001, name: "D", kind: "special", start: "2023-04-13", end: "2023-04-27T04:59:59+09:00", rate: 2, notice: 1801253 },
+  { nikkeId: 319101, name: "\uC568\uB9AC\uC2A4", kind: "special", start: "2023-04-13", end: "2023-04-27T04:59:59+09:00", rate: 2, notice: 1801253 },
+  { nikkeId: 423301, name: "\uB3C4\uB85C\uC2DC", kind: "special", start: "2023-04-27", end: "2023-05-18T04:59:59+09:00", rate: 1, notice: 1863037 },
+  { nikkeId: 327001, name: "\uBE14\uB791", kind: "special", start: "2023-05-18", end: "2023-06-01T04:59:59+09:00", rate: 2, notice: 1980281 },
+  { nikkeId: 327101, name: "\uB204\uC544\uB974", kind: "special", start: "2023-05-25T05:00:00+09:00", end: "2023-06-08T04:59:59+09:00", rate: 2, notice: 1980281 },
+  { nikkeId: 228001, name: "\uB85C\uC0B0\uB098", kind: "special", start: "2023-06-01", end: "2023-06-15T04:59:59+09:00", rate: 2, notice: 2042059 },
+  { nikkeId: 313201, name: "\uBA54\uC5B4\uB9AC : \uBCA0\uC774 \uAC13\uB370\uC2A4", kind: "limited", start: "2023-06-15", end: "2023-07-06T04:59:59+09:00", rate: 2, notice: 2168486 },
+  { nikkeId: 201401, name: "\uB124\uC628 : \uBE14\uB8E8 \uC624\uC158", kind: "limited", start: "2023-06-22T05:00:00+09:00", end: "2023-07-13T04:59:59+09:00", rate: 2, notice: 2168486 },
+  { nikkeId: 338001, name: "\uB124\uB85C", kind: "special", start: "2023-07-06", end: "2023-07-20T04:59:59+09:00", rate: 2, notice: 2316215 },
+  { nikkeId: 235001, name: "\uB9C8\uC2A4\uD2B8", kind: "special", start: "2023-07-20", end: "2023-08-03T04:59:59+09:00", rate: 2, notice: 2382340 },
+  { nikkeId: 301501, name: "\uC544\uB2C8\uC2A4 : \uC2A4\uD30C\uD074\uB9C1 \uC11C\uBA38", kind: "limited", start: "2023-08-03", end: "2023-08-24T04:59:59+09:00", rate: 2, notice: 2475297 },
+  { nikkeId: 235301, name: "\uD5EC\uB984 : \uC544\uCFE0\uC544\uB9C8\uB9B0", kind: "limited", start: "2023-08-10T05:00:00+09:00", end: "2023-08-31T23:59:59+09:00", rate: 2, notice: 2475297 },
+  { nikkeId: 581001, name: "2B", kind: "limited", start: "2023-09-01", end: "2023-09-28T04:59:59+09:00", rate: 2, notice: 2695736 },
+  { nikkeId: 581101, name: "A2", kind: "limited", start: "2023-09-08T05:00:00+09:00", end: "2023-09-28T04:59:59+09:00", rate: 2, notice: 2695736 },
+  { nikkeId: 232101, name: "\uB9C8\uB974\uCC28\uB098", kind: "special", start: "2023-09-21", end: "2023-10-05T04:59:59+09:00", rate: 2, notice: 2795574 },
+  { nikkeId: 145001, name: "\uB098\uAC00", kind: "special", start: "2023-10-05T12:00:00+09:00", end: "2023-10-19T04:59:59+09:00", rate: 2, notice: 2864403 },
+  { nikkeId: 145101, name: "\uD2F0\uC544", kind: "special", start: "2023-10-12T05:00:00+09:00", end: "2023-10-26T04:59:59+09:00", rate: 2, notice: 2864403 },
+  { nikkeId: 203301, name: "\uD0A4\uB9AC", kind: "special", start: "2023-10-19", end: "2023-11-01T23:59:59+09:00", rate: 2, notice: 2916108 },
+  { nikkeId: 447001, name: "\uB808\uB4DC \uD6C4\uB4DC", kind: "special", start: "2023-11-02", end: "2023-11-23T04:59:59+09:00", rate: 1, notice: 2996346 },
+  { nikkeId: 119201, name: "\uD1A0\uBE0C", kind: "special", start: "2023-11-23", end: "2023-12-07T04:59:59+09:00", rate: 2, notice: 3138015 },
+  { nikkeId: 319401, name: "\uB8E8\uB4DC\uBC00\uB77C : \uC708\uD130 \uC624\uB108", kind: "limited", start: "2023-12-07", end: "2023-12-28T04:59:59+09:00", rate: 2, notice: 3214299 },
+  { nikkeId: 320301, name: "\uB8E8\uD53C : \uC708\uD130 \uC1FC\uD37C", kind: "limited", start: "2023-12-07", end: "2023-12-28T04:59:59+09:00", rate: 0.5, notice: 3214299, bannerId: 319401 },
+  { nikkeId: 112101, name: "\uC564 : \uBBF8\uB77C\uD074 \uD398\uC5B4\uB9AC", kind: "limited", start: "2023-12-07", end: "2023-12-28T04:59:59+09:00", rate: 0.5, notice: 3214299, bannerId: 319401 },
+  { nikkeId: 306201, name: "\uBBF8\uCE74 : \uC2A4\uB178\uC6B0 \uBC84\uB514", kind: "limited", start: "2023-12-14T05:00:00+09:00", end: "2023-12-31T23:59:59+09:00", rate: 2, notice: 3214299 },
+  { nikkeId: 320301, name: "\uB8E8\uD53C : \uC708\uD130 \uC1FC\uD37C", kind: "limited", start: "2023-12-14T05:00:00+09:00", end: "2023-12-31T23:59:59+09:00", rate: 0.5, notice: 3214299, bannerId: 306201 },
+  { nikkeId: 112101, name: "\uC564 : \uBBF8\uB77C\uD074 \uD398\uC5B4\uB9AC", kind: "limited", start: "2023-12-14T05:00:00+09:00", end: "2023-12-31T23:59:59+09:00", rate: 0.5, notice: 3214299, bannerId: 306201 },
+  { nikkeId: 422501, name: "\uD64D\uB828 : \uD751\uC601", kind: "special", start: "2024-01-01T00:00:00+09:00", end: "2024-01-18T04:59:59+09:00", rate: 1, notice: 3333901 },
+  { nikkeId: 426001, name: "\uBAA8\uB354\uB2C8\uC544", kind: "special", start: "2024-01-01T00:00:00+09:00", end: "2024-01-18T04:59:59+09:00", rate: 1, notice: 3333901 },
+  { nikkeId: 338201, name: "\uB808\uC624\uB098", kind: "special", start: "2024-01-11", end: "2024-01-25T04:59:59+09:00", rate: 2, notice: 3398650 },
+  { nikkeId: 328101, name: "\uBAA9\uB2E8", kind: "special", start: "2024-01-25T12:00:00+09:00", end: "2024-02-08T04:59:59+09:00", rate: 2, notice: 3472401 },
+  { nikkeId: 231301, name: "\uD504\uB9AC\uBC14\uD2F0 : \uC5B8\uCE74\uC778\uB4DC \uBA54\uC774\uB4DC", kind: "special", start: "2024-02-05", end: "2024-02-22T04:59:59+09:00", rate: 2, notice: 3518723 },
+  { nikkeId: 331001, name: "\uC5D0\uC774\uB4DC", kind: "special", start: "2024-02-15T05:00:00+09:00", end: "2024-02-29T04:59:59+09:00", rate: 2, notice: 3518723 },
+  { nikkeId: 150001, name: "\uC77C\uB808\uADF8", kind: "special", start: "2024-02-22", end: "2024-03-06T23:59:59+09:00", rate: 2, notice: 3610087 },
+  { nikkeId: 204301, name: "D : \uD0AC\uB7EC \uC640\uC774\uD504", kind: "special", start: "2024-03-07", end: "2024-03-20T23:59:59+09:00", rate: 2, notice: 3685770 },
+  { nikkeId: 582101, name: "\uC5D0\uBC00\uB9AC\uC544", kind: "limited", start: "2024-03-21", end: "2024-04-11T04:59:59+09:00", rate: 2, notice: 3766694 },
+  { nikkeId: 582001, name: "\uB818", kind: "limited", start: "2024-03-28T05:00:00+09:00", end: "2024-04-11T04:59:59+09:00", rate: 2, notice: 3766694 },
+  { nikkeId: 355001, name: "\uBCA0\uC774", kind: "special", start: "2024-04-11", end: "2024-04-24T23:59:59+09:00", rate: 2, notice: 3887935 },
+  { nikkeId: 433001, name: "\uD06C\uB77C\uC6B4", kind: "special", start: "2024-04-25", end: "2024-05-16T04:59:59+09:00", rate: 1, notice: 3955549 },
+  { nikkeId: 150101, name: "\uD2B8\uB85C\uB2C8", kind: "special", start: "2024-05-16", end: "2024-05-30T04:59:59+09:00", rate: 2, notice: 4059385 },
+  { nikkeId: 331401, name: "\uC18C\uB2E4 : \uD2B8\uC719\uD074\uB9C1 \uBC14\uB2C8(Soda: Twinkling Bunny)", kind: "special", start: "2024-05-30", end: "2024-06-20T04:59:59+09:00", rate: 2, notice: 4141766 },
+  { nikkeId: 319501, name: "\uC568\uB9AC\uC2A4 : \uC6D0\uB354\uB79C\uB4DC \uBC14\uB2C8(Alice: Wonderland Bunny)", kind: "special", start: "2024-06-06T05:00:00+09:00", end: "2024-06-27T04:59:59+09:00", rate: 2, notice: 4141766 },
+  { nikkeId: 355101, name: "\uD074\uB808\uC774", kind: "special", start: "2024-06-20", end: "2024-07-03T23:59:59+09:00", rate: 2, notice: 4253332 },
+  { nikkeId: 328401, name: "\uC0AC\uCFE0\uB77C : \uBE14\uB8F8 \uC778 \uC11C\uBA38", kind: "limited", start: "2024-07-04", end: "2024-07-25T04:59:59+09:00", rate: 2, notice: 4349028 },
+  { nikkeId: 313201, name: "\uBA54\uC5B4\uB9AC : \uBCA0\uC774 \uAC13\uB370\uC2A4", kind: "limited", start: "2024-07-04", end: "2024-07-25T04:59:59+09:00", rate: 2, notice: 4349028 },
+  { nikkeId: 201401, name: "\uB124\uC628 : \uBE14\uB8E8 \uC624\uC158", kind: "limited", start: "2024-07-04", end: "2024-07-25T04:59:59+09:00", rate: 2, notice: 4349028 },
+  { nikkeId: 328301, name: "\uB85C\uC0B0\uB098 : \uC2DC\uD06C \uC624\uC158", kind: "limited", start: "2024-07-11T05:00:00+09:00", end: "2024-08-01T04:59:59+09:00", rate: 2, notice: 4349028 },
+  { nikkeId: 139101, name: "\uC544\uC778", kind: "special", start: "2024-07-25", end: "2024-08-08T04:59:59+09:00", rate: 2, notice: 4491566 },
+  { nikkeId: 301501, name: "\uC544\uB2C8\uC2A4 : \uC2A4\uD30C\uD074\uB9C1 \uC11C\uBA38", kind: "limited", start: "2024-07-25", end: "2024-08-15T04:59:59+09:00", rate: 2, notice: 4491566 },
+  { nikkeId: 235301, name: "\uD5EC\uB984 : \uC544\uCFE0\uC544\uB9C8\uB9B0", kind: "limited", start: "2024-07-25", end: "2024-08-15T04:59:59+09:00", rate: 2, notice: 4491566 },
+  { nikkeId: 239001, name: "\uCE20\uBC14\uC774", kind: "special", start: "2024-08-08", end: "2024-08-21T23:59:59+09:00", rate: 2, notice: 4561385 },
+  { nikkeId: 583001, name: "\uC2DC\uD0A4\uB098\uBBF8 \uC544\uC2A4\uCE74 \uB791\uADF8\uB808\uC774", kind: "limited", start: "2024-08-22", end: "2024-09-19T04:59:59+09:00", rate: 2, notice: 4629689 },
+  { nikkeId: 583101, name: "\uC544\uC57C\uB098\uBBF8 \uB808\uC774", kind: "limited", start: "2024-08-29T05:00:00+09:00", end: "2024-09-19T04:59:59+09:00", rate: 2, notice: 4629689 },
+  { nikkeId: 583201, name: "\uB9C8\uD0A4\uB098\uBBF8 \uB9C8\uB9AC \uC77C\uB7EC\uC2A4\uD2B8\uB9AC\uC5B4\uC2A4", kind: "limited", start: "2024-09-05T05:00:00+09:00", end: "2024-09-19T04:59:59+09:00", rate: 2, notice: 4629689 },
+  { nikkeId: 327201, name: "\uB8E8\uC8FC", kind: "special", start: "2024-09-19", end: "2024-10-03T04:59:59+09:00", rate: 2, notice: 4778138 },
+  { nikkeId: 140301, name: "\uD000\uC2DC : \uC774\uC2A4\uCF00\uC774\uD504 \uD038", kind: "special", start: "2024-10-03T12:00:00+09:00", end: "2024-10-17T04:59:59+09:00", rate: 2, notice: 4837780 },
+  { nikkeId: 258001, name: "\uD32C\uD140", kind: "special", start: "2024-10-10T05:00:00+09:00", end: "2024-10-24T04:59:59+09:00", rate: 2, notice: 4837780 },
+  { nikkeId: 324001, name: "\uB8E8\uB9C8\uB2C8", kind: "special", start: "2024-10-17", end: "2024-10-30T23:59:59+09:00", rate: 2, notice: 4899747 },
+  { nikkeId: 451101, name: "\uC2E0\uB370\uB810\uB77C", kind: "special", start: "2024-10-31", end: "2024-11-21T04:59:59+09:00", rate: 1, notice: 4988921 },
+  { nikkeId: 451401, name: "\uADF8\uB808\uC774\uBE0C", kind: "special", start: "2024-11-07T05:00:00+09:00", end: "2024-11-28T04:59:59+09:00", rate: 1, notice: 4988921 },
+  { nikkeId: 141101, name: "\uD50C\uB85C\uB77C", kind: "special", start: "2024-11-21", end: "2024-12-05T04:59:59+09:00", rate: 2, notice: 5119650 },
+  { nikkeId: 218301, name: "\uBA54\uC774\uB4E0 : \uC544\uC774\uC2A4 \uB85C\uC988", kind: "limited", start: "2024-12-05", end: "2024-12-26T04:59:59+09:00", rate: 2, notice: 5226733 },
+  { nikkeId: 319401, name: "\uB8E8\uB4DC\uBC00\uB77C : \uC708\uD130 \uC624\uB108", kind: "limited", start: "2024-12-05", end: "2024-12-26T04:59:59+09:00", rate: 2, notice: 5226733 },
+  { nikkeId: 306201, name: "\uBBF8\uCE74 : \uC2A4\uB178\uC6B0 \uBC84\uB514", kind: "limited", start: "2024-12-05", end: "2024-12-26T04:59:59+09:00", rate: 2, notice: 5226733 },
+  { nikkeId: 218201, name: "\uAE38\uB85C\uD2F4 : \uC708\uD130 \uC2AC\uB808\uC774\uC5B4", kind: "limited", start: "2024-12-12T05:00:00+09:00", end: "2024-12-31T23:59:59+09:00", rate: 2, notice: 5226733 },
+  { nikkeId: 201601, name: "\uB77C\uD53C : \uB808\uB4DC \uD6C4\uB4DC", kind: "special", start: "2025-01-01T00:00:00+09:00", end: "2025-01-23T04:59:59+09:00", rate: 1, notice: 5356753 },
+  { nikkeId: 422501, name: "\uD64D\uB828 : \uD751\uC601", kind: "special", start: "2025-01-01T00:00:00+09:00", end: "2025-01-23T04:59:59+09:00", rate: 1, notice: 5356753 },
+  { nikkeId: 129001, name: "\uB9C8\uB098", kind: "special", start: "2025-01-16", end: "2025-01-30T04:59:59+09:00", rate: 2, notice: 5457807 },
+  { nikkeId: 235401, name: "\uB9C8\uC2A4\uD2B8 : \uB85C\uB9DD\uD2F1 \uBA54\uC774\uB4DC", kind: "special", start: "2025-01-30T12:00:00+09:00", end: "2025-02-19T23:59:59+09:00", rate: 2, notice: 5509667 },
+  { nikkeId: 235501, name: "\uC575\uCEE4 : \uC774\uB178\uC13C\uD2B8 \uBA54\uC774\uB4DC", kind: "special", start: "2025-02-06T05:00:00+09:00", end: "2025-02-27T04:59:59+09:00", rate: 2, notice: 5509667 },
+  { nikkeId: 583501, name: "\uC2DC\uD0A4\uB098\uBBF8 \uC544\uC2A4\uCE74 \uB791\uADF8\uB808\uC774 : WILLE", kind: "limited", start: "2025-02-20", end: "2025-03-13T04:59:59+09:00", rate: 2, notice: 5636852 },
+  { nikkeId: 583001, name: "\uC2DC\uD0A4\uB098\uBBF8 \uC544\uC2A4\uCE74 \uB791\uADF8\uB808\uC774", kind: "limited", start: "2025-02-20", end: "2025-03-13T04:59:59+09:00", rate: 2, notice: 5636852 },
+  { nikkeId: 583401, name: "\uC544\uC57C\uB098\uBBF8 \uB808\uC774 (\uAC00\uCE6D)", kind: "limited", start: "2025-02-27T05:00:00+09:00", end: "2025-03-13T04:59:59+09:00", rate: 2, notice: 5636852 },
+  { nikkeId: 583101, name: "\uC544\uC57C\uB098\uBBF8 \uB808\uC774", kind: "limited", start: "2025-02-27T05:00:00+09:00", end: "2025-03-13T04:59:59+09:00", rate: 2, notice: 5636852 },
+  { nikkeId: 583201, name: "\uB9C8\uD0A4\uB098\uBBF8 \uB9C8\uB9AC \uC77C\uB7EC\uC2A4\uD2B8\uB9AC\uC5B4\uC2A4", kind: "limited", start: "2025-02-27T05:00:00+09:00", end: "2025-03-13T04:59:59+09:00", rate: 2, notice: 5636852 },
+  { nikkeId: 141201, name: "\uD2B8\uB9AC\uB098", kind: "special", start: "2025-03-13", end: "2025-03-27T04:59:59+09:00", rate: 2, notice: 5730730 },
+  { nikkeId: 352001, name: "\uBE0C\uB798\uB514", kind: "special", start: "2025-03-27", end: "2025-04-10T04:59:59+09:00", rate: 2, notice: 5793021 },
+  { nikkeId: 352101, name: "\uD06C\uB7EC\uC2A4\uD2B8", kind: "special", start: "2025-04-10", end: "2025-04-23T23:59:59+09:00", rate: 2, notice: 5859662 },
+  { nikkeId: 451301, name: "\uB9AC\uD2C0 \uBA38\uBA54\uC774\uB4DC", kind: "special", start: "2025-04-24", end: "2025-05-15T04:59:59+09:00", rate: 1, notice: 5923062 },
+  { nikkeId: 116201, name: "\uBBF8\uD558\uB77C : \uBCF8\uB529 \uCCB4\uC778", kind: "special", start: "2025-05-01T05:00:00+09:00", end: "2025-05-22T04:59:59+09:00", rate: 1, notice: 5923062 },
+  { nikkeId: 258101, name: "\uC544\uB974\uCE74\uB098", kind: "special", start: "2025-05-15", end: "2025-05-29T04:59:59+09:00", rate: 2, notice: 6009045 },
+  { nikkeId: 204101, name: "K", kind: "special", start: "2025-05-29", end: "2025-06-11T23:59:59+09:00", rate: 2, notice: 6087990 },
+  { nikkeId: 585001, name: "\uC774\uBE0C", kind: "limited", start: "2025-06-12", end: "2025-07-10T04:59:59+09:00", rate: 2, notice: 6162954, correction: 6280133 },
+  { nikkeId: 585101, name: "\uB808\uC774\uBE10", kind: "limited", start: "2025-06-19T05:00:00+09:00", end: "2025-07-10T04:59:59+09:00", rate: 2, notice: 6162954 },
+  { nikkeId: 253201, name: "\uC18C\uB77C", kind: "special", start: "2025-07-03", end: "2025-07-17T04:59:59+09:00", rate: 2, notice: 6276795 },
+  { nikkeId: 581001, name: "2B", kind: "limited", start: "2025-07-03", end: "2025-07-31T04:59:59+09:00", rate: 2, notice: 6276795 },
+  { nikkeId: 581101, name: "A2", kind: "limited", start: "2025-07-10T05:00:00+09:00", end: "2025-07-31T04:59:59+09:00", rate: 2, notice: 6276795 },
+  { nikkeId: 423401, name: "\uB3C4\uB85C\uC2DC : \uC138\uB80C\uB514\uD53C\uD2F0", kind: "limited", start: "2025-07-17", end: "2025-08-07T04:59:59+09:00", rate: 1, notice: 6360810 },
+  { nikkeId: 150201, name: "\uC77C\uB808\uADF8 : \uBD90 \uC564 \uC1FC\uD06C", kind: "limited", start: "2025-07-24T05:00:00+09:00", end: "2025-08-14T04:59:59+09:00", rate: 2, notice: 6360810 },
+  { nikkeId: 328401, name: "\uC0AC\uCFE0\uB77C : \uBE14\uB8F8 \uC778 \uC11C\uBA38", kind: "limited", start: "2025-07-24T05:00:00+09:00", end: "2025-08-14T04:59:59+09:00", rate: 2, notice: 6360810 },
+  { nikkeId: 328301, name: "\uB85C\uC0B0\uB098 : \uC2DC\uD06C \uC624\uC158", kind: "limited", start: "2025-07-31T05:00:00+09:00", end: "2025-08-21T04:59:59+09:00", rate: 2, notice: 6360810 },
+  { nikkeId: 209301, name: "\uC5E0\uB9C8 : \uD0DD\uD2F0\uCEEC \uC5C5", kind: "special", start: "2025-08-07", end: "2025-09-04T04:59:59+09:00", rate: 2, notice: 6478597 },
+  { nikkeId: 209501, name: "\uC740\uD654 : \uD0DD\uD2F0\uCEEC \uC5C5", kind: "special", start: "2025-08-14T05:00:00+09:00", end: "2025-09-04T04:59:59+09:00", rate: 2, notice: 6478597 },
+  { nikkeId: 209401, name: "\uBCA0\uC2A4\uD2F0 : \uD0DD\uD2F0\uCEEC \uC5C5", kind: "special", start: "2025-08-21T05:00:00+09:00", end: "2025-09-11T04:59:59+09:00", rate: 2, notice: 6478597 },
+  { nikkeId: 331501, name: "\uC5D0\uC774\uB4DC : \uC5D0\uC774\uC804\uD2B8 \uBC14\uB2C8", kind: "special", start: "2025-09-04", end: "2025-09-23T23:59:59+09:00", rate: 2, notice: 6610164 },
+  { nikkeId: 320301, name: "\uB8E8\uD53C : \uC708\uD130 \uC1FC\uD37C", kind: "limited", start: "2025-09-04", end: "2025-09-23T23:59:59+09:00", rate: 2, notice: 6610164 },
+  { nikkeId: 112101, name: "\uC564 : \uBBF8\uB77C\uD074 \uD398\uC5B4\uB9AC", kind: "limited", start: "2025-09-04", end: "2025-09-23T23:59:59+09:00", rate: 2, notice: 6610164 },
+  { nikkeId: 301501, name: "\uC544\uB2C8\uC2A4 : \uC2A4\uD30C\uD074\uB9C1 \uC11C\uBA38", kind: "limited", start: "2025-09-04", end: "2025-09-23T23:59:59+09:00", rate: 2, notice: 6610164 },
+  { nikkeId: 235301, name: "\uD5EC\uB984 : \uC544\uCFE0\uC544\uB9C8\uB9B0", kind: "limited", start: "2025-09-04", end: "2025-09-23T23:59:59+09:00", rate: 2, notice: 6610164 },
+  { nikkeId: 313201, name: "\uBA54\uC5B4\uB9AC : \uBCA0\uC774 \uAC13\uB370\uC2A4", kind: "limited", start: "2025-09-04", end: "2025-09-23T23:59:59+09:00", rate: 2, notice: 6610164 },
+  { nikkeId: 201401, name: "\uB124\uC628 : \uBE14\uB8E8 \uC624\uC158", kind: "limited", start: "2025-09-04", end: "2025-09-23T23:59:59+09:00", rate: 2, notice: 6610164 },
+  { nikkeId: 314301, name: "\uBC00\uD06C : \uBE14\uB8E8\uBC0D \uBC14\uB2C8", kind: "special", start: "2025-09-11T05:00:00+09:00", end: "2025-10-02T04:59:59+09:00", rate: 2, notice: 6610164 },
+  { nikkeId: 584001, name: "\uC5D0\uC774\uB2E4 \uC6E1", kind: "limited", start: "2025-09-24", end: "2025-10-21T23:59:59+09:00", rate: 2, notice: 6701562 },
+  { nikkeId: 584101, name: "\uC9C8 \uBC1C\uB80C\uD0C0\uC778", kind: "limited", start: "2025-10-02T05:00:00+09:00", end: "2025-10-21T23:59:59+09:00", rate: 2, notice: 6701562 },
+  { nikkeId: 502301, name: "\uB378\uD0C0 : \uB2CC\uC790 \uC2DC\uD504", kind: "special", start: "2025-10-16", end: "2025-10-29T23:59:59+09:00", rate: 2, notice: 6787530 },
+  { nikkeId: 422301, name: "\uB098\uC720\uD0C0", kind: "special", start: "2025-10-30", end: "2025-11-20T04:59:59+09:00", rate: 1, notice: 6848849 },
+  { nikkeId: 426001, name: "\uBAA8\uB354\uB2C8\uC544", kind: "selection", start: "2025-10-30", end: "2025-11-20T04:59:59+09:00", rate: 1, notice: 6848849 },
+  { nikkeId: 423301, name: "\uB3C4\uB85C\uC2DC", kind: "selection", start: "2025-10-30", end: "2025-11-20T04:59:59+09:00", rate: 1, notice: 6848849 },
+  { nikkeId: 447001, name: "\uB808\uB4DC \uD6C4\uB4DC", kind: "selection", start: "2025-10-30", end: "2025-11-20T04:59:59+09:00", rate: 1, notice: 6848849 },
+  { nikkeId: 426201, name: "\uB9AC\uBC84\uB810\uB9AC\uC624", kind: "special", start: "2025-11-06T05:00:00+09:00", end: "2025-11-27T04:59:59+09:00", rate: 1, notice: 6848849 },
+  { nikkeId: 207401, name: "\uC194\uB9B0 : \uD504\uB85C\uC2A4\uD2B8 \uD2F0\uCF13", kind: "special", start: "2025-11-20", end: "2025-12-04T04:59:59+09:00", rate: 2, notice: 6962528 },
+  { nikkeId: 207501, name: "\uB514\uC824 : \uC708\uD130 \uC2A4\uC704\uCE20", kind: "limited", start: "2025-12-04", end: "2025-12-25T04:59:59+09:00", rate: 2, notice: 7020317 },
+  { nikkeId: 218301, name: "\uBA54\uC774\uB4E0 : \uC544\uC774\uC2A4 \uB85C\uC988", kind: "limited", start: "2025-12-04", end: "2025-12-25T04:59:59+09:00", rate: 2, notice: 7020317 },
+  { nikkeId: 218201, name: "\uAE38\uB85C\uD2F4 : \uC708\uD130 \uC2AC\uB808\uC774\uC5B4", kind: "limited", start: "2025-12-04", end: "2025-12-25T04:59:59+09:00", rate: 2, notice: 7020317 },
+  { nikkeId: 207301, name: "\uBE0C\uB9AC\uB4DC : \uC0AC\uC77C\uB7F0\uD2B8 \uD2B8\uB799", kind: "limited", start: "2025-12-11T05:00:00+09:00", end: "2025-12-31T23:59:59+09:00", rate: 2, notice: 7020317 },
+  { nikkeId: 447101, name: "\uC2A4\uB178\uC6B0 \uD654\uC774\uD2B8 : \uD5E4\uBE44\uC554\uC988", kind: "special", start: "2026-01-01T00:00:00+09:00", end: "2026-01-22T04:59:59+09:00", rate: 1, notice: 7121658 },
+  { nikkeId: 201601, name: "\uB77C\uD53C : \uB808\uB4DC \uD6C4\uB4DC", kind: "special", start: "2026-01-01T00:00:00+09:00", end: "2026-01-22T04:59:59+09:00", rate: 1, notice: 7121658 },
+  { nikkeId: 258201, name: "\uB808\uC774\uBE14", kind: "special", start: "2026-01-15", end: "2026-01-29T04:59:59+09:00", rate: 2, notice: 7177012 },
+  { nikkeId: 331601, name: "\uBCA8\uBCB3", kind: "special", start: "2026-01-29", end: "2026-02-11T23:59:59+09:00", rate: 2, notice: 7228864 },
+  { nikkeId: 586001, name: "\uB2C8\uC2DC\uD0A4\uAE30 \uCE58\uC0AC\uD1A0", kind: "limited", start: "2026-02-12", end: "2026-03-12T04:59:59+09:00", rate: 2, notice: 7282687 },
+  { nikkeId: 586101, name: "\uC774\uB178\uC6B0\uC5D0 \uD0C0\uD0A4\uB098", kind: "limited", start: "2026-02-19T05:00:00+09:00", end: "2026-03-12T04:59:59+09:00", rate: 2, notice: 7282687 },
+  { nikkeId: 211301, name: "E.H.", kind: "special", start: "2026-03-05", end: "2026-03-19T04:59:59+09:00", rate: 2, notice: 7369867 },
+  { nikkeId: 258301, name: "\uC544\uB974\uCE74\uB098 : \uD3EC\uCE08 \uBA54\uC774\uD2B8", kind: "special", start: "2026-03-19", end: "2026-04-09T04:59:59+09:00", rate: 2, notice: 7420088 },
+  { nikkeId: 162001, name: "\uBC31\uD559", kind: "special", start: "2026-04-09", end: "2026-04-22T23:59:59+09:00", rate: 2, notice: 7509991 },
+  { nikkeId: 301701, name: "\uC544\uB2C8\uC2A4 : \uC2A4\uD0C0", kind: "special", start: "2026-04-23", end: "2026-05-14T04:59:59+09:00", rate: 1, notice: 7559056 },
+  { nikkeId: 101801, name: "\uB124\uC628 : \uBE44\uC804 \uC544\uC774", kind: "special", start: "2026-04-30T05:00:00+09:00", end: "2026-05-21T04:59:59+09:00", rate: 1, notice: 7559056 },
+  { nikkeId: 360001, name: "\uBBFC\uD2B8", kind: "special", start: "2026-05-14", end: "2026-06-04T04:59:59+09:00", rate: 2, notice: 7650508 },
+  { nikkeId: 585001, name: "\uC774\uBE0C", kind: "limited", start: "2026-05-14", end: "2026-06-11T04:59:59+09:00", rate: 2, notice: 7650508 },
+  { nikkeId: 585101, name: "\uB808\uC774\uBE10", kind: "limited", start: "2026-05-21T05:00:00+09:00", end: "2026-06-11T04:59:59+09:00", rate: 2, notice: 7650508 },
+  { nikkeId: 360101, name: "\uD504\uB9AC\uCE74", kind: "special", start: "2026-05-28", end: "2026-06-11T04:59:59+09:00", rate: 2, notice: 7709605 },
+  { nikkeId: 357001, name: "\uC544\uD06C\uB808\uC778\uC800 \uBE14\uB799", kind: "special", start: "2026-06-11", end: "2026-07-02T04:59:59+09:00", rate: 2, notice: 7767444 },
+  { nikkeId: 301501, name: "\uC544\uB2C8\uC2A4 : \uC2A4\uD30C\uD074\uB9C1 \uC11C\uBA38", kind: "limited", start: "2026-06-11", end: "2026-07-02T04:59:59+09:00", rate: 2, notice: 7767444 },
+  { nikkeId: 235301, name: "\uD5EC\uB984 : \uC544\uCFE0\uC544\uB9C8\uB9B0", kind: "limited", start: "2026-06-11", end: "2026-07-02T04:59:59+09:00", rate: 2, notice: 7767444 },
+  { nikkeId: 313201, name: "\uBA54\uC5B4\uB9AC : \uBCA0\uC774 \uAC13\uB370\uC2A4", kind: "limited", start: "2026-06-11", end: "2026-07-02T04:59:59+09:00", rate: 2, notice: 7767444 },
+  { nikkeId: 201401, name: "\uB124\uC628 : \uBE14\uB8E8 \uC624\uC158", kind: "limited", start: "2026-06-11", end: "2026-07-02T04:59:59+09:00", rate: 2, notice: 7767444 },
+  { nikkeId: 328401, name: "\uC0AC\uCFE0\uB77C : \uBE14\uB8F8 \uC778 \uC11C\uBA38", kind: "limited", start: "2026-06-11", end: "2026-07-02T04:59:59+09:00", rate: 2, notice: 7767444 },
+  { nikkeId: 328301, name: "\uB85C\uC0B0\uB098 : \uC2DC\uD06C \uC624\uC158", kind: "limited", start: "2026-06-11", end: "2026-07-02T04:59:59+09:00", rate: 2, notice: 7767444 },
+  { nikkeId: 451501, name: "\uC2E0\uB370\uB810\uB77C : \uD06C\uB9AC\uC2A4\uD0C8 \uC6E8\uC774\uBE0C", kind: "limited", start: "2026-07-02", end: "2026-07-23T04:59:59+09:00", rate: 1, notice: 7860406 },
+  { nikkeId: 423401, name: "\uB3C4\uB85C\uC2DC : \uC138\uB80C\uB514\uD53C\uD2F0", kind: "limited", start: "2026-07-02", end: "2026-07-23T04:59:59+09:00", rate: 1, notice: 7860406 },
+  { nikkeId: 232201, name: "\uB9C8\uB974\uCC28\uB098 : \uB9C8\uB9B0 \uC2A4\uD130\uB514", kind: "limited", start: "2026-07-09T05:00:00+09:00", end: "2026-07-30T04:59:59+09:00", rate: 2, notice: 7860406 },
+  { nikkeId: 150201, name: "\uC77C\uB808\uADF8 : \uBD90 \uC564 \uC1FC\uD06C", kind: "limited", start: "2026-07-09T05:00:00+09:00", end: "2026-07-30T04:59:59+09:00", rate: 2, notice: 7860406 },
+  { nikkeId: 110301, name: "\uB77C\uD50C\uB77C\uC2A4 : \uC5BC\uD2F0\uBC0B \uD788\uC5B4\uB85C", kind: "special", start: "2026-07-23", end: "2026-08-12T23:59:59+09:00", rate: 2, notice: 7959800 },
+  { nikkeId: 110501, name: "\uB9E5\uC2A4\uC6F0 : \uC624\uB514\uB108\uB9AC \uBBF8\uCF00\uB2C9", kind: "special", start: "2026-07-30T05:00:00+09:00", end: "2026-08-20T04:59:59+09:00", rate: 2, notice: 7959800 },
+  { nikkeId: 587001, name: "\uD038(\uB2C8\uC9C0\uB9C8 \uB9C8\uCF54\uD1A0)", kind: "limited", start: "2026-08-13", end: "2026-09-10T04:59:59+09:00", rate: 2, notice: 8042609 },
+  { nikkeId: 587101, name: "\uC544\uB9C8\uAE30 \uC720\uD0A4\uCF54", kind: "limited", start: "2026-08-20T05:00:00+09:00", end: "2026-09-10T04:59:59+09:00", rate: 2, notice: 8042609 },
+  { nikkeId: 110401, name: "\uB4DC\uB808\uC774\uD06C : \uADF8\uB808\uC774\uD2B8 \uBE4C\uB7F0", kind: "special", start: "2026-09-03", end: "2026-09-17T04:59:59+09:00", rate: 2, notice: 8128188 },
+  { nikkeId: 140401, name: "\uAE38\uD2F0 : \uB9C8\uC774\uD2F0 \uBC14\uB2C8", kind: "special", start: "2026-09-17", end: "2026-10-08T04:59:59+09:00", rate: 2, notice: 8189601 },
+  { nikkeId: 320301, name: "\uB8E8\uD53C : \uC708\uD130 \uC1FC\uD37C", kind: "limited", start: "2026-09-17", end: "2026-10-08T04:59:59+09:00", rate: 2, notice: 8189601 },
+  { nikkeId: 112101, name: "\uC564 : \uBBF8\uB77C\uD074 \uD398\uC5B4\uB9AC", kind: "limited", start: "2026-09-17", end: "2026-10-08T04:59:59+09:00", rate: 2, notice: 8189601 },
+  { nikkeId: 319401, name: "\uB8E8\uB4DC\uBC00\uB77C : \uC708\uD130 \uC624\uB108", kind: "limited", start: "2026-09-17", end: "2026-10-08T04:59:59+09:00", rate: 2, notice: 8189601 },
+  { nikkeId: 306201, name: "\uBBF8\uCE74 : \uC2A4\uB178\uC6B0 \uBC84\uB514", kind: "limited", start: "2026-09-17", end: "2026-10-08T04:59:59+09:00", rate: 2, notice: 8189601 },
+  { nikkeId: 218301, name: "\uBA54\uC774\uB4E0 : \uC544\uC774\uC2A4 \uB85C\uC988", kind: "limited", start: "2026-09-17", end: "2026-10-08T04:59:59+09:00", rate: 2, notice: 8189601 },
+  { nikkeId: 218201, name: "\uAE38\uB85C\uD2F4 : \uC708\uD130 \uC2AC\uB808\uC774\uC5B4", kind: "limited", start: "2026-09-17", end: "2026-10-08T04:59:59+09:00", rate: 2, notice: 8189601 },
+  { nikkeId: 140501, name: "\uC2E0 : \uC2A4\uC704\uD504\uD2B8 \uBC14\uB2C8", kind: "special", start: "2026-09-24T05:00:00+09:00", end: "2026-10-15T04:59:59+09:00", rate: 2, notice: 8189601 },
+  { nikkeId: 306301, name: "\uBCA8\uB85C\uD0C0 : \uD38C\uD0A8 \uC704\uCE58", kind: "special", start: "2026-10-08", end: "2026-10-28T23:59:59+09:00", rate: 2, notice: 8289927 },
+  { nikkeId: 401901, name: "\uB9C8\uB9AC\uC548 : \uD038", kind: "special", start: "2026-10-29", end: "2026-11-19T04:59:59+09:00", rate: 1, notice: 8369216 },
+  { nikkeId: 451101, name: "\uC2E0\uB370\uB810\uB77C", kind: "selection", start: "2026-10-29", end: "2026-11-19T04:59:59+09:00", rate: 1, notice: 8369216 },
+  { nikkeId: 451401, name: "\uADF8\uB808\uC774\uBE0C", kind: "selection", start: "2026-10-29", end: "2026-11-19T04:59:59+09:00", rate: 1, notice: 8369216 },
+  { nikkeId: 422301, name: "\uB098\uC720\uD0C0", kind: "selection", start: "2026-10-29", end: "2026-11-19T04:59:59+09:00", rate: 1, notice: 8369216 },
+  { nikkeId: 447201, name: "\uD64D\uB828 : \uC2E0\uC0B4", kind: "special", start: "2026-11-05T05:00:00+09:00", end: "2026-11-26T04:59:59+09:00", rate: 1, notice: 8369216 },
+  { nikkeId: 253001, name: "\uC2A4\uCE74\uC774", kind: "special", start: "2026-11-19", end: "2026-12-03T04:59:59+09:00", rate: 2, notice: 8471158 },
+  { nikkeId: 352201, name: "\uBE0C\uB798\uB514 : \uC0B0\uD0C0 \uC288\uD1A8\uB80C", kind: "limited", start: "2026-12-03", end: "2026-12-24T04:59:59+09:00", rate: 2, notice: 8527225 },
+  { nikkeId: 207501, name: "\uB514\uC824 : \uC708\uD130 \uC2A4\uC704\uCE20", kind: "limited", start: "2026-12-03", end: "2026-12-24T04:59:59+09:00", rate: 2, notice: 8527225 },
+  { nikkeId: 207301, name: "\uBE0C\uB9AC\uB4DC : \uC0AC\uC77C\uB7F0\uD2B8 \uD2B8\uB799", kind: "limited", start: "2026-12-03", end: "2026-12-24T04:59:59+09:00", rate: 2, notice: 8527225 },
+  { nikkeId: 203401, name: "\uD0A4\uB9AC : \uBE14\uB77C\uC778\uB4DC \uB8E8\uB3CC\uD504", kind: "limited", start: "2026-12-10T05:00:00+09:00", end: "2026-12-31T23:59:59+09:00", rate: 2, notice: 8527225 }
+];
+
+// src/voice-actors.ts
+var tracks = ["ko", "ja", "en"];
+var normalize = (s) => s.toLowerCase().replace(/[\s·-]/g, "");
+function filterActors(actors, query, voiceLang) {
+  const q = normalize(query ?? "");
+  return actors.filter((a) => (!voiceLang || a.voiceLang === voiceLang) && (!q || Object.values(a.name).some((name) => normalize(name).includes(q))));
+}
+
+// src/snapshots.ts
+function compareSnapshots(before, after) {
+  const a = new Map(before.map((row) => [row.id, row]));
+  const b = new Map(after.map((row) => [row.id, row]));
+  const changes = [];
+  for (const id of /* @__PURE__ */ new Set([...a.keys(), ...b.keys()])) {
+    const old = a.get(id), next = b.get(id);
+    if (!old || !next) {
+      changes.push({ id, kind: old ? "removed" : "added", before: old, after: next });
+      continue;
+    }
+    const keys = Object.keys(next).filter((k) => JSON.stringify(old[k]) !== JSON.stringify(next[k]));
+    if (!keys.length) continue;
+    const pick2 = (row) => Object.fromEntries(keys.map((k) => [k, row[k]]));
+    changes.push({ id, name: next.name, kind: "modified", before: pick2(old), after: pick2(next) });
+  }
+  return changes;
+}
+function unpackSnapshot({ characters, curves }) {
+  return characters.map(({ curve, ...row }) => ({ ...row, statsPerLevel: curves[curve] }));
+}
+
 // node_modules/hono/dist/compose.js
 var compose = (middleware, onError, onNotFound) => {
   return (context, next) => {
@@ -26186,6 +26397,62 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     }
     return run(a);
   };
+  const historyPage = { limit: LIMIT, offset: OFFSET };
+  const nikkeId = number2().int().positive().optional().describe("Numeric character ID");
+  server.registerTool("list_snapshots", {
+    title: "List character snapshots",
+    description: "Recorded character data versions, newest first. Timestamps are observations, not patch dates.",
+    inputSchema: object(historyPage),
+    annotations: READ_ONLY
+  }, async (a) => call(api, "list_snapshots", `/api/snapshots${qs(a)}`));
+  server.registerTool("get_snapshot", {
+    title: "Get historical character data",
+    description: "Read numeric stats, skill values and voice credits for a version from list_snapshots.",
+    inputSchema: object({ id: string2().regex(/^\d{17}$/), nikke: nikkeId, ...historyPage }),
+    annotations: READ_ONLY
+  }, async ({ id, ...params }) => call(api, "get_snapshot", `/api/snapshots/${id}${qs(params)}`));
+  server.registerTool("compare_snapshots", {
+    title: "Compare two snapshots",
+    description: "Changed character fields between snapshot IDs. Defaults to the last two versions.",
+    inputSchema: object({ from: string2().optional(), to: string2().optional(), nikke: nikkeId, ...historyPage }),
+    annotations: READ_ONLY
+  }, async (a) => call(api, "compare_snapshots", `/api/patches${qs(a)}`));
+  server.registerTool("get_cv_history", {
+    title: "Get voice credit history",
+    description: "First observed credits and subsequent credit changes. Dates do not imply recasting dates.",
+    inputSchema: object({ id: number2().int().positive(), ...historyPage }),
+    annotations: READ_ONLY
+  }, async ({ id, ...params }) => call(api, "get_cv_history", `/api/nikkes/${id}/cv-history${qs(params)}`));
+  const voiceLang = _enum(["ko", "ja", "en"]).optional().describe("Audio track, independent of display language");
+  server.registerTool("search_voice_actors", {
+    title: "Search voice credits",
+    description: "Find actors and their characters by localized credit name or audio track. IDs identify credits, not verified people.",
+    inputSchema: object({ q: string2().optional(), voiceLang, ...historyPage }),
+    annotations: READ_ONLY
+  }, async (a) => call(api, "search_voice_actors", `/api/voice-actors${qs(a)}`));
+  server.registerTool("get_voice_actor", {
+    title: "Get a voice credit",
+    description: "Read localized names and roles by credit ID from search_voice_actors.",
+    inputSchema: object({ id: string2().min(1) }),
+    annotations: READ_ONLY
+  }, async (a) => call(api, "get_voice_actor", `/api/voice-actors/${enc(a.id)}`));
+  server.registerTool("search_recruitments", {
+    title: "Search Korean recruitment notices",
+    description: "Published character rates in percent, KST dates and official sources. Date-only starts mean after maintenance. Rerun means previously recorded here.",
+    inputSchema: object({
+      q: string2().optional(),
+      nikke: nikkeId,
+      year: number2().int().min(1e3).max(9999).optional(),
+      kind: _enum(["limited", "special", "selection"]).optional(),
+      rerun: boolean2().optional(),
+      ...historyPage
+    }),
+    annotations: READ_ONLY
+  }, async ({ rerun, ...params }) => call(
+    api,
+    "search_recruitments",
+    `/api/recruitments${qs({ ...params, rerun: rerun === void 0 ? void 0 : Number(rerun) })}`
+  ));
   server.registerTool(
     "search_nikkes",
     {
@@ -26193,6 +26460,8 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
       description: "List/search NIKKE characters by name (any language) and filters. Returns id, name, rarity, class, burst, element, weapon, corporation. Use get_nikke for skills/stats.",
       inputSchema: object({
         q: string2().optional().describe("Name substring, any language"),
+        cv: string2().optional().describe("Voice actor name"),
+        voiceLang,
         ...FILTERS,
         family: FAMILY,
         limit: LIMIT,
@@ -26206,6 +26475,8 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
       "search_nikkes",
       `/api/nikkes${qs({
         q: a.q,
+        cv: a.cv,
+        voiceLang: a.voiceLang,
         family: a.family ? 1 : void 0,
         element: a.element,
         class: a.class,
@@ -26966,6 +27237,14 @@ AI \uC5B4\uC2DC\uC2A4\uD134\uD2B8\uAC00 \uC0AC\uC6A9\uC790\uC5D0\uAC8C \uC5F0\uA
 
 // src/openapi.ts
 function buildOpenapi(pkgVersion) {
+  const historyParams = [
+    { name: "page", in: "query", schema: { type: "integer", minimum: 1 } },
+    { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 500, default: 50 } },
+    { name: "offset", in: "query", schema: { type: "integer", minimum: 0, default: 0 } }
+  ];
+  const voiceLang = { name: "voiceLang", in: "query", schema: { type: "string", enum: ["ko", "ja", "en"] }, description: "\uC74C\uC131 \uC5B8\uC5B4. lang\uC740 \uCD9C\uB825 \uC5B8\uC5B4" };
+  const characterId = { name: "nikke", in: "query", schema: { type: "integer" }, description: "\uCE90\uB9AD\uD130 ID" };
+  const historyId = { name: "id", in: "path", required: true, schema: { type: "string" } };
   const maxChapter = { name: "maxChapter", in: "query", schema: { type: "integer", minimum: 0 }, description: "\uC9C0\uC815 \uCC55\uD130\uAE4C\uC9C0\uC758 \uBA54\uC778 \uC2A4\uD1A0\uB9AC\uB9CC" };
   const localized = {
     type: "object",
@@ -27148,6 +27427,8 @@ function buildOpenapi(pkgVersion) {
           tags: ["nikkes"],
           summary: "\uCE90\uB9AD\uD130 \uBAA9\uB85D",
           parameters: [
+            voiceLang,
+            { name: "cv", in: "query", schema: { type: "string" }, description: "\uC131\uC6B0 \uC774\uB984 \uBD80\uBD84 \uC77C\uCE58" },
             { name: "q", in: "query", schema: { type: "string" }, description: "\uC774\uB984 \uAC80\uC0C9 (\uC804 \uC5B8\uC5B4 \uBD80\uBD84 \uC77C\uCE58). \uACF5\uBC31\xB7\uAD6C\uBD84\uC790\uB9CC \uC788\uC73C\uBA74 \uACB0\uACFC \uC5C6\uC74C, \uBE48 \uAC12\uC740 \uD544\uD130 \uC5C6\uC74C" },
             { name: "family", in: "query", schema: { type: "string", enum: ["1", "true"] }, description: "q\uB85C \uCC3E\uC740 \uCE90\uB9AD\uD130\uC758 \uB2E4\uB978 \uBC84\uC804(\uC6D0\uBCF8\xB7\uC774\uACA9)\uAE4C\uC9C0 \uD568\uAED8" },
             { name: "element", in: "query", schema: { type: "string" } },
@@ -27294,6 +27575,74 @@ function buildOpenapi(pkgVersion) {
             { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 60, default: 18 } }
           ],
           responses: { "200": { description: "\uCD9C\uCC98\uAC00 \uC788\uB294 \uB300\uC0AC \uD45C\uBCF8\uACFC \uBE48\uB3C4" }, "400": { description: "\uC798\uBABB\uB41C \uC870\uAC74" } }
+        }
+      },
+      "/api/snapshots": {
+        get: {
+          tags: ["nikkes"],
+          summary: "\uAD00\uCE21\uD55C \uCE90\uB9AD\uD130 \uB370\uC774\uD130 \uBC84\uC804 (\uCD5C\uC2E0\uC21C)",
+          parameters: historyParams.slice(),
+          responses: { "200": { description: "\uBC84\uC804 ID, \uC218\uC9D1 \uC2DC\uAC01, \uCE90\uB9AD\uD130 \uC218" }, "503": { description: "\uC774\uB825 \uC900\uBE44 \uC804" } }
+        }
+      },
+      "/api/snapshots/{id}": {
+        get: {
+          tags: ["nikkes"],
+          summary: "\uBC84\uC804\uBCC4 \uCE90\uB9AD\uD130 \uC2A4\uD0EF\xB7\uC2A4\uD0AC \uACC4\uC218\xB7\uC131\uC6B0",
+          parameters: [historyId, characterId, ...historyParams],
+          responses: { "200": { description: "\uD574\uB2F9 \uBC84\uC804\uC758 \uCE90\uB9AD\uD130 \uBAA9\uB85D" }, "404": { description: "\uC5C6\uB294 \uBC84\uC804" } }
+        }
+      },
+      "/api/patches": {
+        get: {
+          tags: ["nikkes"],
+          summary: "\uB450 \uBC84\uC804 \uC0AC\uC774\uC758 \uCE90\uB9AD\uD130 \uBCC0\uACBD (\uAE30\uBCF8 \uCD5C\uADFC \uB450 \uBC84\uC804)",
+          parameters: [
+            { name: "from", in: "query", schema: { type: "string" } },
+            { name: "to", in: "query", schema: { type: "string" } },
+            characterId,
+            ...historyParams
+          ],
+          responses: { "200": { description: "\uCD94\uAC00\xB7\uC0AD\uC81C\xB7\uC218\uC815 \uC804\uD6C4 \uAC12" }, "404": { description: "\uC5C6\uB294 \uBC84\uC804" } }
+        }
+      },
+      "/api/nikkes/{id}/cv-history": {
+        get: {
+          tags: ["nikkes"],
+          summary: "\uCE90\uB9AD\uD130\uBCC4 \uC131\uC6B0 \uD45C\uAE30 \uBCC0\uACBD \uC774\uB825",
+          parameters: [{ ...historyId, schema: { type: "integer" } }, ...historyParams],
+          responses: { "200": { description: "\uCCAB \uAD00\uCE21\uACFC \uBCC0\uACBD \uAE30\uB85D" }, "404": { description: "\uAE30\uB85D \uC5C6\uC74C" } }
+        }
+      },
+      "/api/voice-actors": {
+        get: {
+          tags: ["nikkes"],
+          summary: "\uB2E4\uAD6D\uC5B4 \uC131\uC6B0 \uC774\uB984\uACFC \uBC30\uC5ED \uAC80\uC0C9",
+          parameters: [{ name: "q", in: "query", schema: { type: "string" } }, voiceLang, ...historyParams],
+          responses: { "200": { description: "\uC74C\uC131 \uC5B8\uC5B4\uBCC4 \uC131\uC6B0 \uD45C\uAE30\uC640 \uBC30\uC5ED" }, "503": { description: "\uC0C9\uC778 \uC900\uBE44 \uC804" } }
+        }
+      },
+      "/api/voice-actors/{id}": {
+        get: {
+          tags: ["nikkes"],
+          summary: "\uC131\uC6B0 \uD45C\uAE30 ID\uB85C \uBC30\uC5ED \uC870\uD68C",
+          parameters: [historyId],
+          responses: { "200": { description: "\uB2E4\uAD6D\uC5B4 \uC774\uB984\uACFC \uCE90\uB9AD\uD130 \uBAA9\uB85D" }, "404": { description: "\uD45C\uAE30 \uC5C6\uC74C" } }
+        }
+      },
+      "/api/recruitments": {
+        get: {
+          tags: ["nikkes"],
+          summary: "\uD55C\uAD6D \uACF5\uC2DD \uACF5\uC9C0 \uAE30\uC900 \uBAA8\uC9D1 \uC774\uB825 (\uD655\uB960 \uB2E8\uC704 %)",
+          parameters: [
+            { name: "q", in: "query", schema: { type: "string" } },
+            characterId,
+            { name: "year", in: "query", schema: { type: "integer" }, description: "\uC2DC\uC791 \uC5F0\uB3C4 (\uD55C\uAD6D \uC2DC\uAC04)" },
+            { name: "kind", in: "query", schema: { type: "string", enum: ["special", "limited", "selection"] } },
+            { name: "rerun", in: "query", schema: { type: "boolean" }, description: "\uAC19\uC740 \uCE90\uB9AD\uD130\uC758 \uC55E\uC120 \uAE30\uB85D \uC720\uBB34" },
+            ...historyParams
+          ],
+          responses: { "200": { description: "\uCE90\uB9AD\uD130\uBCC4 \uAE30\uAC04\xB7\uD655\uB960\xB7\uADFC\uAC70 \uB9C1\uD06C" }, "400": { description: "\uC798\uBABB\uB41C \uC870\uAC74" } }
         }
       },
       "/api/changes": {
@@ -28404,6 +28753,13 @@ async function createApp(storage, options = {}) {
         "GET /api/events": "story event list \u2014 event_* scene groups; filter: q",
         "GET /api/events/:id": "event detail \u2014 episode scene list",
         "GET /api/events/:id/script": "whole event script, episode by episode ('speaker: text')",
+        "GET /api/recruitments": "Korean recruitment history by q, nikke, year, kind and rerun",
+        "GET /api/voice-actors": "voice credits by q (localized name) or voiceLang (audio track)",
+        "GET /api/voice-actors/:id": "localized credit and character roles",
+        "GET /api/snapshots": "character data versions, newest first",
+        "GET /api/snapshots/:id": "character stats, skills and credits by version; ?nikke=id",
+        "GET /api/patches": "character changes between snapshots; ?from=&to=&nikke=",
+        "GET /api/nikkes/:id/cv-history": "recorded voice credits by character ID",
         "GET /api/changes": "character and scene additions since the preceding data release",
         "GET /api/character-voice": "Korean dialogue samples, endings and addresses by speaker",
         "GET /api/lines": "dialogue search; q (text) and/or speaker, family, category; 50 per page by default",
@@ -28449,12 +28805,58 @@ async function createApp(storage, options = {}) {
       lang: "?lang=ko|en|ja|zh-TW flattens localized objects to a single string"
     })
   );
+  const seenRecruitments = /* @__PURE__ */ new Set();
+  const noticeUrl = (id) => `https://game.naver.com/lounge/nikke/board/detail/${id}`;
+  const recruitments = recruitments_default.map(({ notice, correction, ...row }) => {
+    const rerun = seenRecruitments.has(row.nikkeId);
+    seenRecruitments.add(row.nikkeId);
+    return { ...row, rerun, source: noticeUrl(notice), ...correction ? { correction: noticeUrl(correction) } : {} };
+  }).reverse();
+  app.get("/api/recruitments", (c) => {
+    const { q, nikke, year, rerun, kind } = c.req.query();
+    if (nikke !== void 0 && !/^\d+$/.test(nikke)) return c.json({ error: "invalid nikke" }, 400);
+    if (year !== void 0 && !/^\d{4}$/.test(year)) return c.json({ error: "invalid year" }, 400);
+    if (rerun !== void 0 && !["0", "1", "true", "false"].includes(rerun))
+      return c.json({ error: "invalid rerun" }, 400);
+    if (kind !== void 0 && !["limited", "special", "selection"].includes(kind))
+      return c.json({ error: "invalid kind" }, 400);
+    const ids = q ? new Set(findByName(q).map((n) => n.id)) : void 0;
+    return paged(c, "recruitments", recruitments.filter((r) => (!q || norm(r.name).includes(norm(q)) || ids?.has(r.nikkeId)) && (!nikke || r.nikkeId === Number(nikke)) && (!year || r.start.startsWith(year)) && (!kind || r.kind === kind) && (rerun === void 0 || r.rerun === truthy(rerun))));
+  });
+  const actors = lazyIndex("voice-actors.json");
+  const actorView = ({ characterIds, ...actor }) => ({
+    ...actor,
+    characters: characterIds.map((id) => ({ id, name: byId.get(id)?.name }))
+  });
+  app.get("/api/voice-actors", async (c) => {
+    const { q, voiceLang } = c.req.query();
+    if (voiceLang !== void 0 && !tracks.some((track) => track === voiceLang))
+      return c.json({ error: "invalid voiceLang" }, 400);
+    const index = await actors().catch(() => null);
+    if (!index) return c.json({ error: "voice actor index unavailable" }, 503);
+    return paged(c, "voiceActors", filterActors(index, q, voiceLang).map(actorView));
+  });
+  app.get("/api/voice-actors/:id", async (c) => {
+    const index = await actors().catch(() => null);
+    if (!index) return c.json({ error: "voice actor index unavailable" }, 503);
+    const actor = index.find((a) => a.id === c.req.param("id"));
+    return actor ? c.json(actorView(actor)) : c.json({ error: "not found" }, 404);
+  });
   app.get("/api/nikkes", async (c) => {
     const { q, element, class: cls, burst, corporation, weapon, rarity, limit, offset } = c.req.query();
     let list = characters;
     if (q) list = findByName(q);
     if (q && truthy(c.req.query("family"))) {
       list = [...new Set(list.map((n2) => families.of(n2)))].flatMap((f) => f.members);
+    }
+    const { cv, voiceLang } = c.req.query();
+    if (cv || voiceLang !== void 0) {
+      if (voiceLang !== void 0 && !tracks.some((track) => track === voiceLang))
+        return c.json({ error: "invalid voiceLang" }, 400);
+      const index = await actors().catch(() => null);
+      if (!index) return c.json({ error: "voice actor index unavailable" }, 503);
+      const ids = new Set(filterActors(index, cv, voiceLang).flatMap((a) => a.characterIds));
+      list = list.filter((n2) => ids.has(n2.id));
     }
     const n = (v) => v?.toLowerCase();
     if (element) list = list.filter((x) => n(x.element ?? void 0) === n(element));
@@ -28789,6 +29191,52 @@ async function createApp(storage, options = {}) {
     }
     return result2;
   }
+  const snapshotIndex = memo3(() => storage.readJson("snapshots/index.json"));
+  const readSnapshot = async (id) => unpackSnapshot(await storage.readJson(`snapshots/${id}.json`));
+  function paged(c, key2, rows, meta2 = {}) {
+    const pg = pageQuery(c, rows.length);
+    if ("error" in pg) return c.json({ error: pg.error }, 400);
+    const limit = c.req.query("limit") || pg.page ? pg.lim : 50;
+    return c.json({ ...meta2, count: rows.length, offset: pg.off, [key2]: rows.slice(pg.off, pg.off + limit) });
+  }
+  app.get("/api/snapshots", async (c) => {
+    const index = await snapshotIndex().catch(() => null);
+    if (!index) return c.json({ error: "snapshot index unavailable" }, 503);
+    return paged(c, "snapshots", index.snapshots);
+  });
+  app.get("/api/snapshots/:id", async (c) => {
+    const index = await snapshotIndex().catch(() => null);
+    if (!index) return c.json({ error: "snapshot index unavailable" }, 503);
+    const meta2 = index.snapshots.find((s) => s.id === c.req.param("id"));
+    if (!meta2) return c.json({ error: "unknown snapshot" }, 404);
+    const nikke = c.req.query("nikke");
+    if (nikke !== void 0 && !/^\d+$/.test(nikke)) return c.json({ error: "invalid nikke" }, 400);
+    const rows = await readSnapshot(meta2.id);
+    return paged(c, "characters", nikke ? rows.filter((r) => r.id === Number(nikke)) : rows, meta2);
+  });
+  app.get("/api/patches", async (c) => {
+    const index = await snapshotIndex().catch(() => null);
+    if (!index) return c.json({ error: "snapshot index unavailable" }, 503);
+    const { to = index.snapshots[0]?.id, nikke } = c.req.query();
+    const pos = index.snapshots.findIndex((s) => s.id === to);
+    const from = c.req.query("from") ?? index.snapshots[pos + 1]?.id;
+    if (pos < 0 || from !== void 0 && !index.snapshots.some((s) => s.id === from))
+      return c.json({ error: "unknown snapshot" }, 404);
+    if (nikke !== void 0 && !/^\d+$/.test(nikke)) return c.json({ error: "invalid nikke" }, 400);
+    if (!from || from === to) return paged(c, "changes", [], { from: from ?? null, to });
+    const [a, b] = await Promise.all([readSnapshot(from), readSnapshot(to)]);
+    const filter = (r) => !nikke || r.id === Number(nikke);
+    return paged(c, "changes", compareSnapshots(a.filter(filter), b.filter(filter)), { from, to });
+  });
+  app.get("/api/nikkes/:id/cv-history", async (c) => {
+    const id = c.req.param("id");
+    if (!/^\d+$/.test(id)) return c.json({ error: "numeric character id required" }, 400);
+    const index = await snapshotIndex().catch(() => null);
+    if (!index) return c.json({ error: "snapshot index unavailable" }, 503);
+    const rows = index.credits[id];
+    if (!rows) return c.json({ error: "not found" }, 404);
+    return paged(c, "history", rows, { id: Number(id) });
+  });
   app.get("/api/changes", async (c) => {
     const data = await storage.readJson("changes.json").catch(() => null);
     if (!data || data.to !== characterData.syncedAt)
@@ -30160,7 +30608,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "68128625da25";
+var BUILD_ID = false ? void 0 : "46221509d87b";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
@@ -30490,7 +30938,14 @@ var ALLOWED_PARAMS = /* @__PURE__ */ new Set([
   "radius",
   "maxChapter",
   "exactSpeaker",
-  "withSpeaker"
+  "withSpeaker",
+  "from",
+  "to",
+  "voiceLang",
+  "cv",
+  "year",
+  "kind",
+  "rerun"
 ]);
 var inflight = /* @__PURE__ */ new Map();
 var pathGroup = (pathname) => pathname.split("/").slice(0, 3).join("/") || "/";

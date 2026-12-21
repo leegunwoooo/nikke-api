@@ -161,6 +161,11 @@ curl -X POST https://nikke-api.pages.dev/mcp \
 | `read_event` | 이벤트 하나의 대본 전체를 에피소드 순서대로 (`화자: 대사`). 요약·다시 들려주기용. 긴 이벤트는 여러 페이지로 오니 `truncated.nextOffset`으로 이어 받습니다 |
 | `search_lines` | 한 줄당 한 건. `exactSpeaker`로 이격 제외, `withSpeaker`로 같은 씬의 다른 화자 지정. 화자와 문장부호 검색 가능 |
 | `get_character_voice` | 한국어 `speaker`의 씬별 표본, 호칭·말끝 빈도 추정. `family` 기본 false. `withSpeaker`는 바로 앞 줄 화자 |
+| `list_snapshots` / `get_snapshot` | 관측 버전 목록과 캐릭터별 수치. 목록의 문자열 `id`와 숫자 `nikke` 사용 |
+| `compare_snapshots` | `from`·`to` 버전 사이의 변경 필드. 기본 최근 두 버전 |
+| `search_voice_actors` / `get_voice_actor` | 원본 다국어 표기 검색과 배역 목록. `search_nikkes`에서도 `cv`와 음성 언어 `voiceLang` 사용 가능 |
+| `get_cv_history` | 캐릭터 숫자 ID별 첫 관측과 성우 표기 변경. 실제 교체 여부는 별도 확인 |
+| `search_recruitments` | 한국 공지의 기간·캐릭터별 확률(%)·출처. `year`는 시작 연도, `rerun`은 수록된 앞선 기록 기준 |
 | `get_data_changes` | 직전 배포 이후 신규 캐릭터·씬·추가 대사 수. `limit`·`offset` 지원 |
 | `nikke_appearances` | 캐릭터가 나오는 씬과 이벤트를 대사 수 순으로 |
 | `compare_nikkes` | 2–4명의 프로필·스킬을 한 번에 (이름이 정확히 맞는 캐릭터 우선) |

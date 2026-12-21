@@ -120,6 +120,11 @@ GET /api/user/<blablaid>/nikke/아니스               # 부분 일치 → 매�
 | `GET /api/scenes` | 씬 목록 — `?category=`(`main`/`event`/`sudden`/`attractive`/`favorite`/`library`) `?nikke=` `?q=` `?limit=`/`?offset=`/`?page=` |
 | `GET /api/scenes/:groupId` | 씬 대본과 음성. `offset`·`limit`으로 이어 읽거나 `around`·`radius`로 앞뒤 문맥 조회 |
 | `GET /api/character-voice` | 화자별 대사 표본·호칭·말끝 빈도. [예시](API.md#get-apicharacter-voice) |
+| `GET /api/snapshots` · `/api/snapshots/:id` | 수집 버전과 당시의 캐릭터 스탯·스킬 수치 |
+| `GET /api/patches` | 두 버전의 추가·삭제·수정 전후 값 (`from`, `to`, `nikke`) |
+| `GET /api/voice-actors` · `/api/voice-actors/:id` | 성우 표기와 배역. `/api/nikkes?cv=김보나&voiceLang=ko`로 역검색 |
+| `GET /api/nikkes/:id/cv-history` | 수집 시점별 성우 표기 변경 |
+| `GET /api/recruitments` | [한국 공식 라운지](https://game.naver.com/lounge/nikke/board/48) 공지에서 확인한 모집 기간·확률·재등장과 출처 |
 | `GET /api/changes` | 직전 데이터 배포와 비교한 신규 캐릭터·씬·추가 대사 수 |
 | `GET /api/lines` | 대사 검색. `q` 또는 `speaker` 필수. `exactSpeaker`·`withSpeaker`·`maxChapter`·`category`·`family` `?limit=`(기본 50, 최대 500)/`?offset=`/`?page=` |
 | `GET /api/nikkes/:id/appearances` | 캐릭터 등장 씬 — 대사 많은 순, 이벤트별 롤업 포함, `?category=` |
