@@ -33,3 +33,14 @@ test("snapshot migration, CV changes, no-op updates and rollback", async t => {
   assert.equal((await app.request("/api/snapshots/unknown")).status, 404);
   assert.equal((await app.request("/api/patches?nikke=x")).status, 400);
 });
+
+test("a mismatched archive anchor aborts instead of fabricating history", async t => {
+  const { backfill } = await import("../scripts/backfill.js");
+  const dir = await mkdtemp(join(tmpdir(), "nikke-archive-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const id = "20261221002730256";
+  const index = { snapshots: [{ id, syncedAt: "2026-12-21T00:27:30.256Z", count: 209 }], credits: {} };
+  await writeFile(join(dir, id + ".json"), JSON.stringify({ characters: [], curves: [] }));
+  await assert.rejects(backfill(dir, index), /checksum mismatch/);
+  assert.equal(index.snapshots.length, 1);
+});

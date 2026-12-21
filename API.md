@@ -11,6 +11,8 @@
 
 ## 목차
 
+- [전투 원본과 내부 테이블](#전투-원본과-내부-테이블)
+
 - [GET /api/nikkes](#get-apinikkes) — 캐릭터 목록
 - [GET /api/nikkes/:id](#get-apinikkesid) — 캐릭터 상세
 - [GET /api/nikkes/:id/burst](#get-apinikkesidburst) — 버스트 컷신
@@ -66,6 +68,63 @@
 - [에러 응답](#에러-응답)
 
 ---
+
+## 전투 원본과 내부 테이블
+
+라피의 버스트 계수를 찾으려면 먼저 `GET /api/nikkes/201001/raw`에서 `ulti_skill_id`를 읽습니다.
+`GET /api/skills/1010301`의 `skill_value_data`에서 첫 항목은 `Percent`와 `32886`입니다.
+`GET /api/meta/units`의 변환 규칙을 적용하면 328.86%입니다.
+`GET /api/skills/1010301/references`는 이 스킬을 참조하는 캐릭터·소장품과 슬롯을 반환합니다.
+
+목록은 `{count, offset, rows}` 형식입니다. `limit`은 기본 50, 최대 500이며 `offset`은 0부터, `page`는 1부터 시작합니다.
+필터는 원본 값과 대소문자까지 일치해야 하며 여러 조건을 함께 쓰면 모두 적용합니다.
+목록과 상세에서 `?fields=id,skill_type`으로 필드를 고를 수 있습니다. 경로의 캐릭터 ID는 도감의 숫자 ID입니다.
+
+| 경로 | 응답 | 필터 |
+|---|---|---|
+| `GET /api/skills` | 스킬 원본 계수와 발동 설정 | `id`, `characterId`, `favoriteId`, `group_id`, `functionId` |
+| `GET /api/skills/:id` | 스킬 내부 설정 상세 | — |
+| `GET /api/skills/:id/references` | 스킬을 참조하는 캐릭터와 소장품 | — |
+| `GET /api/effects` | 기본 스킬 ID별 효과 묶음 | `id`, `characterId`, `favoriteId`, `functionId`, `functionType`, `buff`, `level` |
+| `GET /api/skills/:id/effects` | 기본 스킬 ID의 효과 정의 | `level` |
+| `GET /api/shots` | 무기 발사 설정 | `id`, `characterId`, `weapon_type`, `functionId` |
+| `GET /api/shots/:id` | 발사 설정 상세 | — |
+| `GET /api/elements` | 속성 코드와 약점 관계 | `id`, `element` |
+| `GET /api/nikkes/:id/raw` | 캐릭터 원본 수치와 식별자 | — |
+| `GET /api/towers` | 타워별 층수와 권장 전투력 | `tower_type`, `floor`, `stage_id` |
+| `GET /api/materials` | 강화 재료와 스페어 바디 | `id`, `item_type`, `item_rare` |
+| `GET /api/level-costs` | 레벨별 성장 비용 | `type`, `level` |
+| `GET /api/recycle-research` | 리사이클 룸 연구 효과 | `id`, `recycle_type`, `recycle_sub_type` |
+| `GET /api/expressions` | 표정 애니메이션과 적용 예외 | `animation_name`, `name` |
+| `GET /api/nikkes/:id/variants` | 등급·돌파·코어별 내부 ID | `grade`, `core` |
+| `GET /api/squads` | 스쿼드와 소속 캐릭터 | `id`, `characterId`, `squad` |
+| `GET /api/ids` | 캐릭터 ID 대응표 | `characterId`, `resource_id`, `name_code`, `variantId`, `speaker` |
+| `GET /api/speakers` | 공개 씬의 화자 키와 리소스 ID | `speaker`, `resource_id`, `characterId` |
+| `GET /api/meta/schema` | 데이터 구조와 자료형 | — |
+| `GET /api/meta/enums` | 관측된 열거형 값 | — |
+| `GET /api/meta/units` | 원본 수치 단위와 변환 규칙 | — |
+| `GET /api/meta/sources` | 데이터 출처와 빌드 시각 | — |
+| `GET /api/meta/references` | 테이블 간 참조 관계 | — |
+| `GET /api/meta/manifest` | 데이터 버전과 체크섬 | — |
+
+### 효과 정의
+
+`GET /api/skills/2010101/effects?level=10`은 라피 1번 스킬의 10레벨 원본 레코드 `levelSkillId=2010110`을 찾습니다. `level`은 1~10이며 기본 1입니다. 스킬마다 최대 레벨이 다릅니다. `id`는 기본 스킬 ID, `table`은 연결된 원본 테이블입니다.
+
+- `triggers`에 발동 단계별 참조 ID가 있고 `functions`에는 직접 연결된 효과와 `ConnectedFunction`으로 이어지는 효과가 각각 한 번씩 들어갑니다. 참조 0은 제외합니다. `missing`은 정의가 없는 참조 ID입니다. 빈 효과 배열만으로 직접 공격이 없다고 판단할 수 없습니다.
+- `GET /api/effects?characterId=201001&functionType=1&buff=0`은 같은 효과 레코드가 두 조건을 모두 충족하는 스킬을 찾습니다. 선택한 스킬에 속한 다른 효과도 응답에 포함합니다. `FunctionType`, `Buff`, `FunctionTarget`, `TimingTriggerType` 등은 원본 숫자 코드입니다. `DescriptionLocalkey`는 원본 설명 키이며 비어 있을 수 있습니다. `FunctionValue`가 가리키는 추가 동작은 추론하지 않습니다.
+- [SkyXMoon/NikkeAssets 글로벌 테이블](https://github.com/SkyXMoon/NikkeAssets/tree/51c01a56d9c3a2962e77f1adf3e582256492c8cf/global/staticdata/json) 버전은 `sourceVersion`, 고정 커밋은 `/api/meta/sources`의 `effects.revision`에서 확인합니다. 수집 시각과 효과 자료의 버전은 다를 수 있습니다.
+
+### 수집 버전과 출처
+
+과거 버전은 파일을 공유하므로 `/api/meta/manifest`의 버전 ID를 쿼리에 사용하세요. 서버는 과거 수집본의 파일을 읽을 때 해당 버전의 SHA-256과 대조합니다. 검증에 실패하면 503을 반환합니다.
+
+- BlablaLink 한국어 공개 자료에서 수치·식별자·일부 명칭만 추립니다. `raw`는 캐릭터별 원본 단위를 유지합니다. `source_id`는 원본 ID, `id`는 도감 ID입니다.
+- `/api/meta/manifest`의 `snapshot`과 `history`에서 버전 문자열을 고른 뒤 위 경로에 `?snapshot=...`을 붙입니다. 예를 들어 서로 다른 두 버전의 `files.skills.sha256`을 비교하면 스킬 파일이 바뀌었는지 알 수 있습니다. 체크섬은 페이지로 자르기 전 JSON 파일의 SHA-256입니다.
+- `syncedAt`은 해당 버전을 처음 빌드한 시각입니다. 목록은 최신순이며 직전 버전과 내용이 같으면 새 버전을 만들지 않습니다. 이 버전은 캐릭터 스탯·스킬·성우를 추적하는 `/api/snapshots`와 별도로 누적됩니다.
+- 스킬별로 원본에 있는 필드가 다릅니다. `description_value_list`는 설명에 들어가는 값이며 `*_function_id_list`는 효과 참조입니다. `/api/skills?functionId=101030101`로 효과 ID가 있는 스킬을 역조회합니다. 0은 제외합니다. 레벨별 효과 정의는 `/api/effects`에서 조회합니다. `/api/meta/enums`는 수집본에서 관측한 분류 값입니다.
+- `/api/ids?variantId=201001`로 등급별 ID를 도감 ID에 연결하고 `/api/speakers?speaker=rapi`로 공개 씬의 화자 키를 찾습니다. `characterIds`는 같은 리소스를 쓰는 후보입니다. 빈 배열만으로 NPC 여부를 판단할 수 없습니다.
+- 잘못된 형식은 400, 없는 상세 ID·버전은 404, 데이터 배포 전이나 파일 읽기 실패는 503입니다.
 
 ## GET /api/nikkes
 
@@ -744,7 +803,7 @@ GET /api/events/event_BunnyX777/script?limit=1
 
 ## GET /api/snapshots
 
-`snapshots`는 최신순이며 각 항목에 버전 문자열 `id`, 관측 시각 `syncedAt`(UTC), 캐릭터 수 `count`가 있습니다. 버전은 공식 패치 번호와 다릅니다. 첫 데이터 갱신 때 이전 배포본을 기준으로 시작하며 추적 값이 같으면 새 버전을 만들지 않습니다. 과거 모든 패치를 소급하지 않습니다.
+`snapshots`는 최신순이며 각 항목에 버전 문자열 `id`, 관측 시각 `syncedAt`(UTC), 캐릭터 수 `count`가 있습니다. 버전은 공식 패치 번호와 다릅니다. 2026-10-30부터 남아 있는 빌드를 대조해 복원했습니다. `observedAt`은 검증한 보관본의 관측 시각 목록이며 추적 값이 같으면 새 버전을 만들지 않습니다. 과거 모든 패치를 소급하지 않습니다.
 
 - `GET /api/snapshots/:id?nikke=201001`은 해당 버전의 캐릭터 기본 정보, 전투 수치, 레벨별 스탯, 스킬 ID·계수·쿨타임, 음성별 성우 표기를 반환합니다. 원본 대사와 미디어는 저장하지 않습니다.
 - `GET /api/patches?from=<이전 ID>&to=<이후 ID>&nikke=201001`은 캐릭터별 `added`, `removed`, `modified`를 반환합니다. 수정은 바뀐 필드의 `before`와 `after`만 담습니다. 기본은 최근 두 버전이고 대상 버전보다 앞선 이력이 없으면 `from: null`과 빈 목록이 옵니다.

@@ -4,6 +4,99 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
+// src/catalog.ts
+function route(file, summary, filters = [], scope = "list", path2 = file) {
+  return { path: "/api/" + path2, file, summary, filters, scope };
+}
+var meta = (name, summary) => route("meta/" + name, summary, [], "meta");
+var catalogRoutes = [
+  route("skills", "\uC2A4\uD0AC \uC6D0\uBCF8 \uACC4\uC218\uC640 \uBC1C\uB3D9 \uC124\uC815", ["id", "characterId", "favoriteId", "group_id", "functionId"]),
+  route("skills", "\uC2A4\uD0AC \uB0B4\uBD80 \uC124\uC815 \uC0C1\uC138", [], "detail", "skills/:id"),
+  route("skills", "\uC2A4\uD0AC\uC744 \uCC38\uC870\uD558\uB294 \uCE90\uB9AD\uD130\uC640 \uC18C\uC7A5\uD488", [], "references", "skills/:id/references"),
+  route("effects", "\uC218\uC9D1 \uBC84\uC804\uBCC4 \uC2A4\uD0AC \uD6A8\uACFC\uC640 \uBC1C\uB3D9 \uC870\uAC74", ["id", "characterId", "favoriteId", "functionId", "functionType", "buff", "level"]),
+  route("effects", "\uAE30\uBCF8 \uC2A4\uD0AC ID\uC758 \uB808\uBCA8\uBCC4 \uD6A8\uACFC \uC815\uC758", ["level"], "detail", "skills/:id/effects"),
+  route("shots", "\uBB34\uAE30 \uBC1C\uC0AC \uC124\uC815", ["id", "characterId", "weapon_type", "functionId"]),
+  route("shots", "\uBC1C\uC0AC \uC124\uC815 \uC0C1\uC138", [], "detail", "shots/:id"),
+  route("elements", "\uC18D\uC131 \uCF54\uB4DC\uC640 \uC57D\uC810 \uAD00\uACC4", ["id", "element"]),
+  route("raw", "\uCE90\uB9AD\uD130 \uC6D0\uBCF8 \uC218\uCE58\uC640 \uC2DD\uBCC4\uC790", [], "detail", "nikkes/:id/raw"),
+  route("towers", "\uD0C0\uC6CC\uBCC4 \uCE35\uC218\uC640 \uAD8C\uC7A5 \uC804\uD22C\uB825", ["tower_type", "floor", "stage_id"]),
+  route("materials", "\uAC15\uD654 \uC7AC\uB8CC\uC640 \uC2A4\uD398\uC5B4 \uBC14\uB514", ["id", "item_type", "item_rare"]),
+  route("level-costs", "\uB808\uBCA8\uBCC4 \uC131\uC7A5 \uBE44\uC6A9", ["type", "level"]),
+  route("recycle-research", "\uB9AC\uC0AC\uC774\uD074 \uB8F8 \uC5F0\uAD6C \uD6A8\uACFC", ["id", "recycle_type", "recycle_sub_type"]),
+  route("expressions", "\uD45C\uC815 \uC560\uB2C8\uBA54\uC774\uC158\uACFC \uC801\uC6A9 \uC608\uC678", ["animation_name", "name"]),
+  route("variants", "\uB4F1\uAE09\xB7\uB3CC\uD30C\xB7\uCF54\uC5B4\uBCC4 \uB0B4\uBD80 ID", ["grade", "core"], "variants", "nikkes/:id/variants"),
+  route("squads", "\uC2A4\uCFFC\uB4DC\uC640 \uC18C\uC18D \uCE90\uB9AD\uD130", ["id", "characterId", "squad"]),
+  route("ids", "\uCE90\uB9AD\uD130 ID \uB300\uC751\uD45C", ["characterId", "resource_id", "name_code", "variantId", "speaker"]),
+  route("speakers", "\uACF5\uAC1C \uC52C\uC758 \uD654\uC790 \uD0A4\uC640 \uB9AC\uC18C\uC2A4 ID", ["speaker", "resource_id", "characterId"]),
+  meta("schema", "\uB370\uC774\uD130 \uAD6C\uC870\uC640 \uC790\uB8CC\uD615"),
+  meta("enums", "\uAD00\uCE21\uB41C \uC5F4\uAC70\uD615 \uAC12"),
+  meta("units", "\uC6D0\uBCF8 \uC218\uCE58 \uB2E8\uC704\uC640 \uBCC0\uD658 \uADDC\uCE59"),
+  meta("sources", "\uB370\uC774\uD130 \uCD9C\uCC98\uC640 \uBE4C\uB4DC \uC2DC\uAC01"),
+  meta("references", "\uD14C\uC774\uBE14 \uAC04 \uCC38\uC870 \uAD00\uACC4"),
+  meta("manifest", "\uB370\uC774\uD130 \uBC84\uC804\uACFC \uCCB4\uD06C\uC12C")
+];
+var numeric = /* @__PURE__ */ new Set([
+  "id",
+  "functionId",
+  "functionType",
+  "buff",
+  "characterId",
+  "favoriteId",
+  "variantId",
+  "group_id",
+  "resource_id",
+  "name_code",
+  "grade",
+  "core",
+  "floor",
+  "stage_id",
+  "level"
+]);
+function filterCatalog(filters, rows, query) {
+  for (const key2 of filters) {
+    const value = query[key2]?.trim();
+    if (value === void 0) continue;
+    if (!value || numeric.has(key2) && (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))))
+      return "invalid " + key2;
+    rows = rows.filter((row) => {
+      if (Array.isArray(row.functions) && ["functionId", "functionType", "buff"].includes(key2))
+        return row.functions.some((fn) => (query.functionId === void 0 || fn.Id === Number(query.functionId)) && (query.functionType === void 0 || fn.FunctionType === Number(query.functionType)) && (query.buff === void 0 || fn.Buff === Number(query.buff)));
+      if (key2 === "functionId")
+        return Number(value) > 0 && Object.entries(row).some(([field, ids]) => field.endsWith("_function_id_list") && Array.isArray(ids) && ids.includes(Number(value)));
+      if ((key2 === "characterId" || key2 === "favoriteId") && Array.isArray(row.references))
+        return row.references.some((ref) => ref[key2] === Number(value) && (query.characterId === void 0 || ref.characterId === Number(query.characterId)) && (query.favoriteId === void 0 || ref.favoriteId === Number(query.favoriteId)));
+      if (key2 === "characterId" && Array.isArray(row.characterIds)) return row.characterIds.includes(Number(value));
+      if (key2 === "variantId" && Array.isArray(row.variant_ids)) return row.variant_ids.includes(Number(value));
+      if (key2 === "speaker" && Array.isArray(row.scene_ids)) return row.scene_ids.includes(value);
+      return row[key2] === (numeric.has(key2) ? Number(value) : value);
+    });
+  }
+  return rows;
+}
+function catalogPaths(pagination) {
+  return Object.fromEntries(catalogRoutes.map(({ path: path2, file, summary, scope, filters }) => {
+    const paged = scope !== "detail" && scope !== "meta";
+    const parameters = [
+      ...path2.includes(":id") ? [{ name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 } }] : [],
+      { name: "snapshot", in: "query", schema: { type: "string", pattern: "^[0-9]{17}$" }, description: "/api/meta/manifest\uC758 \uC218\uC9D1 \uBC84\uC804" },
+      ...filters.map((name) => ({
+        name,
+        in: "query",
+        schema: file === "effects" && name === "level" ? { type: "integer", minimum: 1, maximum: 10, default: 1 } : numeric.has(name) ? { type: "integer", minimum: 0 } : { type: "string" }
+      })),
+      ...scope === "meta" ? [] : [{ name: "fields", in: "query", schema: { type: "string" } }],
+      ...paged ? pagination : []
+    ];
+    const responses = {
+      200: { description: paged ? "\uBAA9\uB85D (count, offset, rows)" : summary },
+      400: { description: "\uC798\uBABB\uB41C \uC694\uCCAD" },
+      404: { description: "ID \uB610\uB294 \uC218\uC9D1 \uBC84\uC804 \uC5C6\uC74C" },
+      503: { description: "\uB370\uC774\uD130 \uC900\uBE44 \uC804" }
+    };
+    return [path2.replace(":id", "{id}"), { get: { tags: ["catalog"], summary, parameters, responses } }];
+  }));
+}
+
 // node_modules/hono/dist/utils/url.js
 var splitPath = (path2) => {
   const paths = path2.split("/");
@@ -209,6 +302,9 @@ var getQueryParams = (url2, key2) => {
   return _getQueryParam(url2, key2, true);
 };
 var decodeURIComponent_ = decodeURIComponent;
+
+// src/factory.ts
+import { createHash as createHash2 } from "node:crypto";
 
 // content/recruitments.json
 var recruitments_default = [
@@ -838,7 +934,7 @@ var HonoRequest = class {
    * ```
    */
   get matchedRoutes() {
-    return this.#matchResult[0].map(([[, route]]) => route);
+    return this.#matchResult[0].map(([[, route2]]) => route2);
   }
   /**
    * `routePath()` can retrieve the path registered within the handler
@@ -857,7 +953,7 @@ var HonoRequest = class {
    * ```
    */
   get routePath() {
-    return this.#matchResult[0].map(([[, route]]) => route)[this.routeIndex].path;
+    return this.#matchResult[0].map(([[, route2]]) => route2)[this.routeIndex].path;
   }
 };
 
@@ -13061,10 +13157,10 @@ var $ZodRegistry = class {
     this._idmap = /* @__PURE__ */ new Map();
   }
   add(schema, ..._meta) {
-    const meta2 = _meta[0];
-    this._map.set(schema, meta2);
-    if (meta2 && typeof meta2 === "object" && "id" in meta2) {
-      this._idmap.set(meta2.id, schema);
+    const meta3 = _meta[0];
+    this._map.set(schema, meta3);
+    if (meta3 && typeof meta3 === "object" && "id" in meta3) {
+      this._idmap.set(meta3.id, schema);
     }
     return this;
   }
@@ -13074,9 +13170,9 @@ var $ZodRegistry = class {
     return this;
   }
   remove(schema) {
-    const meta2 = this._map.get(schema);
-    if (meta2 && typeof meta2 === "object" && "id" in meta2) {
-      this._idmap.delete(meta2.id);
+    const meta3 = this._map.get(schema);
+    if (meta3 && typeof meta3 === "object" && "id" in meta3) {
+      this._idmap.delete(meta3.id);
     }
     this._map.delete(schema);
     return this;
@@ -13742,9 +13838,9 @@ function processSchema(schema, ctx, _params = { path: [], schemaPath: [] }) {
       ctx.seen.get(parent).isParent = true;
     }
   }
-  const meta2 = ctx.metadataRegistry.get(schema);
-  if (meta2)
-    assignProps(result2.schema, meta2);
+  const meta3 = ctx.metadataRegistry.get(schema);
+  if (meta3)
+    assignProps(result2.schema, meta3);
   if (ctx.io === "input" && isTransforming(schema)) {
     delete result2.schema.examples;
     delete result2.schema.default;
@@ -15025,8 +15121,8 @@ var ZodType = /* @__PURE__ */ $constructor("ZodType", (inst, def) => {
   brand() {
     return this;
   },
-  register(reg, meta2) {
-    reg.add(this, meta2);
+  register(reg, meta3) {
+    reg.add(this, meta3);
     return this;
   },
   refine(check, params) {
@@ -19516,17 +19612,17 @@ function isPlainObject$5(value) {
 }
 function stampServerInfoMeta(result2, serverInfo) {
   if (serverInfo === void 0) return result2;
-  const meta2 = result2["_meta"];
-  if (meta2 === void 0) return {
+  const meta3 = result2["_meta"];
+  if (meta3 === void 0) return {
     ...result2,
     _meta: { [SERVER_INFO_META_KEY]: serverInfo }
   };
-  if (!isPlainObject$5(meta2)) return result2;
-  if (meta2[SERVER_INFO_META_KEY] !== void 0) return result2;
+  if (!isPlainObject$5(meta3)) return result2;
+  if (meta3[SERVER_INFO_META_KEY] !== void 0) return result2;
   return {
     ...result2,
     _meta: {
-      ...meta2,
+      ...meta3,
       [SERVER_INFO_META_KEY]: serverInfo
     }
   };
@@ -19692,13 +19788,13 @@ var rev2026Codec = {
       ...material.logLevel !== void 0 && { [LOG_LEVEL_META_KEY]: material.logLevel }
     };
   },
-  validateEnvelopeMeta(meta2) {
+  validateEnvelopeMeta(meta3) {
     const issues = [];
-    for (const key2 of REQUIRED_ENVELOPE_KEYS) if (!(key2 in meta2)) issues.push({
+    for (const key2 of REQUIRED_ENVELOPE_KEYS) if (!(key2 in meta3)) issues.push({
       key: key2,
       problem: "missing"
     });
-    const parsed = buildSchemas2026().RequestMetaEnvelopeSchema.safeParse(meta2);
+    const parsed = buildSchemas2026().RequestMetaEnvelopeSchema.safeParse(meta3);
     if (!parsed.success) for (const issue2 of parsed.error.issues) {
       const path2 = issue2.path.map(String);
       const key2 = path2.length > 0 ? path2.join(".") : "_meta";
@@ -19737,7 +19833,7 @@ var rev2026Codec = {
       const inputRequests = isPlainObject$4(rawInputRequests) ? rawInputRequests : {};
       const requestState = raw2["requestState"];
       const metaParse = raw2["_meta"] === void 0 ? void 0 : buildSchemas2026().ResultMetaSchema.safeParse(raw2["_meta"]);
-      const meta2 = metaParse?.success ? metaParse.data : void 0;
+      const meta3 = metaParse?.success ? metaParse.data : void 0;
       if (Object.keys(inputRequests).length === 0 && typeof requestState !== "string") return {
         kind: "invalid",
         error: new SdkError(SdkErrorCode.InvalidResult, `Invalid result for ${method}: input_required carries neither inputRequests nor requestState (every input_required result must include at least one of the two)`, {
@@ -19749,7 +19845,7 @@ var rev2026Codec = {
         kind: "input_required",
         inputRequests,
         ...typeof requestState === "string" && { requestState },
-        ...meta2 !== void 0 && { _meta: meta2 }
+        ...meta3 !== void 0 && { _meta: meta3 }
       };
     }
     if (rawResultType !== "complete") return {
@@ -19825,19 +19921,19 @@ function isPlainObject$3(value) {
 }
 function requestMetaOf(params) {
   if (!isPlainObject$3(params)) return void 0;
-  const meta2 = params["_meta"];
-  return isPlainObject$3(meta2) ? meta2 : void 0;
+  const meta3 = params["_meta"];
+  return isPlainObject$3(meta3) ? meta3 : void 0;
 }
 function hasEnvelopeClaim(params) {
-  const meta2 = requestMetaOf(params);
-  return meta2 !== void 0 && PROTOCOL_VERSION_META_KEY in meta2;
+  const meta3 = requestMetaOf(params);
+  return meta3 !== void 0 && PROTOCOL_VERSION_META_KEY in meta3;
 }
 function envelopeClaimVersion(params) {
   const value = requestMetaOf(params)?.[PROTOCOL_VERSION_META_KEY];
   return typeof value === "string" ? value : void 0;
 }
-function validateEnvelopeMeta(meta2) {
-  return codecForVersion(MODERN_WIRE_REVISION).validateEnvelopeMeta(meta2);
+function validateEnvelopeMeta(meta3) {
+  return codecForVersion(MODERN_WIRE_REVISION).validateEnvelopeMeta(meta3);
 }
 var schemas_exports2 = /* @__PURE__ */ __exportAll({
   AnnotationsSchema: () => AnnotationsSchema,
@@ -20320,15 +20416,15 @@ function stripHttpOws(value) {
   }
   return start === 0 && end === value.length ? value : value.slice(start, end);
 }
-function validateStandardRequestHeaders(request, route) {
-  if (route.messageKind !== "request") return;
-  const method = route.message.method;
+function validateStandardRequestHeaders(request, route2) {
+  if (route2.messageKind !== "request") return;
+  const method = route2.message.method;
   if (request.protocolVersionHeader === void 0) {
-    const claimed = route.classification.revision;
+    const claimed = route2.classification.revision;
     return crossCheckMismatch("version-header-missing", "(missing)", claimed === void 0 ? "the body carries a modern per-request envelope but the required MCP-Protocol-Version header is absent" : `the body envelope names protocol version ${claimed} but the required MCP-Protocol-Version header is absent`, "standard-header-validation");
   }
   if (request.mcpMethodHeader === void 0) return crossCheckMismatch("method-header-missing", "(missing)", `the body names method ${method} but the required Mcp-Method header is absent`, "standard-header-validation");
-  const source = mcpNameSource(method, route.message.params);
+  const source = mcpNameSource(method, route2.message.params);
   if (source === void 0) return;
   const { field: sourceField, value: bodyValue } = source;
   if (request.mcpNameHeader === void 0) {
@@ -20354,8 +20450,8 @@ function carriesValidModernEnvelopeClaim(params) {
   if (!hasEnvelopeClaim(params)) return false;
   const claimedVersion = envelopeClaimVersion(params);
   if (claimedVersion === void 0 || !isModernProtocolVersion(claimedVersion)) return false;
-  const meta2 = requestMetaOf(params);
-  return meta2 !== void 0 && validateEnvelopeMeta(meta2).length === 0;
+  const meta3 = requestMetaOf(params);
+  return meta3 !== void 0 && validateEnvelopeMeta(meta3).length === 0;
 }
 function classifyBatch(body) {
   if (body.length === 0) return rejection("jsonrpc-shape", "empty-batch", 400, new ProtocolError(ProtocolErrorCode.InvalidRequest, "Bad Request: empty JSON-RPC batch"), true);
@@ -20383,8 +20479,8 @@ function classifyRequestBody(request, body) {
     };
   }
   if (hasEnvelopeClaim(params)) {
-    const meta2 = requestMetaOf(params);
-    const firstIssue = (meta2 === void 0 ? [] : validateEnvelopeMeta(meta2))[0];
+    const meta3 = requestMetaOf(params);
+    const firstIssue = (meta3 === void 0 ? [] : validateEnvelopeMeta(meta3))[0];
     if (firstIssue !== void 0) return rejection("envelope", "envelope-invalid", 400, new ProtocolError(ProtocolErrorCode.InvalidParams, `Invalid _meta envelope for protocol revision 2026-07-28: ${firstIssue.key}: ${firstIssue.problem}`, { envelope: firstIssue }), true);
     const claimedVersion = envelopeClaimVersion(params);
     if (headerVersion !== void 0 && claimedVersion !== void 0 && headerVersion !== claimedVersion) return crossCheckMismatch("header-body-version-mismatch", headerVersion, `the body envelope names protocol version ${claimedVersion} but the MCP-Protocol-Version header names ${headerVersion}`);
@@ -20397,9 +20493,9 @@ function classifyRequestBody(request, body) {
     };
   }
   if (headerNamesModern) {
-    const meta2 = requestMetaOf(params);
-    const missingFromEnvelope = validateEnvelopeMeta(meta2 ?? {}).filter((issue2) => issue2.problem === "missing").map((issue2) => issue2.key);
-    const missing = meta2 === void 0 ? ["_meta"] : missingFromEnvelope.length > 0 ? missingFromEnvelope : [PROTOCOL_VERSION_META_KEY];
+    const meta3 = requestMetaOf(params);
+    const missingFromEnvelope = validateEnvelopeMeta(meta3 ?? {}).filter((issue2) => issue2.problem === "missing").map((issue2) => issue2.key);
+    const missing = meta3 === void 0 ? ["_meta"] : missingFromEnvelope.length > 0 ? missingFromEnvelope : [PROTOCOL_VERSION_META_KEY];
     return rejection("envelope", "modern-header-without-claim", 400, new ProtocolError(ProtocolErrorCode.InvalidParams, `Invalid params: the MCP-Protocol-Version header names protocol revision ${headerVersion}, but the request is missing the required per-request envelope key(s): ${missing.join(", ")}`, { envelope: { missing } }), true);
   }
   return {
@@ -20416,8 +20512,8 @@ function classifyNotificationBody(request, body) {
   if (hasEnvelopeClaim(params)) {
     const claimedVersion = envelopeClaimVersion(params);
     if (claimedVersion === void 0) {
-      const meta2 = requestMetaOf(params);
-      const claimIssue = (meta2 === void 0 ? [] : validateEnvelopeMeta(meta2)).find((issue2) => issue2.key === PROTOCOL_VERSION_META_KEY) ?? {
+      const meta3 = requestMetaOf(params);
+      const claimIssue = (meta3 === void 0 ? [] : validateEnvelopeMeta(meta3)).find((issue2) => issue2.key === PROTOCOL_VERSION_META_KEY) ?? {
         key: PROTOCOL_VERSION_META_KEY,
         problem: "expected a protocol version string"
       };
@@ -20472,8 +20568,8 @@ function classifyInboundRequest(request) {
   if (isPlainObject$2(body) && isJSONRPCNotification(body)) return classifyNotificationBody(request, body);
   return rejection("jsonrpc-shape", "invalid-json-rpc-body", 400, new ProtocolError(ProtocolErrorCode.InvalidRequest, "Bad Request: the request body is not a valid JSON-RPC message"), true);
 }
-function modernOnlyStrictRejection(route, supportedVersions) {
-  switch (route.reason) {
+function modernOnlyStrictRejection(route2, supportedVersions) {
+  switch (route2.reason) {
     case "http-method":
       return rejection("http-method", "modern-only-method-not-allowed", 405, new ProtocolError(-32e3, "Method not allowed."), true);
     case "batch":
@@ -20484,7 +20580,7 @@ function modernOnlyStrictRejection(route, supportedVersions) {
       return;
     case "initialize":
     case "no-claim": {
-      const requested = route.requestedVersion;
+      const requested = route2.requestedVersion;
       return rejection("era-classification", "modern-only-missing-envelope", 400, requested === void 0 ? new ProtocolError(ProtocolErrorCode.UnsupportedProtocolVersion, "Unsupported protocol version: the request did not name a protocol version", { supported: [...supportedVersions] }) : new UnsupportedProtocolVersionError({
         supported: [...supportedVersions],
         requested
@@ -20996,8 +21092,8 @@ function liftWireOnlyMaterial(message, kind) {
     message,
     lifted: {}
   };
-  const meta2 = params._meta;
-  const envelopeKeys = isPlainObject$1(meta2) ? RESERVED_ENVELOPE_META_KEYS.filter((key2) => key2 in meta2) : [];
+  const meta3 = params._meta;
+  const envelopeKeys = isPlainObject$1(meta3) ? RESERVED_ENVELOPE_META_KEYS.filter((key2) => key2 in meta3) : [];
   const retryKeys = kind === "request" ? RETRY_PARAMS_KEYS.filter((key2) => key2 in params) : [];
   if (envelopeKeys.length === 0 && retryKeys.length === 0) return {
     message,
@@ -21005,11 +21101,11 @@ function liftWireOnlyMaterial(message, kind) {
   };
   const lifted = {};
   const nextParams = { ...params };
-  if (envelopeKeys.length > 0 && isPlainObject$1(meta2)) {
+  if (envelopeKeys.length > 0 && isPlainObject$1(meta3)) {
     const envelope = {};
-    const nextMeta = { ...meta2 };
+    const nextMeta = { ...meta3 };
     for (const key2 of envelopeKeys) {
-      envelope[key2] = meta2[key2];
+      envelope[key2] = meta3[key2];
       delete nextMeta[key2];
     }
     lifted.envelope = envelope;
@@ -25980,34 +26076,34 @@ function createMcpHandler(factory, options = {}) {
   });
   if (responseMode === "json") console.warn("responseMode: 'json' drops mid-call notifications. subscriptions/listen streams are always served over SSE regardless; other notifications emitted before a result are dropped.");
   const legacyHandler = legacy === "reject" ? void 0 : createLegacyStatelessFallback(factory, reportError, options.keepAliveMs, maxRequestBodySize);
-  async function serveModern(route, request, authInfo) {
-    const claimedRevision = route.classification.revision;
+  async function serveModern(route2, request, authInfo) {
+    const claimedRevision = route2.classification.revision;
     if (claimedRevision === void 0 || !SUPPORTED_MODERN_PROTOCOL_VERSIONS.includes(claimedRevision)) {
       const error2 = new UnsupportedProtocolVersionError({
         supported: [...SUPPORTED_MODERN_PROTOCOL_VERSIONS],
         requested: claimedRevision ?? "unknown"
       });
       reportError(error2);
-      return jsonRpcErrorResponse(400, error2.code, error2.message, error2.data, echoableRequestId(route.message));
+      return jsonRpcErrorResponse(400, error2.code, error2.message, error2.data, echoableRequestId(route2.message));
     }
     const stdHeaderRejection = validateStandardRequestHeaders({
       httpMethod: request.method,
       ...standardHeadersOf(request)
-    }, route);
+    }, route2);
     if (stdHeaderRejection !== void 0) {
       reportError(/* @__PURE__ */ new Error(`Rejected inbound request (${stdHeaderRejection.cell}): ${stdHeaderRejection.message}`));
-      return rejectionResponse(stdHeaderRejection, echoableRequestId(route.message));
+      return rejectionResponse(stdHeaderRejection, echoableRequestId(route2.message));
     }
-    const meta2 = route.messageKind === "request" ? requestMetaOf(route.message.params) : void 0;
-    const declaredClientCapabilities = meta2?.[CLIENT_CAPABILITIES_META_KEY];
-    if (route.messageKind === "request") {
-      const required2 = requiredClientCapabilitiesForRequest(route.message.method);
+    const meta3 = route2.messageKind === "request" ? requestMetaOf(route2.message.params) : void 0;
+    const declaredClientCapabilities = meta3?.[CLIENT_CAPABILITIES_META_KEY];
+    if (route2.messageKind === "request") {
+      const required2 = requiredClientCapabilitiesForRequest(route2.message.method);
       if (required2 !== void 0) {
         const missing = missingClientCapabilities(required2, declaredClientCapabilities);
         if (missing !== void 0) {
           const error2 = new MissingRequiredClientCapabilityError({ requiredCapabilities: missing });
           reportError(error2);
-          return jsonRpcErrorResponse(httpStatusForErrorCode(error2.code, "ladder"), error2.code, error2.message, error2.data, route.message.id);
+          return jsonRpcErrorResponse(httpStatusForErrorCode(error2.code, "ladder"), error2.code, error2.message, error2.data, route2.message.id);
         }
       }
     }
@@ -26018,14 +26114,14 @@ function createMcpHandler(factory, options = {}) {
     });
     const server = product instanceof McpServer ? product.server : product;
     assertNotServing(server);
-    if (route.messageKind === "request" && route.message.method === "subscriptions/listen") {
+    if (route2.messageKind === "request" && route2.message.method === "subscriptions/listen") {
       const capabilities = server.getCapabilities();
       const serverInfo = serverIdentityOf(server);
       product.close().catch(reportError);
-      return listenRouter.serve(route.message, request.signal, capabilities, serverInfo);
+      return listenRouter.serve(route2.message, request.signal, capabilities, serverInfo);
     }
-    if (route.messageKind === "request" && route.message.method === "tools/call" && product instanceof McpServer) {
-      const callParams = route.message.params;
+    if (route2.messageKind === "request" && route2.message.method === "tools/call" && product instanceof McpServer) {
+      const callParams = route2.message.params;
       const toolName = typeof callParams?.name === "string" ? callParams.name : void 0;
       const inputSchema = toolName === void 0 ? void 0 : product.toolInputSchemaJson(toolName);
       if (inputSchema !== void 0) {
@@ -26035,13 +26131,13 @@ function createMcpHandler(factory, options = {}) {
           if (rejection2 !== void 0) {
             product.close().catch(reportError);
             reportError(/* @__PURE__ */ new Error(`Rejected inbound request (${rejection2.cell}): ${rejection2.message}`));
-            return rejectionResponse(rejection2, route.message.id);
+            return rejectionResponse(rejection2, route2.message.id);
           }
         }
       }
     }
-    if (route.messageKind === "request" && product instanceof McpServer) try {
-      const challenge = await findScopeChallenge([route.message], authInfo, (context) => product.resolveScopeChallenge(context));
+    if (route2.messageKind === "request" && product instanceof McpServer) try {
+      const challenge = await findScopeChallenge([route2.message], authInfo, (context) => product.resolveScopeChallenge(context));
       if (challenge !== void 0) {
         product.close().catch(reportError);
         return createScopeChallengeResponse(challenge, scopeChallengeResourceMetadataUrl(authInfo));
@@ -26049,13 +26145,13 @@ function createMcpHandler(factory, options = {}) {
     } catch (error2) {
       product.close().catch(reportError);
       reportError(toError(error2));
-      return internalServerErrorResponse(route.message.id);
+      return internalServerErrorResponse(route2.message.id);
     }
     assertNotServing(server);
     setNegotiatedProtocolVersion(server, claimedRevision);
     installModernOnlyHandlers(server, SUPPORTED_MODERN_PROTOCOL_VERSIONS);
-    if (meta2 !== void 0) seedClientIdentityFromEnvelope(server, {
-      clientInfo: meta2[CLIENT_INFO_META_KEY],
+    if (meta3 !== void 0) seedClientIdentityFromEnvelope(server, {
+      clientInfo: meta3[CLIENT_INFO_META_KEY],
       clientCapabilities: declaredClientCapabilities
     });
     const previousOnClose = server.onclose;
@@ -26067,14 +26163,14 @@ function createMcpHandler(factory, options = {}) {
     };
     server.onclose = onExchangeClose;
     try {
-      const response = await invoke(product, route.message, {
-        classification: route.classification,
+      const response = await invoke(product, route2.message, {
+        classification: route2.classification,
         request,
         ...authInfo !== void 0 && { authInfo },
         ...responseMode !== void 0 && { responseMode },
         ...options.keepAliveMs !== void 0 && { keepAliveMs: options.keepAliveMs }
       });
-      if (route.messageKind === "notification") queueMicrotask(() => void server.close().catch(() => {
+      if (route2.messageKind === "notification") queueMicrotask(() => void server.close().catch(() => {
       }));
       return response;
     } catch (error2) {
@@ -26083,15 +26179,15 @@ function createMcpHandler(factory, options = {}) {
       });
       inflight2.delete(server);
       reportError(toError(error2));
-      return internalServerErrorResponse(echoableRequestId(route.message));
+      return internalServerErrorResponse(echoableRequestId(route2.message));
     }
   }
-  async function serveLegacyRoute(route, forwardRequest, authInfo, parsedBody) {
+  async function serveLegacyRoute(route2, forwardRequest, authInfo, parsedBody) {
     if (legacyHandler !== void 0) return legacyHandler(forwardRequest, {
       ...authInfo !== void 0 && { authInfo },
       ...parsedBody !== void 0 && { parsedBody }
     });
-    const strict = modernOnlyStrictRejection(route, SUPPORTED_MODERN_PROTOCOL_VERSIONS);
+    const strict = modernOnlyStrictRejection(route2, SUPPORTED_MODERN_PROTOCOL_VERSIONS);
     if (strict === void 0) return new Response(null, { status: 202 });
     reportError(/* @__PURE__ */ new Error(`Rejected 2025-era request on a modern-only endpoint (${strict.cell}): ${strict.message}`));
     return rejectionResponse(strict, echoableRequestId(parsedBody));
@@ -26223,6 +26319,7 @@ var NIKKE_EXTRA = {
   // icon/descriptionTemplate/values that the default response strips
   skillLevels: ""
 };
+var catalogPaths2 = catalogRoutes.map((r) => new RegExp("^" + r.path.replace(":id", "[0-9]+") + "$"));
 var API_GET_ALLOWED = /^\/api\/(stages|costumes|equips|avatars|cubes|meta|cdn|tables|archives|relics|nikkes\/[^/?]+\/(spine|spine\.gif|burst|burst\.gif))(\/|\?|$)/;
 var READ_ONLY = { readOnlyHint: true, idempotentHint: true, openWorldHint: false };
 var LIVE = { readOnlyHint: true, idempotentHint: true, openWorldHint: true };
@@ -26401,7 +26498,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
   const nikkeId = number2().int().positive().optional().describe("Numeric character ID");
   server.registerTool("list_snapshots", {
     title: "List character snapshots",
-    description: "Recorded character data versions, newest first. Timestamps are observations, not patch dates.",
+    description: "Recorded character data versions, newest first. observedAt lists verified archive observations when available. Timestamps are observations, not patch dates.",
     inputSchema: object(historyPage),
     annotations: READ_ONLY
   }, async (a) => call(api, "list_snapshots", `/api/snapshots${qs(a)}`));
@@ -26844,7 +26941,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     "api_get",
     {
       title: "Call another read endpoint",
-      description: "GET the endpoints without a dedicated tool: /api/stages (?chapter=&mode=), /api/stages/:id, /api/costumes (?nikke=&grade=), /api/costumes/:id, /api/equips, /api/equips/options, /api/cubes, /api/avatars, /api/meta/filters, /api/archives (?type=, in-game record-room hierarchy), /api/relics (?q=&category=lost_relics|event_lost_relics&collection=, \uC720\uC2E4\uBB3C \uC52C + \uCEEC\uB809\uC158 \uB864\uC5C5), /api/tables and /api/tables/:file (raw synced tables \u2014 tower_list, stage_list, CharacterLevelTable etc.; page big ones with ?limit=&offset=), /api/nikkes/:id/spine (asset urls; stand.gif = pre-rendered lobby idle gif) and /api/nikkes/:id/spine.gif?skin=&anim= (idle=\uB85C\uBE44 \uB300\uAE30, action=\uD130\uCE58 \uB9AC\uC561\uC158) and /api/nikkes/:id/burst.gif?skin= (pre-rendered burst cutscene; both come back as a {redirect} to the jsDelivr file). Add lang=ko to flatten names. See /openapi.json for parameters.",
+      description: "Catalog (use limit=5 for skills and shots, snapshot from /api/meta/manifest). For archived buff and debuff records use /api/skills/:id/effects?level=1 or /api/effects?functionId=101030101. Check sourceVersion and missing IDs: " + catalogRoutes.map((r) => r.path).join(", ") + ". GET the endpoints without a dedicated tool: /api/stages (?chapter=&mode=), /api/stages/:id, /api/costumes (?nikke=&grade=), /api/costumes/:id, /api/equips, /api/equips/options, /api/cubes, /api/avatars, /api/meta/filters, /api/archives (?type=, in-game record-room hierarchy), /api/relics (?q=&category=lost_relics|event_lost_relics&collection=, \uC720\uC2E4\uBB3C \uC52C + \uCEEC\uB809\uC158 \uB864\uC5C5), /api/tables and /api/tables/:file (raw synced tables \u2014 tower_list, stage_list, CharacterLevelTable etc.; page big ones with ?limit=&offset=), /api/nikkes/:id/spine (asset urls; stand.gif = pre-rendered lobby idle gif) and /api/nikkes/:id/spine.gif?skin=&anim= (idle=\uB85C\uBE44 \uB300\uAE30, action=\uD130\uCE58 \uB9AC\uC561\uC158) and /api/nikkes/:id/burst.gif?skin= (pre-rendered burst cutscene; both come back as a {redirect} to the jsDelivr file). Add lang=ko to flatten names. See /openapi.json for parameters.",
       inputSchema: object({
         path: string2().startsWith("/api/").describe("Path with query string, e.g. /api/stages?chapter=1&lang=ko")
       }),
@@ -26852,10 +26949,10 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     },
     async (a) => {
       const u = new URL(a.path, "http://mcp");
-      if (a.path.includes("..") || !API_GET_ALLOWED.test(u.pathname)) {
+      if (a.path.includes("..") || !(API_GET_ALLOWED.test(u.pathname) || catalogPaths2.some((re) => re.test(u.pathname)))) {
         return text(
           JSON.stringify({
-            error: "path not allowed \u2014 api_get serves stages, costumes, equips, cubes, avatars, meta, cdn, tables, archives, relics and nikke spine/burst asset paths; use the dedicated tools for the rest"
+            error: "path not allowed \u2014 api_get serves catalog, stages, costumes, equips, cubes, avatars, meta, cdn, tables, archives, relics and nikke spine/burst asset paths; use the dedicated tools for the rest"
           }),
           true
         );
@@ -27088,13 +27185,13 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     async ({ id }) => {
       const started = Date.now();
       const [kind, key2] = [id.slice(0, id.indexOf(":")), id.slice(id.indexOf(":") + 1)];
-      const route = {
+      const route2 = {
         nikke: [`/api/nikkes/${enc(key2)}`, `?lang=ko&fields=${NIKKE_DEFAULT_FIELDS.join(",")}`, (d) => d],
         event: [`/api/events/${enc(key2)}`, "", (d) => d],
         scene: [`/api/scenes/${enc(key2)}`, "", shapeScene(false)],
         favorite: [`/api/favorites/${enc(key2)}`, "?lang=ko", (d) => d]
       };
-      const r = route[kind];
+      const r = route2[kind];
       if (!key2 || !r) return text(JSON.stringify({ error: `unknown id "${id}" \u2014 use an id returned by search` }), true);
       const res = await api(r[0] + r[1]);
       if (!res.ok) {
@@ -27422,6 +27519,7 @@ function buildOpenapi(pkgVersion) {
       { name: "misc" }
     ],
     paths: {
+      ...catalogPaths(historyParams),
       "/api/nikkes": {
         get: {
           tags: ["nikkes"],
@@ -28745,6 +28843,7 @@ async function createApp(storage, options = {}) {
       source: "Unofficial \u2014 data \xA9 SHIFT UP / Level Infinite",
       syncedAt: characterData.syncedAt,
       endpoints: {
+        ...Object.fromEntries(catalogRoutes.map((r) => ["GET " + r.path, r.summary])),
         "GET /api/nikkes": "list; filters: q, element, class, burst, corporation, weapon, rarity; limit/offset pagination",
         "GET /api/nikkes/:id": "detail by id / resourceId / name (fuzzy)",
         "GET /api/meta/filters": "available filter values",
@@ -28823,6 +28922,62 @@ async function createApp(storage, options = {}) {
     const ids = q ? new Set(findByName(q).map((n) => n.id)) : void 0;
     return paged(c, "recruitments", recruitments.filter((r) => (!q || norm(r.name).includes(norm(q)) || ids?.has(r.nikkeId)) && (!nikke || r.nikkeId === Number(nikke)) && (!year || r.start.startsWith(year)) && (!kind || r.kind === kind) && (rerun === void 0 || r.rerun === truthy(rerun))));
   });
+  const catalogManifest = memo3(() => storage.readJson("catalog/meta/manifest.json"));
+  async function historicCatalog(version2, latest, key2) {
+    const sha = version2.files[key2]?.sha256;
+    if (!sha || !/^[a-f0-9]{64}$/.test(sha)) return null;
+    const same = latest.files[key2]?.sha256 === sha;
+    const file = same ? "catalog/" + key2 : "catalog/snapshots/files/" + sha;
+    const body = await storage.readText(file + ".json").catch(() => storage.readText("catalog/snapshots/" + version2.snapshot + "/" + key2 + ".json"));
+    if (createHash2("sha256").update(body).digest("hex") !== sha) return null;
+    return JSON.parse(body);
+  }
+  const catalogLists = /* @__PURE__ */ new Map();
+  for (const route2 of catalogRoutes) {
+    if (route2.scope !== "meta" && route2.file !== "effects" && !catalogLists.has(route2.file))
+      catalogLists.set(route2.file, lazyIndex("catalog/" + route2.file + ".json"));
+    app.get(route2.path, async (c) => {
+      const query = c.req.query();
+      const id = c.req.param("id");
+      if (id !== void 0 && (!/^[1-9][0-9]*$/.test(id) || !Number.isSafeInteger(Number(id))))
+        return c.json({ error: "invalid id" }, 400);
+      const level = query.level ?? "1";
+      if (route2.file === "effects" && !/^(?:[1-9]|10)$/.test(level))
+        return c.json({ error: "invalid effect level" }, 400);
+      const key2 = route2.file === "effects" ? "effects-" + level : route2.file;
+      const snapshot = query.snapshot;
+      if (snapshot !== void 0 && !/^\d{17}$/.test(snapshot))
+        return c.json({ error: "invalid snapshot" }, 400);
+      const needVersion = snapshot || key2 === "meta/manifest" || key2 === "meta/sources";
+      const latest = needVersion ? await catalogManifest().catch(() => null) : null;
+      if (needVersion && !latest) return c.json({ error: "catalog unavailable" }, 503);
+      let version2 = latest;
+      if (latest && snapshot && snapshot !== latest.snapshot) {
+        if (!latest.history.includes(snapshot)) return c.json({ error: "snapshot not found" }, 404);
+        const archived = await storage.readJson("catalog/snapshots/" + snapshot + "/meta/manifest.json").catch(() => null);
+        if (archived?.snapshot !== snapshot) return c.json({ error: "catalog unavailable" }, 503);
+        version2 = archived;
+      }
+      if (key2 === "meta/manifest") return c.json(version2);
+      const cached2 = catalogLists.get(key2);
+      const data = await (version2 && latest && version2 !== latest ? historicCatalog(version2, latest, key2) : cached2 ? cached2() : storage.readJson("catalog/" + key2 + ".json")).catch(() => null);
+      if (!data) return c.json({ error: "catalog unavailable" }, 503);
+      if (key2 === "meta/sources" && version2) return c.json({ ...data, syncedAt: version2.syncedAt });
+      if (route2.scope === "meta") return c.json(data);
+      if (!Array.isArray(data)) return c.json({ error: "invalid catalog" }, 503);
+      if (route2.scope === "detail" || route2.scope === "references") {
+        const item = data.find((row) => row.id === Number(id));
+        if (!item) return c.json({ error: route2.file === "effects" ? "no definition for this skill and level" : "not found" }, 404);
+        if (route2.scope === "detail") return c.json(pickFields(item, fieldsOf(c)));
+        return paged(c, "rows", item.references, {}, fieldsOf(c));
+      }
+      const rows = route2.scope === "variants" ? data.filter((row) => row.characterId === Number(id)) : data;
+      if (route2.scope === "variants" && !rows.length) return c.json({ error: "not found" }, 404);
+      const results = filterCatalog(route2.filters, rows, query);
+      if (typeof results === "string") return c.json({ error: results }, 400);
+      return paged(c, "rows", results, {}, fieldsOf(c));
+    });
+  }
   const actors = lazyIndex("voice-actors.json");
   const actorView = ({ characterIds, ...actor }) => ({
     ...actor,
@@ -29193,11 +29348,11 @@ async function createApp(storage, options = {}) {
   }
   const snapshotIndex = memo3(() => storage.readJson("snapshots/index.json"));
   const readSnapshot = async (id) => unpackSnapshot(await storage.readJson(`snapshots/${id}.json`));
-  function paged(c, key2, rows, meta2 = {}) {
+  function paged(c, key2, rows, meta3 = {}, fields) {
     const pg = pageQuery(c, rows.length);
     if ("error" in pg) return c.json({ error: pg.error }, 400);
     const limit = c.req.query("limit") || pg.page ? pg.lim : 50;
-    return c.json({ ...meta2, count: rows.length, offset: pg.off, [key2]: rows.slice(pg.off, pg.off + limit) });
+    return c.json({ ...meta3, count: rows.length, offset: pg.off, [key2]: pickFields(rows.slice(pg.off, pg.off + limit), fields) });
   }
   app.get("/api/snapshots", async (c) => {
     const index = await snapshotIndex().catch(() => null);
@@ -29207,12 +29362,12 @@ async function createApp(storage, options = {}) {
   app.get("/api/snapshots/:id", async (c) => {
     const index = await snapshotIndex().catch(() => null);
     if (!index) return c.json({ error: "snapshot index unavailable" }, 503);
-    const meta2 = index.snapshots.find((s) => s.id === c.req.param("id"));
-    if (!meta2) return c.json({ error: "unknown snapshot" }, 404);
+    const meta3 = index.snapshots.find((s) => s.id === c.req.param("id"));
+    if (!meta3) return c.json({ error: "unknown snapshot" }, 404);
     const nikke = c.req.query("nikke");
     if (nikke !== void 0 && !/^\d+$/.test(nikke)) return c.json({ error: "invalid nikke" }, 400);
-    const rows = await readSnapshot(meta2.id);
-    return paged(c, "characters", nikke ? rows.filter((r) => r.id === Number(nikke)) : rows, meta2);
+    const rows = await readSnapshot(meta3.id);
+    return paged(c, "characters", nikke ? rows.filter((r) => r.id === Number(nikke)) : rows, meta3);
   });
   app.get("/api/patches", async (c) => {
     const index = await snapshotIndex().catch(() => null);
@@ -29629,14 +29784,14 @@ async function createApp(storage, options = {}) {
       let list = lineups;
       const nikke = c.req.query("nikke");
       if (nikke) {
-        const numeric = /^\d+$/.test(nikke) ? Number(nikke) : null;
+        const numeric2 = /^\d+$/.test(nikke) ? Number(nikke) : null;
         const nq = norm(nikke);
-        const ids = numeric !== null ? null : new Set(
+        const ids = numeric2 !== null ? null : new Set(
           characters.filter((ch2) => Object.values(ch2.name ?? {}).some((nm) => norm(String(nm)).includes(nq))).map((ch2) => ch2.id)
         );
         list = list.filter(
           (e) => e.squad.some(
-            (s) => ids ? ids.has(s.character.id) : s.character.id === numeric || s.character.resourceId === numeric
+            (s) => ids ? ids.has(s.character.id) : s.character.id === numeric2 || s.character.resourceId === numeric2
           )
         );
       }
@@ -30608,7 +30763,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "46221509d87b";
+var BUILD_ID = false ? void 0 : "890e5e56d3fe";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
@@ -30891,6 +31046,8 @@ var throttled = async (env, request, group = "", shared = false) => {
   return response;
 };
 var ALLOWED_PARAMS = /* @__PURE__ */ new Set([
+  "snapshot",
+  ...catalogRoutes.flatMap((route2) => route2.filters),
   "q",
   "page",
   "limit",

@@ -22,6 +22,182 @@
   ],
   "item": [
     {
+      "name": "전투 원본과 내부 테이블",
+      "item": [
+        {"name": "라피 1번 스킬 10레벨 효과", "request": {"method": "GET", "url": "{{baseUrl}}/api/skills/2010101/effects?level=10"}},
+        {"name": "효과 ID 역조회", "request": {"method": "GET", "url": "{{baseUrl}}/api/effects?functionId=201010101"}},
+        {"name": "보관본 캐릭터 비교", "request": {"method": "GET", "url": "{{baseUrl}}/api/patches?from=20261030080410319&to=20261221002730256"}},
+        {
+          "name": "스킬 원본 계수와 발동 설정",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/skills?limit=5"
+          }
+        },
+        {
+          "name": "스킬 내부 설정 상세",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/skills/1010301"
+          }
+        },
+        {
+          "name": "스킬을 참조하는 캐릭터와 소장품",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/skills/1010301/references"
+          }
+        },
+        {
+          "name": "무기 발사 설정",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/shots?limit=5"
+          }
+        },
+        {
+          "name": "발사 설정 상세",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/shots/1001001"
+          }
+        },
+        {
+          "name": "속성 코드와 약점 관계",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/elements?limit=5"
+          }
+        },
+        {
+          "name": "캐릭터 원본 수치와 식별자",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/nikkes/201001/raw"
+          }
+        },
+        {
+          "name": "타워별 층수와 권장 전투력",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/towers?limit=5"
+          }
+        },
+        {
+          "name": "강화 재료와 스페어 바디",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/materials?limit=5"
+          }
+        },
+        {
+          "name": "레벨별 성장 비용",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/level-costs?limit=5"
+          }
+        },
+        {
+          "name": "리사이클 룸 연구 효과",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/recycle-research?limit=5"
+          }
+        },
+        {
+          "name": "표정 애니메이션과 적용 예외",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/expressions?limit=5"
+          }
+        },
+        {
+          "name": "등급·돌파·코어별 내부 ID",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/nikkes/201001/variants"
+          }
+        },
+        {
+          "name": "스쿼드와 소속 캐릭터",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/squads?limit=5"
+          }
+        },
+        {
+          "name": "캐릭터 ID 대응표",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/ids?limit=5"
+          }
+        },
+        {
+          "name": "공개 씬의 화자 키와 리소스 ID",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/speakers?limit=5"
+          }
+        },
+        {
+          "name": "데이터 구조와 자료형",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/meta/schema"
+          }
+        },
+        {
+          "name": "관측된 열거형 값",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/meta/enums"
+          }
+        },
+        {
+          "name": "원본 수치 단위와 변환 규칙",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/meta/units"
+          }
+        },
+        {
+          "name": "데이터 출처와 빌드 시각",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/meta/sources"
+          }
+        },
+        {
+          "name": "테이블 간 참조 관계",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/meta/references"
+          }
+        },
+        {
+          "name": "데이터 버전과 체크섬",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/meta/manifest"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": ["if (pm.response.code === 200) { const m = pm.response.json(); pm.collectionVariables.set('catalogSnapshot', m.history[0] || m.snapshot); }"]
+            }
+          }]
+        },
+        {
+          "name": "직전 카탈로그의 타워 조회 (첫 버전은 현재 자료)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/towers?snapshot={{catalogSnapshot}}&limit=1"
+          }
+        }
+      ]
+    },
+    {
       "name": "버전·성우·모집",
       "item": [
         {

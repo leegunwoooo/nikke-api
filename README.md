@@ -9,6 +9,7 @@
 >
 > - [`content/favorite-stories/`](content/favorite-stories/README.md)의 애장품 스토리: 공개 영상 화면에서 옮겨 적어 이 저장소에 보관합니다.
 > - `library` 카테고리의 스토리: 커뮤니티 기록 [Nikke Forbidden Library](https://github.com/VoMiRin/Nikke-Forbidden-Library)에서 가져와 API 형식으로 변환해 제공합니다. 미수록 스토리 임시 대본 규칙은 [`content/library-stories/`](content/library-stories/README.md)에 있습니다.
+> - 스킬 효과는 [SkyXMoon/NikkeAssets 글로벌 공개 테이블](https://github.com/SkyXMoon/NikkeAssets/tree/51c01a56d9c3a2962e77f1adf3e582256492c8cf/global/staticdata/json)을 참조합니다. 공개 도감의 스킬과 연결되는 발동 조건·수치·식별자만 제공합니다.
 > - 버스트 컷신: [ArtHub](https://github.com/Talors1225/arthub-viewer-web)의 공개 Spine 리소스를 참조합니다. [검증된 URL 메타데이터](content/burst-cutscenes/README.md)를 보관하며, 뷰어는 배경과 캐릭터를 하나의 컷신으로 재생합니다. 원본 게임 파일은 저장소에 포함하지 않고, 뷰어 요청 시 목록에 있는 파일만 중계·캐시합니다.
 >
 > 상업적 이용을 금지하며, 권리자의 요청이 있을 경우 즉시 서비스를 중단합니다.
@@ -103,6 +104,49 @@ GET /api/user/<blablaid>/nikke/아니스               # 부분 일치 → 매�
 
 유저가 있는 서버는 자동으로 감지합니다 — 후보 서버(83 KR · 81 JP · 84 Global · 82 NA · 85 SEA)를 순회해 찾은 뒤 openid별로 기억하므로 첫 조회만 다소 느립니다. `?area=`로 서버를 직접 지정할 수도 있습니다. 같은 openid가 여러 서버에 실제 계정으로 존재하면 409와 함께 후보 영역을 알려주니 `?area=`로 대상을 지정하세요.
 
+### [전투 원본과 내부 테이블](API.md#전투-원본과-내부-테이블)
+
+- `/api/nikkes/201001/raw`에서 스킬과 발사 설정 ID를 확인한 뒤 `/api/skills/1010301`, `/api/shots/1001001`로 원본 수치를 조회합니다.
+- `/api/ids`, `/api/speakers`, `/api/squads`로 내부 ID를 연결합니다. 타워, 성장 비용, 연구, 재료, 표정과 속성도 필터로 조회할 수 있습니다.
+- `/api/meta/manifest`에서 버전과 파일별 체크섬을 확인하고 `?snapshot=`으로 해당 수집본을 읽습니다. MCP는 `api_get`을 사용합니다.
+
+### 버프·디버프 조회
+
+라피의 1번 스킬을 레벨별로 비교하려면 도감의 기본 스킬 ID를 그대로 사용합니다.
+
+```http
+GET /api/skills/2010101/effects?level=1
+GET /api/skills/2010101/effects?level=10
+GET /api/effects?functionId=201010101
+```
+
+라피가 20회 피격되면 20초간 자신의 공격력이 오릅니다. 원본 `FunctionValue`는 1레벨 1090, 10레벨 2181입니다. 이 효과의 표기값은 각각 10.9%, 21.81%입니다. 효과마다 단위가 다르므로 모든 값에 같은 변환을 적용하면 안 됩니다.
+
+[SkyXMoon/NikkeAssets](https://github.com/SkyXMoon/NikkeAssets/tree/51c01a56d9c3a2962e77f1adf3e582256492c8cf/global/staticdata/json)의 `SkillInfoTable`, `StateEffectTable`, `CharacterSkillTable`, `FunctionTable`을 커밋 `51c01a5`에 고정했습니다. 응답의 `sourceVersion`은 테이블 원본 버전 `qa-261029-10b/579369`입니다. 실제 전투에서의 적용 순서나 최신 패치 동작은 별도 검증이 필요합니다.
+
+2026-12-21 도감 기준 701개 스킬 중 692개가 이 자료와 연결됩니다. 키리 : 블라인드 루돌프, 스카이, 브래디 : 산타 슈톨렌의 스킬 9개는 자료에 없습니다. 1레벨 기준 676개 스킬에 하나 이상의 효과 정의가 있고, 16개는 연결된 정의가 없습니다. 정의가 없는 스킬·레벨은 상세 조회에서 404를 반환하고, 연결된 효과 중 정의를 찾지 못한 ID는 `missing`에 남깁니다.
+
+### 데이터 갱신과 복구
+
+자동 갱신은 고정된 효과 테이블을 캐시하고 SHA-256으로 확인합니다. 원본을 받을 수 없으면 직전 배포본에서 출처 버전과 체크섬이 일치하는 자료를 읽고, 같은 스킬 ID와 그룹에만 연결합니다. 첫 빌드처럼 검증할 자료가 없으면 배포 전에 중단합니다.
+
+카탈로그는 버전마다 파일별 체크섬을 보관합니다. 내용이 같은 파일은 여러 수집본이 공유합니다. 과거 버전도 `GET /api/towers?snapshot=<버전 ID>`처럼 조회합니다.
+
+### 과거 캐릭터 데이터
+
+`GET /api/snapshots`에서 수집본을 고른 뒤 두 시점의 캐릭터와 스탯·스킬·성우 표기를 비교할 수 있습니다.
+
+```http
+GET /api/patches?from=20261030080410319&to=20261221002730256
+```
+
+| 보관 빌드에서 확인한 날짜 | 캐릭터 수 | 변화 |
+|---|---:|---|
+| 2026-10-30, 11-02, 11-03, 11-04, 11-13 | 206 | 비교 기준 |
+| 2026-12-07, 12-21 | 209 | 키리 : 블라인드 루돌프, 스카이, 브래디 : 산타 슈톨렌 추가 |
+
+같은 내용의 연속 빌드는 한 버전으로 묶습니다. 기존 버전 ID와 `syncedAt`은 유지하고 검증한 관측 시각은 `observedAt` 배열에 기록합니다. 날짜는 자료를 확인한 시점이며 공식 패치일이나 캐릭터 출시일을 뜻하지 않습니다. 보관본 사이의 변동은 확인할 수 없습니다.
+
 ### 원본 테이블 — 37종
 
 레벨 테이블, 스테이지/타워 목록, 장비 옵션, 아카이브 등 동기화된 게임 데이터 JSON을 가공 없이 그대로 제공.
@@ -120,6 +164,7 @@ GET /api/user/<blablaid>/nikke/아니스               # 부분 일치 → 매�
 | `GET /api/scenes` | 씬 목록 — `?category=`(`main`/`event`/`sudden`/`attractive`/`favorite`/`library`) `?nikke=` `?q=` `?limit=`/`?offset=`/`?page=` |
 | `GET /api/scenes/:groupId` | 씬 대본과 음성. `offset`·`limit`으로 이어 읽거나 `around`·`radius`로 앞뒤 문맥 조회 |
 | `GET /api/character-voice` | 화자별 대사 표본·호칭·말끝 빈도. [예시](API.md#get-apicharacter-voice) |
+| `GET /api/effects` · `/api/skills/:id/effects` | [레벨별 버프·디버프와 효과 ID 역조회](#버프디버프-조회) |
 | `GET /api/snapshots` · `/api/snapshots/:id` | 수집 버전과 당시의 캐릭터 스탯·스킬 수치 |
 | `GET /api/patches` | 두 버전의 추가·삭제·수정 전후 값 (`from`, `to`, `nikke`) |
 | `GET /api/voice-actors` · `/api/voice-actors/:id` | 성우 표기와 배역. `/api/nikkes?cv=김보나&voiceLang=ko`로 역검색 |

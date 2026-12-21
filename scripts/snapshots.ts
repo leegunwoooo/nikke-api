@@ -1,3 +1,5 @@
+import { backfill } from "./backfill.js";
+import { saveCatalogHistory } from "./catalog.js";
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { packSnapshot, unpackSnapshot, snapshotRow, compareSnapshots, type SnapshotIndex, type SnapshotRow } from "../src/snapshots.js";
@@ -41,6 +43,8 @@ export async function saveSnapshots(previous: string, current: string) {
     }
     last = rows;
   }
+  await backfill(dir, index);
   await writeFile(join(dir, "index.json"), JSON.stringify(index));
+  await saveCatalogHistory(previous, current);
   return index;
 }

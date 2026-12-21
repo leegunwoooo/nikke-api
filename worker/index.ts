@@ -1,3 +1,4 @@
+import { catalogRoutes } from "../src/catalog.js";
 import { getPath } from "hono/utils/url";
 // Public GETs can be cached at the edge. User data always goes to the app
 // so BlablaLink decides access for each request.
@@ -400,6 +401,7 @@ const throttled = async (env: Env, request: Request, group = "", shared = false)
 // params (?x=1, ?x=2…) each mint a unique key and turn every request into a
 // paid origin MISS. Keep in sync with c.req.query() params in src/factory.ts
 const ALLOWED_PARAMS = new Set([
+  "snapshot", ...catalogRoutes.flatMap(route => route.filters),
   "q", "page", "limit", "offset", "fields", "lang", "family", "category", "nikke", "speaker",
   "chapter", "after", "mode", "element", "class", "burst", "corporation", "weapon", "rarity",
   "grade", "rare", "groupId", "rank", "slot", "resourceId", "orphans", "collection", "id",

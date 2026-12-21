@@ -16,6 +16,9 @@ const PATHS = [
   "character/character_id_map.json",
   "character/character_skill_map.json",
   "character/CharacterLevelTable.json",
+  "character/RecycleResearchStatTable.json",
+  "character/ko/character_face_list.json",
+  "character/scene_characeter_list_v2.json",
   "character/AttractiveLevelTable.json",
   "scene/ko/scene_list.json",
   "archive/ko/archive_list.json",
@@ -86,6 +89,9 @@ async function main() {
   // must trigger a redeploy, not wait for the weekly forced one
   for (const f of [
     "scripts/build.ts",
+    "scripts/effects.ts",
+    "scripts/catalog.ts",
+    "scripts/backfill.ts",
     "scripts/library-stories.ts",
     "src/events.ts",
     "scripts/event-titles.json",

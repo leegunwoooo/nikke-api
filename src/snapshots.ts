@@ -12,7 +12,7 @@ export function snapshotRow(n: Nikke, detail: NikkeDetail) {
 }
 
 export type SnapshotRow = ReturnType<typeof snapshotRow>;
-export type SnapshotMeta = { id: string; syncedAt: string; count: number };
+export type SnapshotMeta = { id: string; syncedAt: string; count: number; observedAt?: string[] };
 export type SnapshotIndex = {
   snapshots: SnapshotMeta[];
   credits: Record<string, { snapshotId: string; syncedAt: string; voices: SnapshotRow["voices"] }[]>;

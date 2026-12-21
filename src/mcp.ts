@@ -1,3 +1,4 @@
+import { catalogRoutes } from "./catalog.js";
 import { createMcpHandler, McpServer, ResourceTemplate } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import { SCENE_CATEGORIES } from "./scene-categories.js";
@@ -116,6 +117,7 @@ const NIKKE_EXTRA = {
 // routes api_get may reach — the rest have dedicated tools, and /api/user
 // (live upstream calls) stays closed; /api/tables is allowed but big raw
 // tables need ?limit/offset to fit a tool response
+const catalogPaths = catalogRoutes.map(r => new RegExp("^" + r.path.replace(":id", "[0-9]+") + "$"));
 const API_GET_ALLOWED = /^\/api\/(stages|costumes|equips|avatars|cubes|meta|cdn|tables|archives|relics|nikkes\/[^/?]+\/(spine|spine\.gif|burst|burst\.gif))(\/|\?|$)/;
 
 const READ_ONLY = { readOnlyHint: true, idempotentHint: true, openWorldHint: false } as const;
@@ -352,7 +354,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
   const nikkeId = z.number().int().positive().optional().describe("Numeric character ID");
   server.registerTool("list_snapshots", {
     title: "List character snapshots",
-    description: "Recorded character data versions, newest first. Timestamps are observations, not patch dates.",
+    description: "Recorded character data versions, newest first. observedAt lists verified archive observations when available. Timestamps are observations, not patch dates.",
     inputSchema: z.object(historyPage), annotations: READ_ONLY,
   }, async a => call(api, "list_snapshots", `/api/snapshots${qs(a)}`));
 
@@ -826,7 +828,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
     {
       title: "Call another read endpoint",
       description:
-        "GET the endpoints without a dedicated tool: /api/stages (?chapter=&mode=), /api/stages/:id, /api/costumes (?nikke=&grade=), /api/costumes/:id, /api/equips, /api/equips/options, /api/cubes, /api/avatars, /api/meta/filters, /api/archives (?type=, in-game record-room hierarchy), /api/relics (?q=&category=lost_relics|event_lost_relics&collection=, 유실물 씬 + 컬렉션 롤업), /api/tables and /api/tables/:file (raw synced tables — tower_list, stage_list, CharacterLevelTable etc.; page big ones with ?limit=&offset=), /api/nikkes/:id/spine (asset urls; stand.gif = pre-rendered lobby idle gif) and /api/nikkes/:id/spine.gif?skin=&anim= (idle=로비 대기, action=터치 리액션) and /api/nikkes/:id/burst.gif?skin= (pre-rendered burst cutscene; both come back as a {redirect} to the jsDelivr file). Add lang=ko to flatten names. See /openapi.json for parameters.",
+        "Catalog (use limit=5 for skills and shots, snapshot from /api/meta/manifest). For archived buff and debuff records use /api/skills/:id/effects?level=1 or /api/effects?functionId=101030101. Check sourceVersion and missing IDs: " + catalogRoutes.map(r => r.path).join(", ") + ". GET the endpoints without a dedicated tool: /api/stages (?chapter=&mode=), /api/stages/:id, /api/costumes (?nikke=&grade=), /api/costumes/:id, /api/equips, /api/equips/options, /api/cubes, /api/avatars, /api/meta/filters, /api/archives (?type=, in-game record-room hierarchy), /api/relics (?q=&category=lost_relics|event_lost_relics&collection=, 유실물 씬 + 컬렉션 롤업), /api/tables and /api/tables/:file (raw synced tables — tower_list, stage_list, CharacterLevelTable etc.; page big ones with ?limit=&offset=), /api/nikkes/:id/spine (asset urls; stand.gif = pre-rendered lobby idle gif) and /api/nikkes/:id/spine.gif?skin=&anim= (idle=로비 대기, action=터치 리액션) and /api/nikkes/:id/burst.gif?skin= (pre-rendered burst cutscene; both come back as a {redirect} to the jsDelivr file). Add lang=ko to flatten names. See /openapi.json for parameters.",
       inputSchema: z.object({
         path: z.string().startsWith("/api/").describe("Path with query string, e.g. /api/stages?chapter=1&lang=ko"),
       }),
@@ -836,11 +838,11 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       // check what the router will actually see — the URL parser resolves
       // percent-encoded dot segments, so the raw string can't be trusted
       const u = new URL(a.path, "http://mcp");
-      if (a.path.includes("..") || !API_GET_ALLOWED.test(u.pathname)) {
+      if (a.path.includes("..") || !(API_GET_ALLOWED.test(u.pathname) || catalogPaths.some(re => re.test(u.pathname)))) {
         return text(
           JSON.stringify({
             error:
-              "path not allowed — api_get serves stages, costumes, equips, cubes, avatars, meta, cdn, tables, archives, relics and nikke spine/burst asset paths; use the dedicated tools for the rest",
+              "path not allowed — api_get serves catalog, stages, costumes, equips, cubes, avatars, meta, cdn, tables, archives, relics and nikke spine/burst asset paths; use the dedicated tools for the rest",
           }),
           true,
         );

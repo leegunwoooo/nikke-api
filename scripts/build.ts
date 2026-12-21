@@ -1,3 +1,5 @@
+import { loadEffects } from "./effects.js";
+import { buildCatalog } from "./catalog.js";
 import { addCredits, type VoiceActor } from "../src/voice-actors.js";
 import { mkdir, readFile, writeFile, copyFile, readdir } from "node:fs/promises";
 import path from "node:path";
@@ -466,6 +468,7 @@ async function main() {
   // with per-scene speaker dedup keep shards ~90% smaller than the full
   // scene files (which carry ids/icons/voice per line)
   const lineIndex = new Map<string, Record<string, { sp: string[]; l: [number, string][] }>>();
+  const speakers = new Set<string>();
   const addLines = (
     gid: string,
     cat: string,
@@ -477,6 +480,7 @@ async function main() {
     bucket[gid] = {
       sp,
       l: lines.map((r): [number, string] => {
+        if (r.speaker) speakers.add(r.speaker);
         const s = r.speakerName ?? r.speaker ?? "";
         let i = spIdx.get(s);
         if (i === undefined) {
@@ -911,6 +915,8 @@ async function main() {
   cubeIndex.sort((a, b) => a.id - b.id);
   await writeFile(path.join(OUT, "cubes.json"), JSON.stringify(cubeIndex));
   console.log(`cubes/: ${cubeIndex.length} items`);
+
+  await buildCatalog(RAW, OUT, characters, speakers, syncedAt, () => loadEffects(path.resolve("data/fx")), process.env.NIKKE_PREVIOUS_DIST);
 
   // gif manifests are committed under manifests/ (render-*.ts writes them) —
   // dist is rebuilt from scratch on every deploy, so they must be copied in
