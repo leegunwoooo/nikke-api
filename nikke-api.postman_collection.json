@@ -24,6 +24,9 @@
     {
       "name": "전투 원본과 내부 테이블",
       "item": [
+        {"name": "라피 1번 스킬 10레벨 효과", "request": {"method": "GET", "url": "{{baseUrl}}/api/skills/2010101/effects?level=10"}},
+        {"name": "효과 ID 역조회", "request": {"method": "GET", "url": "{{baseUrl}}/api/effects?functionId=201010101"}},
+        {"name": "보관본 캐릭터 비교", "request": {"method": "GET", "url": "{{baseUrl}}/api/patches?from=20261030080410319&to=20261221002730256"}},
         {
           "name": "스킬 원본 계수와 발동 설정",
           "request": {
