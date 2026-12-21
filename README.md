@@ -115,6 +115,9 @@ GET /api/user/<blablaid>/nikke/아니스               # 부분 일치 → 매�
 라피의 1번 스킬을 레벨별로 비교하려면 도감의 기본 스킬 ID를 그대로 사용합니다.
 
 ```http
+GET /api/monsters/1120010111/stats?Lv=1
+GET /api/references/111001?target=monster-skills.id
+GET /api/favorites/100101/probabilities
 GET /api/skills/2010101/effects?level=1
 GET /api/skills/2010101/effects?level=10
 GET /api/effects?functionId=201010101
@@ -164,6 +167,9 @@ GET /api/patches?from=20261030080410319&to=20261221002730256
 | `GET /api/scenes` | 씬 목록 — `?category=`(`main`/`event`/`sudden`/`attractive`/`favorite`/`library`) `?nikke=` `?q=` `?limit=`/`?offset=`/`?page=` |
 | `GET /api/scenes/:groupId` | 씬 대본과 음성. `offset`·`limit`으로 이어 읽거나 `around`·`radius`로 앞뒤 문맥 조회 |
 | `GET /api/character-voice` | 화자별 대사 표본·호칭·말끝 빈도. [예시](API.md#get-apicharacter-voice) |
+| `GET /api/monsters` · `/api/monster-skills/:id` · `/api/covers` | [소환표 기준 몬스터·부위·스킬·엄폐물](API.md#몬스터와-강화-데이터) |
+| `GET /api/favorites/:id/probabilities` · `/api/favorites/:id/exp` · `/api/equips/exp` | 소장품·장비 강화 원본 수치 |
+| `GET /api/references/:id` · `/api/meta/effect-enums` · `/api/meta/coverage` | 내부 ID 역참조, 효과 코드와 미해석·결측 정보 |
 | `GET /api/effects` · `/api/skills/:id/effects` | [레벨별 버프·디버프와 효과 ID 역조회](#버프디버프-조회) |
 | `GET /api/snapshots` · `/api/snapshots/:id` | 수집 버전과 당시의 캐릭터 스탯·스킬 수치 |
 | `GET /api/patches` | 두 버전의 추가·삭제·수정 전후 값 (`from`, `to`, `nikke`) |

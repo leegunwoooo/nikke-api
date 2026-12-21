@@ -82,6 +82,19 @@
 
 | 경로 | 응답 | 필터 |
 |---|---|---|
+| `GET /api/monsters` | 소환표에 연결된 몬스터 | `MonsterModelId`, `UiGrade`, `id` |
+| `GET /api/monsters/:id` | 몬스터 수치와 스킬 연결 | — |
+| `GET /api/monsters/:id/skills` | 몬스터 사용 스킬 | — |
+| `GET /api/monsters/:id/parts` | 모델별 부위 | — |
+| `GET /api/monsters/:id/stats` | 성장 그룹별 스탯 | `Lv` |
+| `GET /api/monster-skills/:id` | 몬스터 스킬 수치 | — |
+| `GET /api/covers` | 엄폐물 체력과 방어력 | `Lv` |
+| `GET /api/favorites/:id/probabilities` | 소장품 강화 재료와 대성공 수치 | `NeedItemId` |
+| `GET /api/favorites/:id/exp` | 소장품 필요 경험치 | `Level` |
+| `GET /api/equips/exp` | 장비 강화 경험치 | `ItemRare`, `GradeCoreId`, `Level` |
+| `GET /api/references/:id` | 내부 ID 역참조 | `target` |
+| `GET /api/meta/effect-enums` | 효과 코드별 설명 키와 해석 | — |
+| `GET /api/meta/coverage` | 수록 기준과 결측 정보 | — |
 | `GET /api/skills` | 스킬 원본 계수와 발동 설정 | `id`, `characterId`, `favoriteId`, `group_id`, `functionId` |
 | `GET /api/skills/:id` | 스킬 내부 설정 상세 | — |
 | `GET /api/skills/:id/references` | 스킬을 참조하는 캐릭터와 소장품 | — |
@@ -106,6 +119,16 @@
 | `GET /api/meta/sources` | 데이터 출처와 빌드 시각 | — |
 | `GET /api/meta/references` | 테이블 간 참조 관계 | — |
 | `GET /api/meta/manifest` | 데이터 버전과 체크섬 | — |
+
+### 몬스터와 강화 데이터
+
+[SkyXMoon/NikkeAssets 글로벌 자료](https://github.com/SkyXMoon/NikkeAssets/tree/51c01a56d9c3a2962e77f1adf3e582256492c8cf/global/staticdata)의 수치와 식별자를 제공합니다. 원저작권은 SHIFT UP 등 권리자에게 있습니다. `/api/meta/sources`의 `growth`와 `effects`에서 고정한 버전과 커밋을 확인하세요. `syncedAt`은 API 빌드 시각이며 게임 최신 패치를 보장하지 않습니다.
+
+- `/api/monsters/1120010111`에서 `SkillData[].SkillId`를 찾아 `/api/monster-skills/111001`로 조회합니다. 소환표에 등장하는 ID만 수록합니다. 실제 출시 여부는 별도로 확인되지 않았습니다. 빈 슬롯은 제외하며 `skills`는 중복을 제거한 스킬 목록입니다. `PassiveSkillId`는 별도 원본 값입니다.
+- `parts`는 `MonsterModelId`, `stats`는 `StatenhanceId`와 `GroupId`로 연결합니다. `?Lv=1`로 성장표의 1레벨을 찾습니다. 몬스터별 배율 적용 전 값입니다.
+- 소장품은 도감과 일치하는 ID만 수록합니다. `probabilities`는 `ProbabilityGroup`, `exp`는 `FavoriteRare` 기준입니다. `GreatSuccessRate`는 원본 정수이며 0도 그대로 제공합니다. 애장품 표시 단계는 `Level + 1`, 인형은 `Level`입니다.
+- `/api/references/111001?target=monster-skills.id`는 `/api/meta/references`에 등록된 양의 정수 참조를 조회합니다. 같은 숫자가 여러 대상에 쓰일 수 있어 `target`으로 구분합니다. `field`는 참조한 필드, `sourceId`는 해당 행의 식별자입니다. 효과는 `level`도 제공합니다.
+- `/api/meta/effect-enums`의 `FunctionType[].label`은 관측된 `descriptionKeys`를 바탕으로 붙인 분류입니다. 미해석 코드는 `null`입니다. `/api/meta/coverage`는 레벨별 정의가 없는 스킬 수(최대 레벨 차이 포함), 참조된 효과 중 누락된 ID, 미해석 코드와 미수록 소장품 ID를 구분합니다.
 
 ### 효과 정의
 

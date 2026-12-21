@@ -1,3 +1,4 @@
+import { growthSources, effectDictionary, reverseIndex, type Growth } from "./growth.js";
 import { effectLevels, effectSource, type loadEffects } from "./effects.js";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -17,6 +18,11 @@ const units = {
   gaugePercent: { divisor: 10000, fields: ["shots.burst_energy_pershot", "shots.target_burst_energy_pershot", "shots.full_charge_burst_energy"] },
 };
 const references = {
+  "monsters.SkillData[].SkillId": "monster-skills.id",
+  "monsters.MonsterModelId": "monster-parts.MonsterModelId",
+  "monsters.StatenhanceId": "monster-stats.GroupId",
+  "favorite-probabilities.references[].NeedItemId": "items.id",
+  "effects.functions[].Id": "FunctionTable.Id",
   "effects.id": "skills.id", "effects.functions[].ConnectedFunction[]": "effects.functions[].Id",
   "raw.shot_id": "shots.id", "raw.element_id[]": "elements.id", "elements.weak_element_id": "elements.id",
   "raw.skill1_id": "skills.id", "raw.skill2_id": "skills.id", "raw.ulti_skill_id": "skills.id",
@@ -27,9 +33,10 @@ const references = {
   "ids.characterId": "raw.id", "squads.characterIds[]": "raw.id", "speakers.characterIds[]": "raw.id",
 };
 const sources = {
-  effects: effectSource,
+  effects: effectSource, growth: effectSource,
   provider: "BlablaLink", rights: "SHIFT UP / Level Infinite", locale: "ko",
   tables: {
+    ...growthSources,
     effects: ["SkillInfoTable", "CharacterSkillTable", "StateEffectTable", "FunctionTable"],
     skills: ["roledata", "favorite"], shots: ["roledata"], raw: ["roledata"], materials: ["roledata"],
     squads: ["roledata"], elements: ["roledata"], towers: ["tower_list"],
@@ -92,7 +99,7 @@ async function verifiedFile(root: string, key: string, sha: string) {
   return body;
 }
 
-export async function restoreEffects(previous: string, skills: CatalogRow[]) {
+async function priorArchive(previous: string) {
   const root = join(previous, "catalog");
   const files = (await manifest(root))?.files;
   if (!files) throw new Error("Missing prior catalog for effects");
@@ -101,6 +108,11 @@ export async function restoreEffects(previous: string, skills: CatalogRow[]) {
     if (!file) throw new Error("Missing previous file: " + key);
     return JSON.parse((await verifiedFile(root, key, file.sha256)).toString());
   }
+  return read;
+}
+
+export async function restoreEffects(previous: string, skills: CatalogRow[]) {
+  const read = await priorArchive(previous);
   const { effects } = await read("meta/sources");
   if (JSON.stringify(effects) !== JSON.stringify(effectSource))
     throw new Error("Prior effect source differs from pinned revision");
@@ -126,9 +138,25 @@ export async function restoreEffects(previous: string, skills: CatalogRow[]) {
 
 export async function buildCatalog(
   raw: string, out: string, characters: Pick<Nikke, "id" | "resourceId">[],
-  speakers: Set<string>, syncedAt: string, load: () => ReturnType<typeof loadEffects>, previous?: string,
+  speakers: Set<string>, syncedAt: string, load: () => ReturnType<typeof loadEffects>,
+  loadGrowth: () => Promise<Growth>, previous?: string,
 ) {
+  const favoriteIds = (JSON.parse(await readFile(join(out, "favorites.json"), "utf8")) as CatalogRow[]).map(f => f.id);
+  const growth = await loadGrowth().catch(async error => {
+    if (!previous) throw error;
+    const read = await priorArchive(previous);
+    if (JSON.stringify((await read("meta/sources")).growth) !== JSON.stringify(effectSource)) throw error;
+    console.warn("::warning::Reusing pinned growth tables", error.message);
+    const restored = {} as Growth;
+    const ids = new Set(favoriteIds);
+    for (const key of Object.keys(growthSources) as (keyof Growth)[]) {
+      const rows: CatalogRow[] = await read(key);
+      restored[key] = key.startsWith("favorite-") ? rows.filter(row => ids.has(row.id)) : rows;
+    }
+    return restored;
+  });
   const tables = {
+    ...growth,
     ...await buildCombat(raw, out, characters),
     ...await buildTables(raw, characters, speakers),
   };
@@ -157,7 +185,21 @@ export async function buildCatalog(
     if (!rows.length) throw new Error("Empty effect level " + (i + 1));
     await emit("effects-" + (i + 1), rows);
   }
-  const metadata = describe({ ...tables, effects: levels.flat() });
+  const combined = { ...tables, effects: levels.flat() };
+  const dictionary = effectDictionary(levels);
+  const reverse = reverseIndex(combined, references);
+  await emit("reverse", reverse);
+  const metadata = describe({ ...combined, reverse });
+  await emit("meta/effect-enums", { FunctionType: dictionary });
+  await emit("meta/coverage", {
+    monsterSelection: "MonsterCallingList.MonsterId",
+    missingEffects: levels.map((rows, i) => ({
+      level: i + 1, unavailableSkills: tables.skills.length - rows.length,
+      missingFunctionIds: [...new Set(rows.flatMap(r => r.missing as number[]))],
+    })),
+    unidentifiedFunctionTypes: dictionary.filter(d => !d.label).map(d => d.code),
+    missingFavorites: favoriteIds.filter(id => !growth["favorite-exp"].some(r => r.id === id)),
+  });
   for (const [key, value] of Object.entries({ ...metadata, units, references, sources }))
     await emit("meta/" + key, value);
   await save(root, "meta/manifest", { snapshot, syncedAt, files, history: [] });

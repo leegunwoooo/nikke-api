@@ -826,23 +826,41 @@ for (const route of catalogRoutes) {
       version = archived;
     }
     if (key === "meta/manifest") return c.json(version);
-    const cached = catalogLists.get(key);
-    const data = await (version && latest && version !== latest
-      ? historicCatalog(version, latest, key)
-      : cached ? cached() : storage.readJson<CatalogRow[] | CatalogRow>("catalog/" + key + ".json")
-    ).catch(() => null);
+    const readCatalog = (key: string) => {
+      const cached = catalogLists.get(key);
+      return (version && latest && version !== latest
+        ? historicCatalog(version, latest, key)
+        : cached ? cached() : storage.readJson<CatalogRow[] | CatalogRow>("catalog/" + key + ".json")
+      ).catch(() => null);
+    };
+    const data = await readCatalog(key);
     if (!data) return c.json({ error: "catalog unavailable" }, 503);
     if (key === "meta/sources" && version) return c.json({ ...data, syncedAt: version.syncedAt });
     if (route.scope === "meta") return c.json(data);
     if (!Array.isArray(data)) return c.json({ error: "invalid catalog" }, 503);
-    if (route.scope === "detail" || route.scope === "references") {
+    let rows = data;
+    if (route.scope === "monster") {
+      const monsters = await readCatalog("monsters");
+      if (!Array.isArray(monsters)) return c.json({ error: "catalog unavailable" }, 503);
+      const monster = monsters.find(row => row.id === Number(id));
+      if (!monster) return c.json({ error: "not found" }, 404);
+      if (key === "monster-skills") {
+        const skills = new Set((monster.SkillData as CatalogRow[]).map(s => s.SkillId));
+        rows = data.filter(row => skills.has(row.id));
+      } else if (key === "monster-parts") {
+        rows = data.filter(row => row.MonsterModelId === monster.MonsterModelId);
+      } else {
+        rows = data.filter(row => row.GroupId === monster.StatenhanceId);
+      }
+    } else if (route.scope === "detail" || route.scope === "references") {
       const item = data.find(row => row.id === Number(id));
       if (!item) return c.json({ error: route.file === "effects" ? "no definition for this skill and level" : "not found" }, 404);
       if (route.scope === "detail") return c.json(pickFields(item, fieldsOf(c)));
-      return paged(c, "rows", item.references as unknown[], {}, fieldsOf(c));
+      rows = item.references as CatalogRow[];
+    } else if (route.scope === "variants") {
+      rows = data.filter(row => row.characterId === Number(id));
+      if (!rows.length) return c.json({ error: "not found" }, 404);
     }
-    const rows = route.scope === "variants" ? data.filter(row => row.characterId === Number(id)) : data;
-    if (route.scope === "variants" && !rows.length) return c.json({ error: "not found" }, 404);
     const results = filterCatalog(route.filters, rows, query);
     if (typeof results === "string") return c.json({ error: results }, 400);
     return paged(c, "rows", results, {}, fieldsOf(c));

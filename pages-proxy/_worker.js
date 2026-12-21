@@ -10,6 +10,19 @@ function route(file, summary, filters = [], scope = "list", path2 = file) {
 }
 var meta = (name, summary) => route("meta/" + name, summary, [], "meta");
 var catalogRoutes = [
+  route("monsters", "\uC18C\uD658\uD45C\uC5D0 \uC5F0\uACB0\uB41C \uBAAC\uC2A4\uD130", ["id", "MonsterModelId", "UiGrade"]),
+  route("monsters", "\uBAAC\uC2A4\uD130 \uC6D0\uBCF8 \uC218\uCE58\uC640 \uC2A4\uD0AC \uC5F0\uACB0", [], "detail", "monsters/:id"),
+  route("monster-skills", "\uBAAC\uC2A4\uD130\uAC00 \uC0AC\uC6A9\uD558\uB294 \uC2A4\uD0AC", [], "monster", "monsters/:id/skills"),
+  route("monster-parts", "\uBAA8\uB378\uBCC4 \uBAAC\uC2A4\uD130 \uBD80\uC704", [], "monster", "monsters/:id/parts"),
+  route("monster-stats", "\uBAAC\uC2A4\uD130 \uC131\uC7A5 \uADF8\uB8F9\uC758 \uB808\uBCA8\uBCC4 \uC218\uCE58", ["Lv"], "monster", "monsters/:id/stats"),
+  route("monster-skills", "\uBAAC\uC2A4\uD130 \uC2A4\uD0AC \uC218\uCE58", [], "detail", "monster-skills/:id"),
+  route("covers", "\uB808\uBCA8\uBCC4 \uC5C4\uD3D0\uBB3C \uC218\uCE58", ["Lv"]),
+  route("favorite-probabilities", "\uC18C\uC7A5\uD488 \uAC15\uD654 \uC7AC\uB8CC\uC640 \uB300\uC131\uACF5 \uC218\uCE58", ["NeedItemId"], "references", "favorites/:id/probabilities"),
+  route("favorite-exp", "\uC18C\uC7A5\uD488 \uB808\uBCA8\uBCC4 \uD544\uC694 \uACBD\uD5D8\uCE58", ["Level"], "references", "favorites/:id/exp"),
+  route("equip-exp", "\uC7A5\uBE44 \uAC15\uD654 \uACBD\uD5D8\uCE58", ["ItemRare", "GradeCoreId", "Level"], "list", "equips/exp"),
+  route("reverse", "\uB0B4\uBD80 ID\uB97C \uCC38\uC870\uD55C \uD544\uB4DC\uC640 \uB808\uCF54\uB4DC", ["target"], "references", "references/:id"),
+  meta("effect-enums", "\uD6A8\uACFC \uCF54\uB4DC\uC640 \uAD00\uCE21\uB41C \uC124\uBA85 \uD0A4"),
+  meta("coverage", "\uC218\uB85D \uAE30\uC900\uACFC \uACB0\uCE21 \uC815\uBCF4"),
   route("skills", "\uC2A4\uD0AC \uC6D0\uBCF8 \uACC4\uC218\uC640 \uBC1C\uB3D9 \uC124\uC815", ["id", "characterId", "favoriteId", "group_id", "functionId"]),
   route("skills", "\uC2A4\uD0AC \uB0B4\uBD80 \uC124\uC815 \uC0C1\uC138", [], "detail", "skills/:id"),
   route("skills", "\uC2A4\uD0AC\uC744 \uCC38\uC870\uD558\uB294 \uCE90\uB9AD\uD130\uC640 \uC18C\uC7A5\uD488", [], "references", "skills/:id/references"),
@@ -36,6 +49,13 @@ var catalogRoutes = [
   meta("manifest", "\uB370\uC774\uD130 \uBC84\uC804\uACFC \uCCB4\uD06C\uC12C")
 ];
 var numeric = /* @__PURE__ */ new Set([
+  "MonsterModelId",
+  "UiGrade",
+  "Lv",
+  "Level",
+  "ItemRare",
+  "GradeCoreId",
+  "NeedItemId",
   "id",
   "functionId",
   "functionType",
@@ -77,7 +97,13 @@ function catalogPaths(pagination) {
   return Object.fromEntries(catalogRoutes.map(({ path: path2, file, summary, scope, filters }) => {
     const paged = scope !== "detail" && scope !== "meta";
     const parameters = [
-      ...path2.includes(":id") ? [{ name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 } }] : [],
+      ...path2.includes(":id") ? [{
+        name: "id",
+        in: "path",
+        required: true,
+        example: file === "monster-skills" ? 111001 : file === "reverse" ? 201010101 : void 0,
+        schema: { type: "integer", minimum: 1 }
+      }] : [],
       { name: "snapshot", in: "query", schema: { type: "string", pattern: "^[0-9]{17}$" }, description: "/api/meta/manifest\uC758 \uC218\uC9D1 \uBC84\uC804" },
       ...filters.map((name) => ({
         name,
@@ -26941,7 +26967,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     "api_get",
     {
       title: "Call another read endpoint",
-      description: "Catalog (use limit=5 for skills and shots, snapshot from /api/meta/manifest). For archived buff and debuff records use /api/skills/:id/effects?level=1 or /api/effects?functionId=101030101. Check sourceVersion and missing IDs: " + catalogRoutes.map((r) => r.path).join(", ") + ". GET the endpoints without a dedicated tool: /api/stages (?chapter=&mode=), /api/stages/:id, /api/costumes (?nikke=&grade=), /api/costumes/:id, /api/equips, /api/equips/options, /api/cubes, /api/avatars, /api/meta/filters, /api/archives (?type=, in-game record-room hierarchy), /api/relics (?q=&category=lost_relics|event_lost_relics&collection=, \uC720\uC2E4\uBB3C \uC52C + \uCEEC\uB809\uC158 \uB864\uC5C5), /api/tables and /api/tables/:file (raw synced tables \u2014 tower_list, stage_list, CharacterLevelTable etc.; page big ones with ?limit=&offset=), /api/nikkes/:id/spine (asset urls; stand.gif = pre-rendered lobby idle gif) and /api/nikkes/:id/spine.gif?skin=&anim= (idle=\uB85C\uBE44 \uB300\uAE30, action=\uD130\uCE58 \uB9AC\uC561\uC158) and /api/nikkes/:id/burst.gif?skin= (pre-rendered burst cutscene; both come back as a {redirect} to the jsDelivr file). Add lang=ko to flatten names. See /openapi.json for parameters.",
+      description: "Catalog (use limit=5 for skills and shots, snapshot from /api/meta/manifest). For archived buff and debuff records use /api/skills/:id/effects?level=1 or /api/effects?functionId=101030101. Use /api/meta/coverage for gaps and /api/meta/sources for pinned versions. Monster and growth values are raw. Check sourceVersion and missing IDs: " + catalogRoutes.map((r) => r.path).join(", ") + ". GET the endpoints without a dedicated tool: /api/stages (?chapter=&mode=), /api/stages/:id, /api/costumes (?nikke=&grade=), /api/costumes/:id, /api/equips, /api/equips/options, /api/cubes, /api/avatars, /api/meta/filters, /api/archives (?type=, in-game record-room hierarchy), /api/relics (?q=&category=lost_relics|event_lost_relics&collection=, \uC720\uC2E4\uBB3C \uC52C + \uCEEC\uB809\uC158 \uB864\uC5C5), /api/tables and /api/tables/:file (raw synced tables \u2014 tower_list, stage_list, CharacterLevelTable etc.; page big ones with ?limit=&offset=), /api/nikkes/:id/spine (asset urls; stand.gif = pre-rendered lobby idle gif) and /api/nikkes/:id/spine.gif?skin=&anim= (idle=\uB85C\uBE44 \uB300\uAE30, action=\uD130\uCE58 \uB9AC\uC561\uC158) and /api/nikkes/:id/burst.gif?skin= (pre-rendered burst cutscene; both come back as a {redirect} to the jsDelivr file). Add lang=ko to flatten names. See /openapi.json for parameters.",
       inputSchema: object({
         path: string2().startsWith("/api/").describe("Path with query string, e.g. /api/stages?chapter=1&lang=ko")
       }),
@@ -28959,20 +28985,38 @@ async function createApp(storage, options = {}) {
         version2 = archived;
       }
       if (key2 === "meta/manifest") return c.json(version2);
-      const cached2 = catalogLists.get(key2);
-      const data = await (version2 && latest && version2 !== latest ? historicCatalog(version2, latest, key2) : cached2 ? cached2() : storage.readJson("catalog/" + key2 + ".json")).catch(() => null);
+      const readCatalog = (key3) => {
+        const cached2 = catalogLists.get(key3);
+        return (version2 && latest && version2 !== latest ? historicCatalog(version2, latest, key3) : cached2 ? cached2() : storage.readJson("catalog/" + key3 + ".json")).catch(() => null);
+      };
+      const data = await readCatalog(key2);
       if (!data) return c.json({ error: "catalog unavailable" }, 503);
       if (key2 === "meta/sources" && version2) return c.json({ ...data, syncedAt: version2.syncedAt });
       if (route2.scope === "meta") return c.json(data);
       if (!Array.isArray(data)) return c.json({ error: "invalid catalog" }, 503);
-      if (route2.scope === "detail" || route2.scope === "references") {
+      let rows = data;
+      if (route2.scope === "monster") {
+        const monsters = await readCatalog("monsters");
+        if (!Array.isArray(monsters)) return c.json({ error: "catalog unavailable" }, 503);
+        const monster = monsters.find((row) => row.id === Number(id));
+        if (!monster) return c.json({ error: "not found" }, 404);
+        if (key2 === "monster-skills") {
+          const skills = new Set(monster.SkillData.map((s) => s.SkillId));
+          rows = data.filter((row) => skills.has(row.id));
+        } else if (key2 === "monster-parts") {
+          rows = data.filter((row) => row.MonsterModelId === monster.MonsterModelId);
+        } else {
+          rows = data.filter((row) => row.GroupId === monster.StatenhanceId);
+        }
+      } else if (route2.scope === "detail" || route2.scope === "references") {
         const item = data.find((row) => row.id === Number(id));
         if (!item) return c.json({ error: route2.file === "effects" ? "no definition for this skill and level" : "not found" }, 404);
         if (route2.scope === "detail") return c.json(pickFields(item, fieldsOf(c)));
-        return paged(c, "rows", item.references, {}, fieldsOf(c));
+        rows = item.references;
+      } else if (route2.scope === "variants") {
+        rows = data.filter((row) => row.characterId === Number(id));
+        if (!rows.length) return c.json({ error: "not found" }, 404);
       }
-      const rows = route2.scope === "variants" ? data.filter((row) => row.characterId === Number(id)) : data;
-      if (route2.scope === "variants" && !rows.length) return c.json({ error: "not found" }, 404);
       const results = filterCatalog(route2.filters, rows, query);
       if (typeof results === "string") return c.json({ error: results }, 400);
       return paged(c, "rows", results, {}, fieldsOf(c));
@@ -30763,7 +30807,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "890e5e56d3fe";
+var BUILD_ID = false ? void 0 : "a41bab41582d";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;

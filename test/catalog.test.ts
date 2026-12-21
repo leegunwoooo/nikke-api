@@ -61,6 +61,18 @@ test("catalog routes, references, checksums, migrations and historical queries",
           [46, { Id: 46, ConnectedFunction: [45, 99], FunctionType: 2, Buff: 1 }],
         ]),
       };
+    }, async () => {
+      if (i === 1) throw new Error("offline");
+      return {
+        monsters: [{ id: 1, SkillData: [{ SkillId: 7 }], MonsterModelId: 2, StatenhanceId: 3 }],
+        "monster-skills": [{ id: 7 }, { id: 8 }],
+        "monster-parts": [{ id: 1, MonsterModelId: 2 }, { id: 2, MonsterModelId: 3 }],
+        "monster-stats": [{ id: 4, GroupId: 3, Lv: 2 }, { id: 5, GroupId: 2, Lv: 2 }],
+        covers: [{ id: 1, Lv: 1 }],
+        "favorite-probabilities": [{ id: 98, references: [{ GreatSuccessRate: 0, NeedItemId: 7 }] }],
+        "favorite-exp": [{ id: 98, references: [{ Level: 0, NeedExp: 1000 }] }],
+        "equip-exp": [{ id: 1, Level: 0, Exp: 540 }],
+      };
     }, roots.at(-1));
     await saveCatalogHistory(roots.at(-1) ?? join(dir, "missing"), root);
     roots.push(root);
@@ -80,8 +92,19 @@ test("catalog routes, references, checksums, migrations and historical queries",
   const spec = await get("/openapi.json");
   for (const { path } of catalogRoutes) {
     assert.ok(spec.paths[path.replace(":id", "{id}")], path);
-    await get(path.replace(":id", path.includes("skills") ? "7" : path.includes("shots") ? "41" : "1"));
+    await get(path.replace(":id", path.includes("favorites") ? "98" : path.includes("monsters") ? "1" : path.includes("skills") ? "7" : path.includes("shots") ? "41" : "1"));
   }
+  assert.deepEqual((await get("/api/monsters/1/skills")).rows, [{ id: 7 }]);
+  assert.equal((await get("/api/monsters/1/parts")).count, 1);
+  assert.equal((await get("/api/monsters/1/stats?Lv=2&snapshot=20260101000000000")).count, 1);
+  assert.equal((await app.request("/api/monsters/2/stats")).status, 404);
+  assert.equal((await app.request("/api/covers?Lv=-1")).status, 400);
+  assert.equal((await get("/api/favorites/98/exp?Level=0")).rows[0].NeedExp, 1000);
+  assert.equal((await get("/api/favorites/98/probabilities?NeedItemId=7")).rows[0].GreatSuccessRate, 0);
+  assert.equal((await get("/api/equips/exp?Level=0")).rows[0].Exp, 540);
+  assert.equal((await get("/api/references/7?target=monster-skills.id")).count, 1);
+  assert.equal((await get("/api/meta/effect-enums")).FunctionType[0].label, "공격력");
+  assert.deepEqual((await get("/api/meta/coverage")).missingEffects[0].missingFunctionIds, [99]);
   const effect = await get("/api/skills/7/effects?level=10");
   assert.equal(effect.levelSkillId, 16);
   assert.deepEqual(effect.triggers.Functions, [45]);
