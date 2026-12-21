@@ -22,6 +22,78 @@
   ],
   "item": [
     {
+      "name": "버전·성우·모집",
+      "item": [
+        {
+          "name": "수집 버전",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/snapshots"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200 && pm.response.json().snapshots.length) pm.collectionVariables.set(\"snapshotId\", pm.response.json().snapshots[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "버전 상세",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/snapshots/{{snapshotId}}?nikke=201001"
+          }
+        },
+        {
+          "name": "최근 변경",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/patches?nikke=201001"
+          }
+        },
+        {
+          "name": "성우 변경",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/nikkes/201001/cv-history"
+          }
+        },
+        {
+          "name": "성우 검색",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/voice-actors?q=石川&voiceLang=ja"
+          }
+        },
+        {
+          "name": "배역",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/voice-actors/ko-김보나"
+          }
+        },
+        {
+          "name": "성우 역검색",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/nikkes?cv=김보나&voiceLang=ko"
+          }
+        },
+        {
+          "name": "모집 이력",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/recruitments?year=2026&kind=limited&rerun=true"
+          }
+        }
+      ]
+    },
+    {
       "name": "Root",
       "item": [
         {

@@ -4,6 +4,14 @@ import { SCENE_CATEGORIES } from "./scene-categories.js";
 
 export function buildOpenapi(pkgVersion: string) {
 
+const historyParams = [
+  { name: "page", in: "query", schema: { type: "integer", minimum: 1 } },
+  { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 500, default: 50 } },
+  { name: "offset", in: "query", schema: { type: "integer", minimum: 0, default: 0 } },
+];
+const voiceLang = { name: "voiceLang", in: "query", schema: { type: "string", enum: ["ko", "ja", "en"] }, description: "음성 언어. lang은 출력 언어" };
+const characterId = { name: "nikke", in: "query", schema: { type: "integer" }, description: "캐릭터 ID" };
+const historyId = { name: "id", in: "path", required: true, schema: { type: "string" } };
 const maxChapter = { name: "maxChapter", in: "query", schema: { type: "integer", minimum: 0 }, description: "지정 챕터까지의 메인 스토리만" };
 const localized = {
   type: "object",
@@ -193,6 +201,8 @@ const openapi = {
         tags: ["nikkes"],
         summary: "캐릭터 목록",
         parameters: [
+          voiceLang,
+          { name: "cv", in: "query", schema: { type: "string" }, description: "성우 이름 부분 일치" },
           { name: "q", in: "query", schema: { type: "string" }, description: "이름 검색 (전 언어 부분 일치). 공백·구분자만 있으면 결과 없음, 빈 값은 필터 없음" },
           { name: "family", in: "query", schema: { type: "string", enum: ["1", "true"] }, description: "q로 찾은 캐릭터의 다른 버전(원본·이격)까지 함께" },
           { name: "element", in: "query", schema: { type: "string" } },
@@ -339,6 +349,64 @@ const openapi = {
           { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 60, default: 18 } },
         ],
         responses: { "200": { description: "출처가 있는 대사 표본과 빈도" }, "400": { description: "잘못된 조건" } },
+      },
+    },
+    "/api/snapshots": {
+      get: {
+        tags: ["nikkes"], summary: "관측한 캐릭터 데이터 버전 (최신순)",
+        parameters: historyParams.slice(),
+        responses: { "200": { description: "버전 ID, 수집 시각, 캐릭터 수" }, "503": { description: "이력 준비 전" } },
+      },
+    },
+    "/api/snapshots/{id}": {
+      get: {
+        tags: ["nikkes"], summary: "버전별 캐릭터 스탯·스킬 계수·성우",
+        parameters: [historyId, characterId, ...historyParams],
+        responses: { "200": { description: "해당 버전의 캐릭터 목록" }, "404": { description: "없는 버전" } },
+      },
+    },
+    "/api/patches": {
+      get: {
+        tags: ["nikkes"], summary: "두 버전 사이의 캐릭터 변경 (기본 최근 두 버전)",
+        parameters: [
+          { name: "from", in: "query", schema: { type: "string" } },
+          { name: "to", in: "query", schema: { type: "string" } }, characterId, ...historyParams,
+        ],
+        responses: { "200": { description: "추가·삭제·수정 전후 값" }, "404": { description: "없는 버전" } },
+      },
+    },
+    "/api/nikkes/{id}/cv-history": {
+      get: {
+        tags: ["nikkes"], summary: "캐릭터별 성우 표기 변경 이력",
+        parameters: [{ ...historyId, schema: { type: "integer" } }, ...historyParams],
+        responses: { "200": { description: "첫 관측과 변경 기록" }, "404": { description: "기록 없음" } },
+      },
+    },
+    "/api/voice-actors": {
+      get: {
+        tags: ["nikkes"], summary: "다국어 성우 이름과 배역 검색",
+        parameters: [{ name: "q", in: "query", schema: { type: "string" } }, voiceLang, ...historyParams],
+        responses: { "200": { description: "음성 언어별 성우 표기와 배역" }, "503": { description: "색인 준비 전" } },
+      },
+    },
+    "/api/voice-actors/{id}": {
+      get: {
+        tags: ["nikkes"], summary: "성우 표기 ID로 배역 조회",
+        parameters: [historyId],
+        responses: { "200": { description: "다국어 이름과 캐릭터 목록" }, "404": { description: "표기 없음" } },
+      },
+    },
+    "/api/recruitments": {
+      get: {
+        tags: ["nikkes"], summary: "한국 공식 공지 기준 모집 이력 (확률 단위 %)",
+        parameters: [
+          { name: "q", in: "query", schema: { type: "string" } }, characterId,
+          { name: "year", in: "query", schema: { type: "integer" }, description: "시작 연도 (한국 시간)" },
+          { name: "kind", in: "query", schema: { type: "string", enum: ["special", "limited", "selection"] } },
+          { name: "rerun", in: "query", schema: { type: "boolean" }, description: "같은 캐릭터의 앞선 기록 유무" },
+          ...historyParams,
+        ],
+        responses: { "200": { description: "캐릭터별 기간·확률·근거 링크" }, "400": { description: "잘못된 조건" } },
       },
     },
     "/api/changes": {

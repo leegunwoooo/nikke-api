@@ -29,6 +29,9 @@
 - [GET /api/events/:id](#get-apieventsid) — 이벤트 상세 (에피소드 씬 목록)
 - [GET /api/events/:id/script](#get-apieventsidscript) — 이벤트 전체 대본 (에피소드별)
 - [GET /api/character-voice](#get-apicharacter-voice) — 말투 표본
+- [GET /api/snapshots](#get-apisnapshots) — 버전별 캐릭터와 변경 비교
+- [GET /api/voice-actors](#get-apivoice-actors) — 성우 검색·배역·변경 이력
+- [GET /api/recruitments](#get-apirecruitments) — 모집 공지 이력
 - [GET /api/changes](#get-apichanges) — 데이터 변경 내역
 - [GET /api/lines](#get-apilines) — 대사 검색 (본문·화자)
 - [GET /api/nikkes/:id/appearances](#get-apinikkesidappearances) — 캐릭터 등장 씬·이벤트
@@ -738,6 +741,30 @@ GET /api/events/event_BunnyX777/script?limit=1
 ## GET /api/character-voice
 
 `/api/character-voice?speaker=라피&withSpeaker=아니스&limit=12`는 아니스의 다음 줄에 나온 라피 대사를 찾습니다. 대화 상대를 추론하지 않습니다. 기본은 화자 정확히 일치이며 `family=1`은 이격도 포함합니다. `samples`는 씬마다 36자에 가장 가까운 대사 하나를 골라 카테고리를 번갈아 채웁니다(기본 18개, 최대 60개). `groupId`와 `line`으로 원문을 확인하세요. 전체 일치 대사에서 센 `endings`(말끝 한글 2~3자)와 `addresses`(호칭 후보)는 정규식 기반 추정치입니다.
+
+## GET /api/snapshots
+
+`snapshots`는 최신순이며 각 항목에 버전 문자열 `id`, 관측 시각 `syncedAt`(UTC), 캐릭터 수 `count`가 있습니다. 버전은 공식 패치 번호와 다릅니다. 첫 데이터 갱신 때 이전 배포본을 기준으로 시작하며 추적 값이 같으면 새 버전을 만들지 않습니다. 과거 모든 패치를 소급하지 않습니다.
+
+- `GET /api/snapshots/:id?nikke=201001`은 해당 버전의 캐릭터 기본 정보, 전투 수치, 레벨별 스탯, 스킬 ID·계수·쿨타임, 음성별 성우 표기를 반환합니다. 원본 대사와 미디어는 저장하지 않습니다.
+- `GET /api/patches?from=<이전 ID>&to=<이후 ID>&nikke=201001`은 캐릭터별 `added`, `removed`, `modified`를 반환합니다. 수정은 바뀐 필드의 `before`와 `after`만 담습니다. 기본은 최근 두 버전이고 대상 버전보다 앞선 이력이 없으면 `from: null`과 빈 목록이 옵니다.
+- 각 목록은 `limit`(기본 50, 최대 500), `offset` 또는 `page`를 받습니다. `nikke`는 숫자 캐릭터 ID입니다. 스냅샷과 성우 색인은 새 데이터가 배포되기 전에는 503입니다.
+
+## GET /api/voice-actors
+
+`?q=石川&voiceLang=ja`는 일본어 음성의 성우를 원본에 있는 여러 언어 표기로 검색합니다. `voiceActors` 항목의 `id`를 URL 인코딩해 `GET /api/voice-actors/:id`로 조회하면 `name`과 `characters`가 나옵니다. ID는 음성 언어와 정규화한 표기를 묶은 키라서 동명이인을 구분하지 못하며 표기가 바뀌면 달라질 수 있습니다.
+
+`GET /api/nikkes?cv=김보나&voiceLang=ko&lang=en`은 한국어 성우로 필터링한 뒤 캐릭터명을 영어로 표시합니다. `voiceLang`은 ko·ja·en 중 하나이며 `lang`은 표시 언어입니다. 기존 `details.cv`는 그대로입니다.
+
+`GET /api/nikkes/201001/cv-history`는 첫 관측과 이후 표기가 바뀐 시점의 `voices`를 최신순으로 제공합니다. 표기 정정도 포함하므로 실제 성우 교체를 뜻하지 않을 수 있습니다.
+
+## GET /api/recruitments
+
+`?year=2026&kind=limited&rerun=true`처럼 모집 시작 연도, 종류(special 특수·limited 한정·selection 선택), 앞선 기록 유무를 조합합니다. `q`는 캐릭터명, `nikke`는 캐릭터 ID입니다. 기준은 [한국 공식 라운지 공지](https://game.naver.com/lounge/nikke/board/48)입니다.
+
+- 한 행은 한 모집에서 한 캐릭터의 공시 확률입니다. `rate: 2`는 2%이며 `bannerId`가 있으면 다른 캐릭터 모집에 포함된 확률입니다. 선택 모집은 해당 캐릭터를 선택한 경우입니다.
+- `start`·`end`는 한국 시간이며 점검 완료 후 시작은 날짜만 기록합니다. `source`는 원 공지, `correction`은 정정 공지입니다.
+- `rerun`은 수록된 앞선 기록 기준입니다. 공식 복각 분류나 완전한 전수 목록을 보장하지 않습니다. 신규 공지는 기간과 개별 확률을 확인한 뒤 `content/recruitments.json`에 시작일 순으로 추가합니다. 캐릭터별 확률이 없는 상시·스텝업 모집은 제외합니다.
 
 ## GET /api/changes
 
