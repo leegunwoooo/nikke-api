@@ -87,6 +87,8 @@ jobs:
           node --import tsx --input-type=module <<'JS'
           import { writeFile } from "node:fs/promises";
           import { dataChanges } from "./scripts/data-changes.ts";
+          import { saveSnapshots } from "./scripts/snapshots.ts";
+          await saveSnapshots(process.env.RUNNER_TEMP + "/previous/dist", "data/dist");
           const diff = await dataChanges(process.env.RUNNER_TEMP + "/previous/dist", "data/dist");
           await writeFile("data/dist/changes.json", JSON.stringify(diff));
           JS

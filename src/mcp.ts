@@ -348,6 +348,34 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
     return run(a);
   };
 
+  const historyPage = { limit: LIMIT, offset: OFFSET };
+  const nikkeId = z.number().int().positive().optional().describe("Numeric character ID");
+  server.registerTool("list_snapshots", {
+    title: "List character snapshots",
+    description: "Recorded character data versions, newest first. Timestamps are observations, not patch dates.",
+    inputSchema: z.object(historyPage), annotations: READ_ONLY,
+  }, async a => call(api, "list_snapshots", `/api/snapshots${qs(a)}`));
+
+  server.registerTool("get_snapshot", {
+    title: "Get historical character data",
+    description: "Read numeric stats, skill values and voice credits for a version from list_snapshots.",
+    inputSchema: z.object({ id: z.string().regex(/^\d{17}$/), nikke: nikkeId, ...historyPage }),
+    annotations: READ_ONLY,
+  }, async ({ id, ...params }) => call(api, "get_snapshot", `/api/snapshots/${id}${qs(params)}`));
+
+  server.registerTool("compare_snapshots", {
+    title: "Compare two snapshots",
+    description: "Changed character fields between snapshot IDs. Defaults to the last two versions.",
+    inputSchema: z.object({ from: z.string().optional(), to: z.string().optional(), nikke: nikkeId, ...historyPage }),
+    annotations: READ_ONLY,
+  }, async a => call(api, "compare_snapshots", `/api/patches${qs(a)}`));
+
+  server.registerTool("get_cv_history", {
+    title: "Get voice credit history",
+    description: "First observed credits and subsequent credit changes. Dates do not imply recasting dates.",
+    inputSchema: z.object({ id: z.number().int().positive(), ...historyPage }), annotations: READ_ONLY,
+  }, async ({ id, ...params }) => call(api, "get_cv_history", `/api/nikkes/${id}/cv-history${qs(params)}`));
+
   server.registerTool(
     "search_nikkes",
     {

@@ -1,3 +1,4 @@
+import { compareSnapshots, unpackSnapshot, type SnapshotIndex, type SnapshotRow } from "./snapshots.js";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { cors } from "hono/cors";
@@ -694,6 +695,10 @@ app.get("/", (c) =>
       "GET /api/events": "story event list — event_* scene groups; filter: q",
       "GET /api/events/:id": "event detail — episode scene list",
       "GET /api/events/:id/script": "whole event script, episode by episode ('speaker: text')",
+      "GET /api/snapshots": "character data versions, newest first",
+      "GET /api/snapshots/:id": "character stats, skills and credits by version; ?nikke=id",
+      "GET /api/patches": "character changes between snapshots; ?from=&to=&nikke=",
+      "GET /api/nikkes/:id/cv-history": "recorded voice credits by character ID",
       "GET /api/changes": "character and scene additions since the preceding data release",
       "GET /api/character-voice": "Korean dialogue samples, endings and addresses by speaker",
       "GET /api/lines": "dialogue search; q (text) and/or speaker, family, category; 50 per page by default",
@@ -1152,6 +1157,58 @@ function balanced(samples: Map<string, Quote[]>, limit: number) {
   }
   return result;
 }
+
+const snapshotIndex = memo(() => storage.readJson<SnapshotIndex>("snapshots/index.json"));
+const readSnapshot = async (id: string) => unpackSnapshot(await storage.readJson(`snapshots/${id}.json`));
+
+function paged(c: Context, key: string, rows: unknown[], meta: object = {}) {
+  const pg = pageQuery(c, rows.length);
+  if ("error" in pg) return c.json({ error: pg.error }, 400);
+  const limit = c.req.query("limit") || pg.page ? pg.lim : 50;
+  return c.json({ ...meta, count: rows.length, offset: pg.off, [key]: rows.slice(pg.off, pg.off + limit) });
+}
+
+app.get("/api/snapshots", async c => {
+  const index = await snapshotIndex().catch(() => null);
+  if (!index) return c.json({ error: "snapshot index unavailable" }, 503);
+  return paged(c, "snapshots", index.snapshots);
+});
+
+app.get("/api/snapshots/:id", async c => {
+  const index = await snapshotIndex().catch(() => null);
+  if (!index) return c.json({ error: "snapshot index unavailable" }, 503);
+  const meta = index.snapshots.find(s => s.id === c.req.param("id"));
+  if (!meta) return c.json({ error: "unknown snapshot" }, 404);
+  const nikke = c.req.query("nikke");
+  if (nikke !== undefined && !/^\d+$/.test(nikke)) return c.json({ error: "invalid nikke" }, 400);
+  const rows = await readSnapshot(meta.id);
+  return paged(c, "characters", nikke ? rows.filter(r => r.id === Number(nikke)) : rows, meta);
+});
+
+app.get("/api/patches", async c => {
+  const index = await snapshotIndex().catch(() => null);
+  if (!index) return c.json({ error: "snapshot index unavailable" }, 503);
+  const { to = index.snapshots[0]?.id, nikke } = c.req.query();
+  const pos = index.snapshots.findIndex(s => s.id === to);
+  const from = c.req.query("from") ?? index.snapshots[pos + 1]?.id;
+  if (pos < 0 || (from !== undefined && !index.snapshots.some(s => s.id === from)))
+    return c.json({ error: "unknown snapshot" }, 404);
+  if (nikke !== undefined && !/^\d+$/.test(nikke)) return c.json({ error: "invalid nikke" }, 400);
+  if (!from || from === to) return paged(c, "changes", [], { from: from ?? null, to });
+  const [a, b] = await Promise.all([readSnapshot(from), readSnapshot(to)]);
+  const filter = (r: SnapshotRow) => !nikke || r.id === Number(nikke);
+  return paged(c, "changes", compareSnapshots(a.filter(filter), b.filter(filter)), { from, to });
+});
+
+app.get("/api/nikkes/:id/cv-history", async c => {
+  const id = c.req.param("id");
+  if (!/^\d+$/.test(id)) return c.json({ error: "numeric character id required" }, 400);
+  const index = await snapshotIndex().catch(() => null);
+  if (!index) return c.json({ error: "snapshot index unavailable" }, 503);
+  const rows = index.credits[id];
+  if (!rows) return c.json({ error: "not found" }, 404);
+  return paged(c, "history", rows, { id: Number(id) });
+});
 
 app.get("/api/changes", async (c) => {
   const data = await storage.readJson<{ from: string; to: string; changes: unknown[] }>("changes.json").catch(() => null);
