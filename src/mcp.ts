@@ -389,6 +389,16 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
     inputSchema: z.object({ id: z.string().min(1) }), annotations: READ_ONLY,
   }, async a => call(api, "get_voice_actor", `/api/voice-actors/${enc(a.id)}`));
 
+  server.registerTool("search_recruitments", {
+    title: "Search Korean recruitment notices",
+    description: "Published character rates in percent, KST dates and official sources. Date-only starts mean after maintenance. Rerun means previously recorded here.",
+    inputSchema: z.object({
+      q: z.string().optional(), nikke: nikkeId, year: z.number().int().min(1000).max(9999).optional(),
+      kind: z.enum(["limited", "special", "selection"]).optional(), rerun: z.boolean().optional(), ...historyPage,
+    }), annotations: READ_ONLY,
+  }, async ({ rerun, ...params }) => call(api, "search_recruitments",
+    `/api/recruitments${qs({ ...params, rerun: rerun === undefined ? undefined : Number(rerun) })}`));
+
   server.registerTool(
     "search_nikkes",
     {

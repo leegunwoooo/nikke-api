@@ -1,3 +1,4 @@
+import recruitmentData from "../content/recruitments.json" with { type: "json" };
 import { filterActors, tracks, type VoiceActor } from "./voice-actors.js";
 import { compareSnapshots, unpackSnapshot, type SnapshotIndex, type SnapshotRow } from "./snapshots.js";
 import { Hono } from "hono";
@@ -696,6 +697,7 @@ app.get("/", (c) =>
       "GET /api/events": "story event list — event_* scene groups; filter: q",
       "GET /api/events/:id": "event detail — episode scene list",
       "GET /api/events/:id/script": "whole event script, episode by episode ('speaker: text')",
+      "GET /api/recruitments": "Korean recruitment history by q, nikke, year, kind and rerun",
       "GET /api/voice-actors": "voice credits by q (localized name) or voiceLang (audio track)",
       "GET /api/voice-actors/:id": "localized credit and character roles",
       "GET /api/snapshots": "character data versions, newest first",
@@ -753,6 +755,29 @@ app.get("/", (c) =>
     lang: "?lang=ko|en|ja|zh-TW flattens localized objects to a single string",
   }),
 );
+
+const seenRecruitments = new Set<number>();
+const noticeUrl = (id: number) => `https://game.naver.com/lounge/nikke/board/detail/${id}`;
+const recruitments = recruitmentData.map(({ notice, correction, ...row }) => {
+  const rerun = seenRecruitments.has(row.nikkeId);
+  seenRecruitments.add(row.nikkeId);
+  return { ...row, rerun, source: noticeUrl(notice), ...(correction ? { correction: noticeUrl(correction) } : {}) };
+}).reverse();
+
+app.get("/api/recruitments", c => {
+  const { q, nikke, year, rerun, kind } = c.req.query();
+  if (nikke !== undefined && !/^\d+$/.test(nikke)) return c.json({ error: "invalid nikke" }, 400);
+  if (year !== undefined && !/^\d{4}$/.test(year)) return c.json({ error: "invalid year" }, 400);
+  if (rerun !== undefined && !["0", "1", "true", "false"].includes(rerun))
+    return c.json({ error: "invalid rerun" }, 400);
+  if (kind !== undefined && !["limited", "special", "selection"].includes(kind))
+    return c.json({ error: "invalid kind" }, 400);
+  const ids = q ? new Set(findByName(q).map(n => n.id)) : undefined;
+  return paged(c, "recruitments", recruitments.filter(r =>
+    (!q || norm(r.name).includes(norm(q)) || ids?.has(r.nikkeId)) &&
+    (!nikke || r.nikkeId === Number(nikke)) && (!year || r.start.startsWith(year)) &&
+    (!kind || r.kind === kind) && (rerun === undefined || r.rerun === truthy(rerun))));
+});
 
 const actors = lazyIndex<VoiceActor>("voice-actors.json");
 const actorView = ({ characterIds, ...actor }: VoiceActor) => ({
