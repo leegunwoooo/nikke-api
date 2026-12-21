@@ -751,3 +751,12 @@ test("a truncated lean scene resumes at the raw row after hidden markers", () =>
   assert.equal(page.nextOffset, 9);
   assert.equal(page.truncated.nextOffset, 9);
 });
+
+test("actor search, detail and reverse lookup keep audio separate from display language", async () => {
+  const actors = (await tool("search_voice_actors", { q: "石川", voiceLang: "ja" })).json;
+  const actor = (await tool("get_voice_actor", { id: actors.voiceActors[0].id })).json;
+  assert.equal(actor.name.en, "Yui Ishikawa");
+  const found = (await tool("search_nikkes", { cv: "이시카와", voiceLang: "ja", lang: "ko" })).json;
+  assert.deepEqual(found.characters.map((n: any) => n.name), ["라피"]);
+  assert.equal((await app.request("/api/nikkes?voiceLang=nope")).status, 400);
+});

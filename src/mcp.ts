@@ -376,6 +376,19 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
     inputSchema: z.object({ id: z.number().int().positive(), ...historyPage }), annotations: READ_ONLY,
   }, async ({ id, ...params }) => call(api, "get_cv_history", `/api/nikkes/${id}/cv-history${qs(params)}`));
 
+  const voiceLang = z.enum(["ko", "ja", "en"]).optional().describe("Audio track, independent of display language");
+  server.registerTool("search_voice_actors", {
+    title: "Search voice credits",
+    description: "Find actors and their characters by localized credit name or audio track. IDs identify credits, not verified people.",
+    inputSchema: z.object({ q: z.string().optional(), voiceLang, ...historyPage }), annotations: READ_ONLY,
+  }, async a => call(api, "search_voice_actors", `/api/voice-actors${qs(a)}`));
+
+  server.registerTool("get_voice_actor", {
+    title: "Get a voice credit",
+    description: "Read localized names and roles by credit ID from search_voice_actors.",
+    inputSchema: z.object({ id: z.string().min(1) }), annotations: READ_ONLY,
+  }, async a => call(api, "get_voice_actor", `/api/voice-actors/${enc(a.id)}`));
+
   server.registerTool(
     "search_nikkes",
     {
@@ -384,6 +397,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         "List/search NIKKE characters by name (any language) and filters. Returns id, name, rarity, class, burst, element, weapon, corporation. Use get_nikke for skills/stats.",
       inputSchema: z.object({
         q: z.string().optional().describe("Name substring, any language"),
+        cv: z.string().optional().describe("Voice actor name"), voiceLang,
         ...FILTERS,
         family: FAMILY,
         limit: LIMIT,
@@ -397,7 +411,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         api,
         "search_nikkes",
         `/api/nikkes${qs({
-          q: a.q,
+          q: a.q, cv: a.cv, voiceLang: a.voiceLang,
           family: a.family ? 1 : undefined,
           element: a.element,
           class: a.class,

@@ -1,3 +1,4 @@
+import { addCredits, type VoiceActor } from "../src/voice-actors.js";
 import { mkdir, readFile, writeFile, copyFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { cdnUrl } from "../src/cdn.js";
@@ -241,12 +242,17 @@ async function main() {
   // --- per-character detail files from roledata ---
   const DETAILS = path.join(OUT, "details");
   await mkdir(DETAILS, { recursive: true });
+  const actors = new Map<string, VoiceActor>();
   let detailCount = 0;
   const favoriteStories = await readFavoriteStories();
   const favoriteStoryOf = new Map(favoriteStories.map((s) => [s.nikke, s]));
   let linkedFavorites = 0;
   for (const n of characters) {
-    const detail = await buildDetail(n.resourceId);
+    const roles = await Promise.all(
+      LOCALES.map(l => readJson<RawRoleData>(`roledata_${n.resourceId}_${l}.json`)),
+    );
+    addCredits(actors, n.id, LOCALES, roles);
+    const detail = buildDetail(roles);
     if (detail) {
       const fav = favoriteStoryOf.get(n.name.ko ?? "");
       if (fav) {
@@ -269,6 +275,7 @@ async function main() {
       detailCount++;
     }
   }
+  await writeFile(path.join(OUT, "voice-actors.json"), JSON.stringify([...actors.values()]));
   console.log(`details/: ${detailCount} character detail files`);
   // a renamed character would otherwise silently lose its story link
   if (linkedFavorites !== favoriteStories.length) {
@@ -1095,10 +1102,7 @@ function buildSkillCosts(roles: (RawRoleData | null)[]): NikkeSkillCosts | undef
   return { materials, ...out };
 }
 
-async function buildDetail(resourceId: number): Promise<NikkeDetail | null> {
-  const roles = await Promise.all(
-    LOCALES.map((l) => readJson<RawRoleData>(`roledata_${resourceId}_${l}.json`)),
-  );
+function buildDetail(roles: (RawRoleData | null)[]): NikkeDetail | null {
   const first = roles.find(Boolean);
   if (!first) return null;
 

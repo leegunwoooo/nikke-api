@@ -1,3 +1,4 @@
+import { filterActors, tracks, type VoiceActor } from "./voice-actors.js";
 import { compareSnapshots, unpackSnapshot, type SnapshotIndex, type SnapshotRow } from "./snapshots.js";
 import { Hono } from "hono";
 import type { Context } from "hono";
@@ -695,6 +696,8 @@ app.get("/", (c) =>
       "GET /api/events": "story event list — event_* scene groups; filter: q",
       "GET /api/events/:id": "event detail — episode scene list",
       "GET /api/events/:id/script": "whole event script, episode by episode ('speaker: text')",
+      "GET /api/voice-actors": "voice credits by q (localized name) or voiceLang (audio track)",
+      "GET /api/voice-actors/:id": "localized credit and character roles",
       "GET /api/snapshots": "character data versions, newest first",
       "GET /api/snapshots/:id": "character stats, skills and credits by version; ?nikke=id",
       "GET /api/patches": "character changes between snapshots; ?from=&to=&nikke=",
@@ -751,6 +754,27 @@ app.get("/", (c) =>
   }),
 );
 
+const actors = lazyIndex<VoiceActor>("voice-actors.json");
+const actorView = ({ characterIds, ...actor }: VoiceActor) => ({
+  ...actor, characters: characterIds.map(id => ({ id, name: byId.get(id)?.name })),
+});
+
+app.get("/api/voice-actors", async c => {
+  const { q, voiceLang } = c.req.query();
+  if (voiceLang !== undefined && !tracks.some(track => track === voiceLang))
+    return c.json({ error: "invalid voiceLang" }, 400);
+  const index = await actors().catch(() => null);
+  if (!index) return c.json({ error: "voice actor index unavailable" }, 503);
+  return paged(c, "voiceActors", filterActors(index, q, voiceLang).map(actorView));
+});
+
+app.get("/api/voice-actors/:id", async c => {
+  const index = await actors().catch(() => null);
+  if (!index) return c.json({ error: "voice actor index unavailable" }, 503);
+  const actor = index.find(a => a.id === c.req.param("id"));
+  return actor ? c.json(actorView(actor)) : c.json({ error: "not found" }, 404);
+});
+
 app.get("/api/nikkes", async (c) => {
   const { q, element, class: cls, burst, corporation, weapon, rarity, limit, offset } = c.req.query();
   let list = characters;
@@ -759,6 +783,15 @@ app.get("/api/nikkes", async (c) => {
   // characters (original + 이격), grouped per family
   if (q && truthy(c.req.query("family"))) {
     list = [...new Set(list.map((n) => families.of(n)))].flatMap((f) => f.members);
+  }
+  const { cv, voiceLang } = c.req.query();
+  if (cv || voiceLang !== undefined) {
+    if (voiceLang !== undefined && !tracks.some(track => track === voiceLang))
+      return c.json({ error: "invalid voiceLang" }, 400);
+    const index = await actors().catch(() => null);
+    if (!index) return c.json({ error: "voice actor index unavailable" }, 503);
+    const ids = new Set(filterActors(index, cv, voiceLang).flatMap(a => a.characterIds));
+    list = list.filter(n => ids.has(n.id));
   }
   const n = (v?: string) => v?.toLowerCase();
   if (element) list = list.filter((x) => n(x.element ?? undefined) === n(element));
