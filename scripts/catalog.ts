@@ -1,6 +1,6 @@
 import { effectLevels, effectSource, type loadEffects } from "./effects.js";
 import { createHash } from "node:crypto";
-import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { CatalogRow } from "../src/catalog.js";
 import type { Nikke } from "../src/types.js";
@@ -176,17 +176,36 @@ export async function saveCatalogHistory(previous: string, current: string) {
   if (!next) return;
   const prior = await manifest(old);
   if (!prior) return;
-  const history = join(root, "snapshots");
-  if (prior.history.length) await cp(join(old, "snapshots"), history, { recursive: true });
-  if (JSON.stringify(prior.files) === JSON.stringify(next.files)) {
-    await save(root, "meta/manifest", prior);
-    return;
+  const changed = JSON.stringify(prior.files) !== JSON.stringify(next.files);
+  const history = changed ? [prior.snapshot, ...prior.history] : prior.history;
+  if (history.includes(next.snapshot) || new Set(history).size !== history.length)
+    throw new Error("Duplicate catalog timestamp");
+
+  const blobs = join(root, "snapshots/files");
+  const written = new Set<string>();
+  for (const id of history) {
+    if (!/^\d{17}$/.test(id)) throw new Error("Invalid catalog timestamp");
+    const source = id === prior.snapshot ? old : join(old, "snapshots", id);
+    const version = id === prior.snapshot ? prior : await manifest(source);
+    if (version?.snapshot !== id) throw new Error("Missing or mismatched catalog " + id);
+    const dest = join(root, "snapshots", id);
+    await mkdir(join(dest, "meta"), { recursive: true });
+    await save(dest, "meta/manifest", version);
+    for (const [key, { sha256 }] of Object.entries(version.files)) {
+      if (!/^(?:meta\/)?[a-z0-9-]+$/.test(key) || !/^[a-f0-9]{64}$/.test(sha256))
+        throw new Error("Invalid catalog file reference");
+      if (written.has(sha256) || next.files[key]?.sha256 === sha256) continue;
+      // The previous release may still have full directories from before deduplication.
+      const body = prior.files[key]?.sha256 === sha256
+        ? await verifiedFile(old, key, sha256)
+        : await verifiedFile(old, "snapshots/files/" + sha256, sha256).catch(e => {
+            if (e.code !== "ENOENT") throw e;
+            return verifiedFile(source, key, sha256);
+          });
+      if (!written.size) await mkdir(blobs, { recursive: true });
+      await writeFile(join(blobs, sha256 + ".json"), body);
+      written.add(sha256);
+    }
   }
-  if (!/^\d{17}$/.test(prior.snapshot) || prior.snapshot === next.snapshot || prior.history.includes(next.snapshot))
-    throw new Error("Invalid catalog timestamp");
-  const dest = join(history, prior.snapshot);
-  await mkdir(dest, { recursive: true });
-  // Exclude older snapshots so each archive holds only one version.
-  await cp(old, dest, { recursive: true, filter: file => file !== join(old, "snapshots") });
-  await save(root, "meta/manifest", { ...next, history: [prior.snapshot, ...prior.history] });
+  await save(root, "meta/manifest", changed ? { ...next, history } : prior);
 }

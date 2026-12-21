@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -107,6 +107,19 @@ test("catalog routes, references, checksums, migrations and historical queries",
     const result = await get("/api/towers?snapshot=" + id);
     assert.equal(result.rows[0].standard_battle_power, 3 - i);
   }
+  const blobs = join(root, "catalog/snapshots/files");
+  const files = await readdir(blobs);
+  assert.equal(files.length, 2);
+  for (const id of manifest.history) {
+    const old = await get("/api/meta/manifest?snapshot=" + id);
+    assert.equal(old.snapshot, id);
+    assert.ok(files.includes(old.files.towers.sha256 + ".json"));
+    assert.deepEqual(await get("/api/skills/7/effects?snapshot=" + id), await get("/api/skills/7/effects"));
+  }
+  const past = manifest.history[1];
+  const old = await get("/api/meta/manifest?snapshot=" + past);
+  await writeFile(join(blobs, old.files.towers.sha256 + ".json"), "[]");
+  assert.equal((await app.request("/api/towers?snapshot=" + past)).status, 503);
   assert.equal(manifest.files.skills.sha256, createHash("sha256").update(await readFile(join(root, "catalog/skills.json"))).digest("hex"));
   assert.equal((await get("/api/skills/7/references")).count, 2);
   assert.equal((await get("/api/skills?favoriteId=98&limit=1")).rows.length, 1);
@@ -127,4 +140,34 @@ test("catalog routes, references, checksums, migrations and historical queries",
     assert.equal((await app.request("/api/" + path)).status, 400, path);
   for (const path of ["skills/500", "nikkes/55/variants", "shots?snapshot=20250101000000000"])
     assert.equal((await app.request("/api/" + path)).status, 404, path);
+});
+
+test("legacy catalog directories migrate and a rollback reuses current bytes", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "nikke-legacy-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const a = "20260101000000000", b = "20260102000000000", c = "20260103000000000";
+  const before = join(dir, "before"), after = join(dir, "after");
+  const legacy = join(before, "catalog/snapshots", a);
+  const digest = (body: string) => createHash("sha256").update(body).digest("hex");
+  async function write(root: string, snapshot: string, history: string[], body: string) {
+    await mkdir(join(root, "meta"), { recursive: true });
+    await writeFile(join(root, "towers.json"), body);
+    await writeFile(join(root, "meta/manifest.json"), JSON.stringify({
+      snapshot, history, files: { towers: { sha256: digest(body) } },
+    }));
+  }
+  await write(legacy, a, [], "[1]");
+  await write(join(before, "catalog"), b, [a], "[2]");
+  await write(join(after, "catalog"), c, [], "[1]");
+  await saveCatalogHistory(before, after);
+  const history = join(after, "catalog/snapshots");
+  assert.deepEqual(await readdir(join(history, "files")), [digest("[2]") + ".json"]);
+  assert.deepEqual(await readdir(join(history, a)), ["meta"]);
+  const read = async (id: string) => JSON.parse(await readFile(join(history, id, "meta/manifest.json"), "utf8"));
+  assert.equal((await read(a)).files.towers.sha256, digest("[1]"));
+  assert.equal((await read(b)).files.towers.sha256, digest("[2]"));
+  const later = join(dir, "later");
+  await write(join(later, "catalog"), "20260104000000000", [], "[3]");
+  await saveCatalogHistory(before, later);
+  assert.equal((await readdir(join(later, "catalog/snapshots/files"))).length, 2);
 });

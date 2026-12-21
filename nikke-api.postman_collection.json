@@ -179,6 +179,20 @@
           "request": {
             "method": "GET",
             "url": "{{baseUrl}}/api/meta/manifest"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": ["if (pm.response.code === 200) { const m = pm.response.json(); pm.collectionVariables.set('catalogSnapshot', m.history[0] || m.snapshot); }"]
+            }
+          }]
+        },
+        {
+          "name": "직전 카탈로그의 타워 조회 (첫 버전은 현재 자료)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/towers?snapshot={{catalogSnapshot}}&limit=1"
           }
         }
       ]

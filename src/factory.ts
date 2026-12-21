@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { catalogRoutes, filterCatalog, type CatalogRow } from "./catalog.js";
 import recruitmentData from "../content/recruitments.json" with { type: "json" };
 import { filterActors, tracks, type VoiceActor } from "./voice-actors.js";
@@ -781,7 +782,23 @@ app.get("/api/recruitments", c => {
     (!kind || r.kind === kind) && (rerun === undefined || r.rerun === truthy(rerun))));
 });
 
-const catalogManifest = memo(() => storage.readJson<{ snapshot: string; history: string[] }>("catalog/meta/manifest.json"));
+type CatalogManifest = {
+  snapshot: string; history: string[]; syncedAt: string;
+  files: Record<string, { sha256: string }>;
+};
+const catalogManifest = memo(() => storage.readJson<CatalogManifest>("catalog/meta/manifest.json"));
+
+async function historicCatalog(version: CatalogManifest, latest: CatalogManifest, key: string) {
+  const sha = version.files[key]?.sha256;
+  if (!sha || !/^[a-f0-9]{64}$/.test(sha)) return null;
+  const same = latest.files[key]?.sha256 === sha;
+  const file = same ? "catalog/" + key : "catalog/snapshots/files/" + sha;
+  const body = await storage.readText(file + ".json").catch(() =>
+    storage.readText("catalog/snapshots/" + version.snapshot + "/" + key + ".json"));
+  if (createHash("sha256").update(body).digest("hex") !== sha) return null;
+  return JSON.parse(body) as CatalogRow[] | CatalogRow;
+}
+
 const catalogLists = new Map<string, () => Promise<CatalogRow[]>>();
 for (const route of catalogRoutes) {
   if (route.scope !== "meta" && route.file !== "effects" && !catalogLists.has(route.file))
@@ -791,28 +808,31 @@ for (const route of catalogRoutes) {
     const id = c.req.param("id");
     if (id !== undefined && (!/^[1-9][0-9]*$/.test(id) || !Number.isSafeInteger(Number(id))))
       return c.json({ error: "invalid id" }, 400);
-    let root = "catalog/";
-    if (query.snapshot !== undefined) {
-      if (!/^[0-9]{17}$/.test(query.snapshot)) return c.json({ error: "invalid snapshot" }, 400);
-      const index = await catalogManifest().catch(() => null);
-      if (!index) return c.json({ error: "catalog unavailable" }, 503);
-      if (query.snapshot !== index.snapshot) {
-        if (!index.history.includes(query.snapshot)) return c.json({ error: "snapshot not found" }, 404);
-        root += "snapshots/" + query.snapshot + "/";
-      }
-    }
     const level = query.level ?? "1";
     if (route.file === "effects" && !/^(?:[1-9]|10)$/.test(level))
       return c.json({ error: "invalid effect level" }, 400);
-    const file = root + route.file + (route.file === "effects" ? "-" + level : "") + ".json";
-    const cached = root === "catalog/" ? catalogLists.get(route.file) : undefined;
-    const data = await (cached ? cached() : storage.readJson<CatalogRow[] | CatalogRow>(file)).catch(() => null);
-    if (!data) return c.json({ error: "catalog unavailable" }, 503);
-    if (route.file === "meta/sources") {
-      const version = await storage.readJson<{ syncedAt: string }>(root + "meta/manifest.json").catch(() => null);
-      if (!version) return c.json({ error: "catalog unavailable" }, 503);
-      return c.json({ ...data, syncedAt: version.syncedAt });
+    const key = route.file === "effects" ? "effects-" + level : route.file;
+    const snapshot = query.snapshot;
+    if (snapshot !== undefined && !/^\d{17}$/.test(snapshot))
+      return c.json({ error: "invalid snapshot" }, 400);
+    const needVersion = snapshot || key === "meta/manifest" || key === "meta/sources";
+    const latest = needVersion ? await catalogManifest().catch(() => null) : null;
+    if (needVersion && !latest) return c.json({ error: "catalog unavailable" }, 503);
+    let version = latest;
+    if (latest && snapshot && snapshot !== latest.snapshot) {
+      if (!latest.history.includes(snapshot)) return c.json({ error: "snapshot not found" }, 404);
+      const archived = await storage.readJson<CatalogManifest>("catalog/snapshots/" + snapshot + "/meta/manifest.json").catch(() => null);
+      if (archived?.snapshot !== snapshot) return c.json({ error: "catalog unavailable" }, 503);
+      version = archived;
     }
+    if (key === "meta/manifest") return c.json(version);
+    const cached = catalogLists.get(key);
+    const data = await (version && latest && version !== latest
+      ? historicCatalog(version, latest, key)
+      : cached ? cached() : storage.readJson<CatalogRow[] | CatalogRow>("catalog/" + key + ".json")
+    ).catch(() => null);
+    if (!data) return c.json({ error: "catalog unavailable" }, 503);
+    if (key === "meta/sources" && version) return c.json({ ...data, syncedAt: version.syncedAt });
     if (route.scope === "meta") return c.json(data);
     if (!Array.isArray(data)) return c.json({ error: "invalid catalog" }, 503);
     if (route.scope === "detail" || route.scope === "references") {

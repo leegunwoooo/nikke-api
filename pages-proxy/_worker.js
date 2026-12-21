@@ -303,6 +303,9 @@ var getQueryParams = (url2, key2) => {
 };
 var decodeURIComponent_ = decodeURIComponent;
 
+// src/factory.ts
+import { createHash as createHash2 } from "node:crypto";
+
 // content/recruitments.json
 var recruitments_default = [
   { nikkeId: 235201, name: "\uD5EC\uB984", kind: "special", start: "2022-11-10", end: "2022-11-24T04:59:59+09:00", rate: 2, notice: 1084342 },
@@ -28920,6 +28923,15 @@ async function createApp(storage, options = {}) {
     return paged(c, "recruitments", recruitments.filter((r) => (!q || norm(r.name).includes(norm(q)) || ids?.has(r.nikkeId)) && (!nikke || r.nikkeId === Number(nikke)) && (!year || r.start.startsWith(year)) && (!kind || r.kind === kind) && (rerun === void 0 || r.rerun === truthy(rerun))));
   });
   const catalogManifest = memo3(() => storage.readJson("catalog/meta/manifest.json"));
+  async function historicCatalog(version2, latest, key2) {
+    const sha = version2.files[key2]?.sha256;
+    if (!sha || !/^[a-f0-9]{64}$/.test(sha)) return null;
+    const same = latest.files[key2]?.sha256 === sha;
+    const file = same ? "catalog/" + key2 : "catalog/snapshots/files/" + sha;
+    const body = await storage.readText(file + ".json").catch(() => storage.readText("catalog/snapshots/" + version2.snapshot + "/" + key2 + ".json"));
+    if (createHash2("sha256").update(body).digest("hex") !== sha) return null;
+    return JSON.parse(body);
+  }
   const catalogLists = /* @__PURE__ */ new Map();
   for (const route2 of catalogRoutes) {
     if (route2.scope !== "meta" && route2.file !== "effects" && !catalogLists.has(route2.file))
@@ -28929,28 +28941,28 @@ async function createApp(storage, options = {}) {
       const id = c.req.param("id");
       if (id !== void 0 && (!/^[1-9][0-9]*$/.test(id) || !Number.isSafeInteger(Number(id))))
         return c.json({ error: "invalid id" }, 400);
-      let root = "catalog/";
-      if (query.snapshot !== void 0) {
-        if (!/^[0-9]{17}$/.test(query.snapshot)) return c.json({ error: "invalid snapshot" }, 400);
-        const index = await catalogManifest().catch(() => null);
-        if (!index) return c.json({ error: "catalog unavailable" }, 503);
-        if (query.snapshot !== index.snapshot) {
-          if (!index.history.includes(query.snapshot)) return c.json({ error: "snapshot not found" }, 404);
-          root += "snapshots/" + query.snapshot + "/";
-        }
-      }
       const level = query.level ?? "1";
       if (route2.file === "effects" && !/^(?:[1-9]|10)$/.test(level))
         return c.json({ error: "invalid effect level" }, 400);
-      const file = root + route2.file + (route2.file === "effects" ? "-" + level : "") + ".json";
-      const cached2 = root === "catalog/" ? catalogLists.get(route2.file) : void 0;
-      const data = await (cached2 ? cached2() : storage.readJson(file)).catch(() => null);
-      if (!data) return c.json({ error: "catalog unavailable" }, 503);
-      if (route2.file === "meta/sources") {
-        const version2 = await storage.readJson(root + "meta/manifest.json").catch(() => null);
-        if (!version2) return c.json({ error: "catalog unavailable" }, 503);
-        return c.json({ ...data, syncedAt: version2.syncedAt });
+      const key2 = route2.file === "effects" ? "effects-" + level : route2.file;
+      const snapshot = query.snapshot;
+      if (snapshot !== void 0 && !/^\d{17}$/.test(snapshot))
+        return c.json({ error: "invalid snapshot" }, 400);
+      const needVersion = snapshot || key2 === "meta/manifest" || key2 === "meta/sources";
+      const latest = needVersion ? await catalogManifest().catch(() => null) : null;
+      if (needVersion && !latest) return c.json({ error: "catalog unavailable" }, 503);
+      let version2 = latest;
+      if (latest && snapshot && snapshot !== latest.snapshot) {
+        if (!latest.history.includes(snapshot)) return c.json({ error: "snapshot not found" }, 404);
+        const archived = await storage.readJson("catalog/snapshots/" + snapshot + "/meta/manifest.json").catch(() => null);
+        if (archived?.snapshot !== snapshot) return c.json({ error: "catalog unavailable" }, 503);
+        version2 = archived;
       }
+      if (key2 === "meta/manifest") return c.json(version2);
+      const cached2 = catalogLists.get(key2);
+      const data = await (version2 && latest && version2 !== latest ? historicCatalog(version2, latest, key2) : cached2 ? cached2() : storage.readJson("catalog/" + key2 + ".json")).catch(() => null);
+      if (!data) return c.json({ error: "catalog unavailable" }, 503);
+      if (key2 === "meta/sources" && version2) return c.json({ ...data, syncedAt: version2.syncedAt });
       if (route2.scope === "meta") return c.json(data);
       if (!Array.isArray(data)) return c.json({ error: "invalid catalog" }, 503);
       if (route2.scope === "detail" || route2.scope === "references") {
@@ -30751,7 +30763,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "0a11206fbdcc";
+var BUILD_ID = false ? void 0 : "890e5e56d3fe";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
