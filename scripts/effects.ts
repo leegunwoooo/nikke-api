@@ -10,6 +10,16 @@ export const effectSource = {
   version: "qa-261029-10b/579369",
 };
 const hashes = {
+  CoverStatEnhance: "11d19ada8395c3b0739146bfe32b81a0e0208cbbea171809f9a126add7ae821b",
+  FavoriteItemExp: "3fde0dd64de66940711c0e6f3aba74f1a54becd9c4b214c899cdaafd3789ef1b",
+  FavoriteItemProbability: "29c176e380de67c6b3c48f6bb5dd3a9b92ac144281523140206d457fdd1e0560",
+  FavoriteItem: "38b4f50eecfede676823779a5fec67aea9d2e54f640d41206acc3d09fee88614",
+  ItemEquipExp: "b17e08d21ce7fb57c9c62f598b6afae3955eaa68a41d4195cf8146017eba3198",
+  MonsterCallingList: "8472d772153f3f706978d8d89ef432268f9f84f96468b5e28a7681aa0425fd60",
+  MonsterParts: "dda4b57cf4ed912ed20b68a8d04b25df6b5d8ceff8d629c5d07d9369d3ae9b4a",
+  MonsterSkill: "dd2387789bdee987fd30ca3a2436219c20c5c30a51b1fef4ea356ef4ad7edeef",
+  MonsterStatEnhance: "4c47a63600dc713cb214cbd4fb1c6ff49baba16b1fad9b1b3dbda1eb539b4bb4",
+  Monster: "45bfd1f168639e7fc55ec33d67316129d73bdc2fc7457bab666b44cb5b167801",
   SkillInfo: "c03f9548b9cc9177403d29b0a64a1365cb0eacba088ae98b77b168e999ed0a53",
   StateEffect: "f54c216a12bc0384892005cd1a554e806f32aa4bf3d52cda97e8d8176ad24003",
   CharacterSkill: "262f5050ffd4a4cd4f6b10696b48942bf9a6e64778feeb703814208ec5e5ec64",
@@ -28,31 +38,33 @@ type Tables = {
   active: Map<number, Active>; effects: Map<number, Effect>;
 };
 
-export async function loadEffects(cache: string): Promise<Tables> {
+export async function archiveTable<T>(cache: string, name: keyof typeof hashes) {
   await mkdir(cache, { recursive: true });
-  async function table<T>(name: keyof typeof hashes) {
-    const file = join(cache, name + ".json");
-    const digest = (data: Buffer) => createHash("sha256").update(data).digest("hex");
-    let data = await readFile(file).catch(e => {
-      if (e.code !== "ENOENT") throw e;
-      return null;
-    });
-    if (!data || digest(data) !== hashes[name]) {
-      const { repository, revision, region } = effectSource;
-      const url = `https://raw.githubusercontent.com/${repository}/${revision}/${region}/staticdata/json/${name}Table.json`;
-      const res = await fetch(url, { signal: AbortSignal.timeout(120000) });
-      if (!res.ok) throw new Error(name + " HTTP " + res.status);
-      data = Buffer.from(await res.arrayBuffer());
-      if (digest(data) !== hashes[name]) throw new Error("Checksum mismatch: " + name);
-      await writeFile(file, data);
-    }
-    const source = JSON.parse(data.toString());
-    const records = new Map<number, T>();
-    for (const row of source.records) records.set(row.Id, row);
-    if (source.source_version !== effectSource.version || records.size !== source.record_count)
-      throw new Error("Invalid effect table: " + name);
-    return records;
+  const file = join(cache, name + ".json");
+  const digest = (data: Buffer) => createHash("sha256").update(data).digest("hex");
+  let data = await readFile(file).catch(e => {
+    if (e.code !== "ENOENT") throw e;
+    return null;
+  });
+  if (!data || digest(data) !== hashes[name]) {
+    const { repository, revision, region } = effectSource;
+    const url = `https://raw.githubusercontent.com/${repository}/${revision}/${region}/staticdata/json/${name}Table.json`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(120000) });
+    if (!res.ok) throw new Error(name + " HTTP " + res.status);
+    data = Buffer.from(await res.arrayBuffer());
+    if (digest(data) !== hashes[name]) throw new Error("Checksum mismatch: " + name);
+    await writeFile(file, data);
   }
+  const source = JSON.parse(data.toString());
+  const records = new Map<number, T>();
+  for (const row of source.records) records.set(row.Id, row);
+  if (source.source_version !== effectSource.version || records.size !== source.record_count)
+    throw new Error("Invalid effect table: " + name);
+  return records;
+}
+
+export async function loadEffects(cache: string): Promise<Tables> {
+  const table = <T>(name: keyof typeof hashes) => archiveTable<T>(cache, name);
   return {
     info: await table<Info>("SkillInfo"), state: await table<State>("StateEffect"),
     active: await table<Active>("CharacterSkill"), effects: await table<Effect>("Function"),
