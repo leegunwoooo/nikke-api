@@ -72,11 +72,7 @@ jobs:
 
       # data/dist를 빌드해 data-latest 릴리즈에 올린다. 로컬 개발과
       # scripts/fetch-dist.mjs 폴백용 백업이고, 실제 서빙은 Pages 배포가 담당한다.
-      - name: Build data dist
-        if: steps.decide.outputs.deploy == 'yes'
-        run: npm run sync && npm run build
-
-      - name: Compare with the previous data release
+      - name: Restore previous release for history and verified effect fallback
         if: steps.decide.outputs.deploy == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -84,6 +80,23 @@ jobs:
           mkdir -p "$RUNNER_TEMP/previous"
           gh release download data-latest -p dist.tar.gz -D "$RUNNER_TEMP/previous"
           tar -xzf "$RUNNER_TEMP/previous/dist.tar.gz" -C "$RUNNER_TEMP/previous"
+
+      - name: Cache pinned effect tables
+        if: steps.decide.outputs.deploy == 'yes'
+        uses: actions/cache@v4
+        with:
+          path: data/fx
+          key: nikke-effects-${{ hashFiles('scripts/effects.ts') }}
+
+      - name: Build data dist
+        if: steps.decide.outputs.deploy == 'yes'
+        env:
+          NIKKE_PREVIOUS_DIST: ${{ runner.temp }}/previous/dist
+        run: npm run sync && npm run build
+
+      - name: Compare with the previous data release
+        if: steps.decide.outputs.deploy == 'yes'
+        run: |
           node --import tsx --input-type=module <<'JS'
           import { writeFile } from "node:fs/promises";
           import { dataChanges } from "./scripts/data-changes.ts";

@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { buildCatalog, saveCatalogHistory } from "../scripts/catalog.js";
+import { buildCatalog, restoreEffects, saveCatalogHistory } from "../scripts/catalog.js";
 import { catalogRoutes } from "../src/catalog.js";
 import { createApp } from "../src/factory.js";
 import { fsStorage } from "../src/storage.js";
@@ -49,19 +49,27 @@ test("catalog routes, references, checksums, migrations and historical queries",
     const info = new Map(Array.from({ length: 10 }, (_, k) => [
       7 + k, { Id: 7 + k, GroupId: 70, SkillLevel: k + 1, NextLevelId: k === 9 ? 0 : k + 8 },
     ] as const));
-    await buildCatalog(dir, root, characters, new Set(["rapi"]), syncedAt, {
-      info, active: new Map(),
-      state: new Map([...info.keys()].map(id => [id, {
-        UseFunctionIdList: [0], HurtFunctionIdList: [], Functions: [{ Function: 45 }, { Function: 0 }],
-      }])),
-      effects: new Map([
-        [45, { Id: 45, ConnectedFunction: [46], FunctionType: 1, Buff: 0, NameLocalkey: "private" }],
-        [46, { Id: 46, ConnectedFunction: [45, 99], FunctionType: 2, Buff: 1 }],
-      ]),
-    });
+    await buildCatalog(dir, root, characters, new Set(["rapi"]), syncedAt, async () => {
+      if (i === 1) throw new Error("offline");
+      return {
+        info, active: new Map(),
+        state: new Map([...info.keys()].map(id => [id, {
+          UseFunctionIdList: [0], HurtFunctionIdList: [], Functions: [{ Function: 45 }, { Function: 0 }],
+        }])),
+        effects: new Map([
+          [45, { Id: 45, ConnectedFunction: [46], FunctionType: 1, Buff: 0, NameLocalkey: "private" }],
+          [46, { Id: 46, ConnectedFunction: [45, 99], FunctionType: 2, Buff: 1 }],
+        ]),
+      };
+    }, roots.at(-1));
     await saveCatalogHistory(roots.at(-1) ?? join(dir, "missing"), root);
     roots.push(root);
   }
+  const reused = await restoreEffects(roots[0], [{ id: 7, group_id: 70, references: [{ characterId: 99 }] }]);
+  assert.deepEqual(reused[0][0].references, [{ characterId: 99 }]);
+  await assert.rejects(restoreEffects(roots[0], [{ id: 7, group_id: 71 }]), /No reusable/);
+  await writeFile(join(roots[0], "catalog/effects-1.json"), "[]");
+  await assert.rejects(restoreEffects(roots[0], []), /checksum mismatch/);
   const root = roots.at(-1)!;
   const app = await createApp(fsStorage(root));
   const get = async (path: string) => {

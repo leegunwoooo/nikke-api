@@ -2,6 +2,7 @@ import { effectLevels, effectSource, type loadEffects } from "./effects.js";
 import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { CatalogRow } from "../src/catalog.js";
 import type { Nikke } from "../src/types.js";
 import { buildCombat } from "./combat.js";
 import { buildTables } from "./catalog-tables.js";
@@ -57,6 +58,7 @@ function describe(tables: Record<string, unknown[]>) {
       for (const item of value) observe(path + "[]", item);
     } else if (value && typeof value === "object") {
       for (const [key, child] of Object.entries(value)) {
+        if (child === undefined) continue;
         const field = path + "." + key;
         observe(field, child);
         if (enumKeys.has(key) && typeof child === "string") {
@@ -83,9 +85,48 @@ type Manifest = {
 const save = (root: string, key: string, body: unknown) =>
   writeFile(join(root, key + ".json"), JSON.stringify(body));
 
+async function verifiedFile(root: string, key: string, sha: string) {
+  const body = await readFile(join(root, key + ".json"));
+  if (createHash("sha256").update(body).digest("hex") !== sha)
+    throw new Error("Catalog checksum mismatch: " + key);
+  return body;
+}
+
+export async function restoreEffects(previous: string, skills: CatalogRow[]) {
+  const root = join(previous, "catalog");
+  const files = (await manifest(root))?.files;
+  if (!files) throw new Error("Missing prior catalog for effects");
+  async function read(key: string) {
+    const file = files?.[key];
+    if (!file) throw new Error("Missing previous file: " + key);
+    return JSON.parse((await verifiedFile(root, key, file.sha256)).toString());
+  }
+  const { effects } = await read("meta/sources");
+  if (JSON.stringify(effects) !== JSON.stringify(effectSource))
+    throw new Error("Prior effect source differs from pinned revision");
+  const oldSkills: CatalogRow[] = await read("skills");
+  const groups = new Map(oldSkills.map(row => [row.id, row.group_id]));
+  const current = new Map(skills.map(row => [row.id, row]));
+  const levels: CatalogRow[][] = [];
+  for (let level = 1; level <= 10; level++) {
+    const rows: CatalogRow[] = await read("effects-" + level);
+    const kept: CatalogRow[] = [];
+    for (const row of rows) {
+      if (row.sourceVersion !== effectSource.version || row.level !== level || !groups.has(row.id))
+        throw new Error("Inconsistent archived effect record");
+      const skill = current.get(row.id);
+      if (skill && groups.get(row.id) === skill.group_id)
+        kept.push({ ...row, references: skill.references });
+    }
+    if (!kept.length) throw new Error("No reusable effects for level " + level);
+    levels.push(kept);
+  }
+  return levels;
+}
+
 export async function buildCatalog(
   raw: string, out: string, characters: Pick<Nikke, "id" | "resourceId">[],
-  speakers: Set<string>, syncedAt: string, definitions: Awaited<ReturnType<typeof loadEffects>>,
+  speakers: Set<string>, syncedAt: string, load: () => ReturnType<typeof loadEffects>, previous?: string,
 ) {
   const tables = {
     ...await buildCombat(raw, out, characters),
@@ -107,7 +148,11 @@ export async function buildCatalog(
     if (!rows.length) throw new Error("Empty catalog: " + key);
     await emit(key, rows);
   }
-  const levels = effectLevels(definitions, tables.skills);
+  const levels = await load().then(definitions => effectLevels(definitions, tables.skills), error => {
+    if (!previous) throw error;
+    console.warn("::warning::Effect tables unavailable. Checking the prior release.", error.message);
+    return restoreEffects(previous, tables.skills);
+  });
   for (const [i, rows] of levels.entries()) {
     if (!rows.length) throw new Error("Empty effect level " + (i + 1));
     await emit("effects-" + (i + 1), rows);

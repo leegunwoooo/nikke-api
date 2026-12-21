@@ -916,7 +916,7 @@ async function main() {
   await writeFile(path.join(OUT, "cubes.json"), JSON.stringify(cubeIndex));
   console.log(`cubes/: ${cubeIndex.length} items`);
 
-  await buildCatalog(RAW, OUT, characters, speakers, syncedAt, await loadEffects(path.resolve("data/fx")));
+  await buildCatalog(RAW, OUT, characters, speakers, syncedAt, () => loadEffects(path.resolve("data/fx")), process.env.NIKKE_PREVIOUS_DIST);
 
   // gif manifests are committed under manifests/ (render-*.ts writes them) —
   // dist is rebuilt from scratch on every deploy, so they must be copied in
