@@ -1,3 +1,4 @@
+import { effectLevels, effectSource, type loadEffects } from "./effects.js";
 import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -15,6 +16,7 @@ const units = {
   gaugePercent: { divisor: 10000, fields: ["shots.burst_energy_pershot", "shots.target_burst_energy_pershot", "shots.full_charge_burst_energy"] },
 };
 const references = {
+  "effects.id": "skills.id", "effects.functions[].ConnectedFunction[]": "effects.functions[].Id",
   "raw.shot_id": "shots.id", "raw.element_id[]": "elements.id", "elements.weak_element_id": "elements.id",
   "raw.skill1_id": "skills.id", "raw.skill2_id": "skills.id", "raw.ulti_skill_id": "skills.id",
   "raw.piece_id": "materials.id", "raw.squad": "squads.squad",
@@ -24,8 +26,10 @@ const references = {
   "ids.characterId": "raw.id", "squads.characterIds[]": "raw.id", "speakers.characterIds[]": "raw.id",
 };
 const sources = {
+  effects: effectSource,
   provider: "BlablaLink", rights: "SHIFT UP / Level Infinite", locale: "ko",
   tables: {
+    effects: ["SkillInfoTable", "CharacterSkillTable", "StateEffectTable", "FunctionTable"],
     skills: ["roledata", "favorite"], shots: ["roledata"], raw: ["roledata"], materials: ["roledata"],
     squads: ["roledata"], elements: ["roledata"], towers: ["tower_list"],
     "level-costs": ["CharacterLevelTable"], "recycle-research": ["RecycleResearchStatTable"],
@@ -79,7 +83,10 @@ type Manifest = {
 const save = (root: string, key: string, body: unknown) =>
   writeFile(join(root, key + ".json"), JSON.stringify(body));
 
-export async function buildCatalog(raw: string, out: string, characters: Pick<Nikke, "id" | "resourceId">[], speakers: Set<string>, syncedAt: string) {
+export async function buildCatalog(
+  raw: string, out: string, characters: Pick<Nikke, "id" | "resourceId">[],
+  speakers: Set<string>, syncedAt: string, definitions: Awaited<ReturnType<typeof loadEffects>>,
+) {
   const tables = {
     ...await buildCombat(raw, out, characters),
     ...await buildTables(raw, characters, speakers),
@@ -100,7 +107,13 @@ export async function buildCatalog(raw: string, out: string, characters: Pick<Ni
     if (!rows.length) throw new Error("Empty catalog: " + key);
     await emit(key, rows);
   }
-  for (const [key, value] of Object.entries({ ...describe(tables), units, references, sources }))
+  const levels = effectLevels(definitions, tables.skills);
+  for (const [i, rows] of levels.entries()) {
+    if (!rows.length) throw new Error("Empty effect level " + (i + 1));
+    await emit("effects-" + (i + 1), rows);
+  }
+  const metadata = describe({ ...tables, effects: levels.flat() });
+  for (const [key, value] of Object.entries({ ...metadata, units, references, sources }))
     await emit("meta/" + key, value);
   await save(root, "meta/manifest", { snapshot, syncedAt, files, history: [] });
 }

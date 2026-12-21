@@ -1,3 +1,4 @@
+import { loadEffects } from "./effects.js";
 import { buildCatalog } from "./catalog.js";
 import { addCredits, type VoiceActor } from "../src/voice-actors.js";
 import { mkdir, readFile, writeFile, copyFile, readdir } from "node:fs/promises";
@@ -915,7 +916,7 @@ async function main() {
   await writeFile(path.join(OUT, "cubes.json"), JSON.stringify(cubeIndex));
   console.log(`cubes/: ${cubeIndex.length} items`);
 
-  await buildCatalog(RAW, OUT, characters, speakers, syncedAt);
+  await buildCatalog(RAW, OUT, characters, speakers, syncedAt, await loadEffects(path.resolve("data/fx")));
 
   // gif manifests are committed under manifests/ (render-*.ts writes them) —
   // dist is rebuilt from scratch on every deploy, so they must be copied in

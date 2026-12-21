@@ -13,6 +13,8 @@ var catalogRoutes = [
   route("skills", "\uC2A4\uD0AC \uC6D0\uBCF8 \uACC4\uC218\uC640 \uBC1C\uB3D9 \uC124\uC815", ["id", "characterId", "favoriteId", "group_id", "functionId"]),
   route("skills", "\uC2A4\uD0AC \uB0B4\uBD80 \uC124\uC815 \uC0C1\uC138", [], "detail", "skills/:id"),
   route("skills", "\uC2A4\uD0AC\uC744 \uCC38\uC870\uD558\uB294 \uCE90\uB9AD\uD130\uC640 \uC18C\uC7A5\uD488", [], "references", "skills/:id/references"),
+  route("effects", "\uC218\uC9D1 \uBC84\uC804\uBCC4 \uC2A4\uD0AC \uD6A8\uACFC\uC640 \uBC1C\uB3D9 \uC870\uAC74", ["id", "characterId", "favoriteId", "functionId", "functionType", "buff", "level"]),
+  route("effects", "\uAE30\uBCF8 \uC2A4\uD0AC ID\uC758 \uB808\uBCA8\uBCC4 \uD6A8\uACFC \uC815\uC758", ["level"], "detail", "skills/:id/effects"),
   route("shots", "\uBB34\uAE30 \uBC1C\uC0AC \uC124\uC815", ["id", "characterId", "weapon_type", "functionId"]),
   route("shots", "\uBC1C\uC0AC \uC124\uC815 \uC0C1\uC138", [], "detail", "shots/:id"),
   route("elements", "\uC18D\uC131 \uCF54\uB4DC\uC640 \uC57D\uC810 \uAD00\uACC4", ["id", "element"]),
@@ -36,6 +38,8 @@ var catalogRoutes = [
 var numeric = /* @__PURE__ */ new Set([
   "id",
   "functionId",
+  "functionType",
+  "buff",
   "characterId",
   "favoriteId",
   "variantId",
@@ -55,6 +59,8 @@ function filterCatalog(filters, rows, query) {
     if (!value || numeric.has(key2) && (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))))
       return "invalid " + key2;
     rows = rows.filter((row) => {
+      if (Array.isArray(row.functions) && ["functionId", "functionType", "buff"].includes(key2))
+        return row.functions.some((fn) => (query.functionId === void 0 || fn.Id === Number(query.functionId)) && (query.functionType === void 0 || fn.FunctionType === Number(query.functionType)) && (query.buff === void 0 || fn.Buff === Number(query.buff)));
       if (key2 === "functionId")
         return Number(value) > 0 && Object.entries(row).some(([field, ids]) => field.endsWith("_function_id_list") && Array.isArray(ids) && ids.includes(Number(value)));
       if ((key2 === "characterId" || key2 === "favoriteId") && Array.isArray(row.references))
@@ -68,12 +74,16 @@ function filterCatalog(filters, rows, query) {
   return rows;
 }
 function catalogPaths(pagination) {
-  return Object.fromEntries(catalogRoutes.map(({ path: path2, summary, scope, filters }) => {
+  return Object.fromEntries(catalogRoutes.map(({ path: path2, file, summary, scope, filters }) => {
     const paged = scope !== "detail" && scope !== "meta";
     const parameters = [
       ...path2.includes(":id") ? [{ name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 } }] : [],
       { name: "snapshot", in: "query", schema: { type: "string", pattern: "^[0-9]{17}$" }, description: "/api/meta/manifest\uC758 \uC218\uC9D1 \uBC84\uC804" },
-      ...filters.map((name) => ({ name, in: "query", schema: numeric.has(name) ? { type: "integer", minimum: 0 } : { type: "string" } })),
+      ...filters.map((name) => ({
+        name,
+        in: "query",
+        schema: file === "effects" && name === "level" ? { type: "integer", minimum: 1, maximum: 10, default: 1 } : numeric.has(name) ? { type: "integer", minimum: 0 } : { type: "string" }
+      })),
       ...scope === "meta" ? [] : [{ name: "fields", in: "query", schema: { type: "string" } }],
       ...paged ? pagination : []
     ];
@@ -26485,7 +26495,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
   const nikkeId = number2().int().positive().optional().describe("Numeric character ID");
   server.registerTool("list_snapshots", {
     title: "List character snapshots",
-    description: "Recorded character data versions, newest first. Timestamps are observations, not patch dates.",
+    description: "Recorded character data versions, newest first. observedAt lists verified archive observations when available. Timestamps are observations, not patch dates.",
     inputSchema: object(historyPage),
     annotations: READ_ONLY
   }, async (a) => call(api, "list_snapshots", `/api/snapshots${qs(a)}`));
@@ -26928,7 +26938,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     "api_get",
     {
       title: "Call another read endpoint",
-      description: "Catalog (use limit=5 for skills and shots, snapshot from /api/meta/manifest): " + catalogRoutes.map((r) => r.path).join(", ") + ". GET the endpoints without a dedicated tool: /api/stages (?chapter=&mode=), /api/stages/:id, /api/costumes (?nikke=&grade=), /api/costumes/:id, /api/equips, /api/equips/options, /api/cubes, /api/avatars, /api/meta/filters, /api/archives (?type=, in-game record-room hierarchy), /api/relics (?q=&category=lost_relics|event_lost_relics&collection=, \uC720\uC2E4\uBB3C \uC52C + \uCEEC\uB809\uC158 \uB864\uC5C5), /api/tables and /api/tables/:file (raw synced tables \u2014 tower_list, stage_list, CharacterLevelTable etc.; page big ones with ?limit=&offset=), /api/nikkes/:id/spine (asset urls; stand.gif = pre-rendered lobby idle gif) and /api/nikkes/:id/spine.gif?skin=&anim= (idle=\uB85C\uBE44 \uB300\uAE30, action=\uD130\uCE58 \uB9AC\uC561\uC158) and /api/nikkes/:id/burst.gif?skin= (pre-rendered burst cutscene; both come back as a {redirect} to the jsDelivr file). Add lang=ko to flatten names. See /openapi.json for parameters.",
+      description: "Catalog (use limit=5 for skills and shots, snapshot from /api/meta/manifest). For archived buff and debuff records use /api/skills/:id/effects?level=1 or /api/effects?functionId=101030101. Check sourceVersion and missing IDs: " + catalogRoutes.map((r) => r.path).join(", ") + ". GET the endpoints without a dedicated tool: /api/stages (?chapter=&mode=), /api/stages/:id, /api/costumes (?nikke=&grade=), /api/costumes/:id, /api/equips, /api/equips/options, /api/cubes, /api/avatars, /api/meta/filters, /api/archives (?type=, in-game record-room hierarchy), /api/relics (?q=&category=lost_relics|event_lost_relics&collection=, \uC720\uC2E4\uBB3C \uC52C + \uCEEC\uB809\uC158 \uB864\uC5C5), /api/tables and /api/tables/:file (raw synced tables \u2014 tower_list, stage_list, CharacterLevelTable etc.; page big ones with ?limit=&offset=), /api/nikkes/:id/spine (asset urls; stand.gif = pre-rendered lobby idle gif) and /api/nikkes/:id/spine.gif?skin=&anim= (idle=\uB85C\uBE44 \uB300\uAE30, action=\uD130\uCE58 \uB9AC\uC561\uC158) and /api/nikkes/:id/burst.gif?skin= (pre-rendered burst cutscene; both come back as a {redirect} to the jsDelivr file). Add lang=ko to flatten names. See /openapi.json for parameters.",
       inputSchema: object({
         path: string2().startsWith("/api/").describe("Path with query string, e.g. /api/stages?chapter=1&lang=ko")
       }),
@@ -28912,7 +28922,7 @@ async function createApp(storage, options = {}) {
   const catalogManifest = memo3(() => storage.readJson("catalog/meta/manifest.json"));
   const catalogLists = /* @__PURE__ */ new Map();
   for (const route2 of catalogRoutes) {
-    if (route2.scope !== "meta" && !catalogLists.has(route2.file))
+    if (route2.scope !== "meta" && route2.file !== "effects" && !catalogLists.has(route2.file))
       catalogLists.set(route2.file, lazyIndex("catalog/" + route2.file + ".json"));
     app.get(route2.path, async (c) => {
       const query = c.req.query();
@@ -28929,7 +28939,10 @@ async function createApp(storage, options = {}) {
           root += "snapshots/" + query.snapshot + "/";
         }
       }
-      const file = root + route2.file + ".json";
+      const level = query.level ?? "1";
+      if (route2.file === "effects" && !/^(?:[1-9]|10)$/.test(level))
+        return c.json({ error: "invalid effect level" }, 400);
+      const file = root + route2.file + (route2.file === "effects" ? "-" + level : "") + ".json";
       const cached2 = root === "catalog/" ? catalogLists.get(route2.file) : void 0;
       const data = await (cached2 ? cached2() : storage.readJson(file)).catch(() => null);
       if (!data) return c.json({ error: "catalog unavailable" }, 503);
@@ -28942,7 +28955,7 @@ async function createApp(storage, options = {}) {
       if (!Array.isArray(data)) return c.json({ error: "invalid catalog" }, 503);
       if (route2.scope === "detail" || route2.scope === "references") {
         const item = data.find((row) => row.id === Number(id));
-        if (!item) return c.json({ error: "not found" }, 404);
+        if (!item) return c.json({ error: route2.file === "effects" ? "no definition for this skill and level" : "not found" }, 404);
         if (route2.scope === "detail") return c.json(pickFields(item, fieldsOf(c)));
         return paged(c, "rows", item.references, {}, fieldsOf(c));
       }
@@ -30738,7 +30751,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "b68278139bf5";
+var BUILD_ID = false ? void 0 : "0a11206fbdcc";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;

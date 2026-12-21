@@ -13,7 +13,7 @@ test("catalog routes, references, checksums, migrations and historical queries",
   const dir = await mkdtemp(join(tmpdir(), "nikke-catalog-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const save = (name: string, value: unknown) => writeFile(join(dir, name + ".json"), JSON.stringify(value));
-  const skill = { id: 7, skill_cooltime: 4000, after_use_function_id_list: [45], description_localkey: "private" };
+  const skill = { id: 7, group_id: 70, skill_cooltime: 4000, after_use_function_id_list: [45], description_localkey: "private" };
   await save("roledata_10_ko", {
     id: 1, is_visible: true, critical_ratio: 1500, ulti_skill_detail: skill,
     shot_detail: { id: 41, is_targeting: false, box_width: 0, prefer_target_arena: "None" },
@@ -46,7 +46,19 @@ test("catalog routes, references, checksums, migrations and historical queries",
       const old = await createApp(fsStorage(root));
       assert.equal((await old.request("/api/skills")).status, 503);
     }
-    await buildCatalog(dir, root, characters, new Set(["rapi"]), syncedAt);
+    const info = new Map(Array.from({ length: 10 }, (_, k) => [
+      7 + k, { Id: 7 + k, GroupId: 70, SkillLevel: k + 1, NextLevelId: k === 9 ? 0 : k + 8 },
+    ] as const));
+    await buildCatalog(dir, root, characters, new Set(["rapi"]), syncedAt, {
+      info, active: new Map(),
+      state: new Map([...info.keys()].map(id => [id, {
+        UseFunctionIdList: [0], HurtFunctionIdList: [], Functions: [{ Function: 45 }, { Function: 0 }],
+      }])),
+      effects: new Map([
+        [45, { Id: 45, ConnectedFunction: [46], FunctionType: 1, Buff: 0, NameLocalkey: "private" }],
+        [46, { Id: 46, ConnectedFunction: [45, 99], FunctionType: 2, Buff: 1 }],
+      ]),
+    });
     await saveCatalogHistory(roots.at(-1) ?? join(dir, "missing"), root);
     roots.push(root);
   }
@@ -62,6 +74,17 @@ test("catalog routes, references, checksums, migrations and historical queries",
     assert.ok(spec.paths[path.replace(":id", "{id}")], path);
     await get(path.replace(":id", path.includes("skills") ? "7" : path.includes("shots") ? "41" : "1"));
   }
+  const effect = await get("/api/skills/7/effects?level=10");
+  assert.equal(effect.levelSkillId, 16);
+  assert.deepEqual(effect.triggers.Functions, [45]);
+  assert.deepEqual(effect.missing, [99]);
+  assert.deepEqual(effect.functions.map((f: { Id: number }) => f.Id), [45, 46]);
+  assert.equal(effect.functions[0].NameLocalkey, undefined);
+  assert.equal((await get("/api/effects?functionId=46&buff=1")).count, 1);
+  assert.equal((await get("/api/effects?functionId=46&buff=0")).count, 0);
+  assert.equal((await app.request("/api/skills/9/effects")).status, 404);
+  assert.equal((await app.request("/api/effects?level=11")).status, 400);
+  assert.equal((await app.request("/api/effects?level=../")).status, 400);
   const rpc = await app.request("/mcp", {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" },

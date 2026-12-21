@@ -784,7 +784,7 @@ app.get("/api/recruitments", c => {
 const catalogManifest = memo(() => storage.readJson<{ snapshot: string; history: string[] }>("catalog/meta/manifest.json"));
 const catalogLists = new Map<string, () => Promise<CatalogRow[]>>();
 for (const route of catalogRoutes) {
-  if (route.scope !== "meta" && !catalogLists.has(route.file))
+  if (route.scope !== "meta" && route.file !== "effects" && !catalogLists.has(route.file))
     catalogLists.set(route.file, lazyIndex<CatalogRow>("catalog/" + route.file + ".json"));
   app.get(route.path, async c => {
     const query = c.req.query();
@@ -801,7 +801,10 @@ for (const route of catalogRoutes) {
         root += "snapshots/" + query.snapshot + "/";
       }
     }
-    const file = root + route.file + ".json";
+    const level = query.level ?? "1";
+    if (route.file === "effects" && !/^(?:[1-9]|10)$/.test(level))
+      return c.json({ error: "invalid effect level" }, 400);
+    const file = root + route.file + (route.file === "effects" ? "-" + level : "") + ".json";
     const cached = root === "catalog/" ? catalogLists.get(route.file) : undefined;
     const data = await (cached ? cached() : storage.readJson<CatalogRow[] | CatalogRow>(file)).catch(() => null);
     if (!data) return c.json({ error: "catalog unavailable" }, 503);
@@ -814,7 +817,7 @@ for (const route of catalogRoutes) {
     if (!Array.isArray(data)) return c.json({ error: "invalid catalog" }, 503);
     if (route.scope === "detail" || route.scope === "references") {
       const item = data.find(row => row.id === Number(id));
-      if (!item) return c.json({ error: "not found" }, 404);
+      if (!item) return c.json({ error: route.file === "effects" ? "no definition for this skill and level" : "not found" }, 404);
       if (route.scope === "detail") return c.json(pickFields(item, fieldsOf(c)));
       return paged(c, "rows", item.references as unknown[], {}, fieldsOf(c));
     }

@@ -8,6 +8,8 @@ export const catalogRoutes = [
   route("skills", "스킬 원본 계수와 발동 설정", ["id", "characterId", "favoriteId", "group_id", "functionId"]),
   route("skills", "스킬 내부 설정 상세", [], "detail", "skills/:id"),
   route("skills", "스킬을 참조하는 캐릭터와 소장품", [], "references", "skills/:id/references"),
+  route("effects", "수집 버전별 스킬 효과와 발동 조건", ["id", "characterId", "favoriteId", "functionId", "functionType", "buff", "level"]),
+  route("effects", "기본 스킬 ID의 레벨별 효과 정의", ["level"], "detail", "skills/:id/effects"),
   route("shots", "무기 발사 설정", ["id", "characterId", "weapon_type", "functionId"]),
   route("shots", "발사 설정 상세", [], "detail", "shots/:id"),
   route("elements", "속성 코드와 약점 관계", ["id", "element"]),
@@ -29,7 +31,7 @@ export const catalogRoutes = [
   meta("manifest", "데이터 버전과 체크섬"),
 ];
 
-const numeric = new Set(["id", "functionId", "characterId", "favoriteId", "variantId", "group_id", "resource_id",
+const numeric = new Set(["id", "functionId", "functionType", "buff", "characterId", "favoriteId", "variantId", "group_id", "resource_id",
   "name_code", "grade", "core", "floor", "stage_id", "level"]);
 
 export function filterCatalog(filters: string[], rows: CatalogRow[], query: Record<string, string>) {
@@ -39,6 +41,11 @@ export function filterCatalog(filters: string[], rows: CatalogRow[], query: Reco
     if (!value || (numeric.has(key) && (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)))))
       return "invalid " + key;
     rows = rows.filter(row => {
+      if (Array.isArray(row.functions) && ["functionId", "functionType", "buff"].includes(key))
+        return row.functions.some(fn =>
+          (query.functionId === undefined || fn.Id === Number(query.functionId)) &&
+          (query.functionType === undefined || fn.FunctionType === Number(query.functionType)) &&
+          (query.buff === undefined || fn.Buff === Number(query.buff)));
       if (key === "functionId")
         return Number(value) > 0 && Object.entries(row).some(([field, ids]) =>
           field.endsWith("_function_id_list") && Array.isArray(ids) && ids.includes(Number(value)));
@@ -56,12 +63,17 @@ export function filterCatalog(filters: string[], rows: CatalogRow[], query: Reco
 }
 
 export function catalogPaths(pagination: unknown[]) {
-  return Object.fromEntries(catalogRoutes.map(({ path, summary, scope, filters }) => {
+  return Object.fromEntries(catalogRoutes.map(({ path, file, summary, scope, filters }) => {
     const paged = scope !== "detail" && scope !== "meta";
     const parameters = [
       ...(path.includes(":id") ? [{ name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 } }] : []),
       { name: "snapshot", in: "query", schema: { type: "string", pattern: "^[0-9]{17}$" }, description: "/api/meta/manifest의 수집 버전" },
-      ...filters.map(name => ({ name, in: "query", schema: numeric.has(name) ? { type: "integer", minimum: 0 } : { type: "string" } })),
+      ...filters.map(name => ({
+        name, in: "query",
+        schema: file === "effects" && name === "level"
+          ? { type: "integer", minimum: 1, maximum: 10, default: 1 }
+          : numeric.has(name) ? { type: "integer", minimum: 0 } : { type: "string" },
+      })),
       ...(scope === "meta" ? [] : [{ name: "fields", in: "query", schema: { type: "string" } }]),
       ...(paged ? pagination : []),
     ];
