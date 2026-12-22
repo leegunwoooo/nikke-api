@@ -55,6 +55,8 @@ const pickLineWord = async () => {
 
 const QUERY_OVERRIDES: Record<string, () => Promise<string> | string> = {
   "/api/lines": async () => `q=${encodeURIComponent(await pickLineWord())}`,
+  "/api/catalog/changes": () => "table=arena&limit=1",
+  "/api/catalog/history": () => "table=skills&key=1010301&field=/skill_value_data/0/skill_value&limit=1",
   "/api/story/next": () => "chapter=-1",
 };
 

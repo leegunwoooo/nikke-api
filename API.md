@@ -88,6 +88,8 @@
 | `GET /api/consumables` | 소비 아이템 사용 조건과 수치 | `id`, `ItemType`, `ItemSubType`, `ItemRare`, `UseType` |
 | `GET /api/boost-buffs` | 부스트 버프 조건 | `id`, `GroupId`, `ConditionType`, `ConditionId` |
 | `GET /api/skills/:id/chain` | 스킬 효과 연결 관계 | `level` |
+| `GET /api/catalog/changes` | 수집본 증분 동기화 | `table`, `from`, `snapshot`, `key` |
+| `GET /api/catalog/history` | 필드별 수집 이력 | `table`, `key`, `field`, `snapshot` |
 | `GET /api/monsters` | 소환표에 연결된 몬스터 | `MonsterModelId`, `UiGrade`, `id` |
 | `GET /api/monsters/:id` | 몬스터 수치와 스킬 연결 | — |
 | `GET /api/monsters/:id/skills` | 몬스터 사용 스킬 | — |
@@ -135,6 +137,16 @@
 ### 스킬 효과 연결
 
 `/api/skills/1012201/chain?level=1`은 발동 조건별 시작 ID를 `roots`에, `ConnectedFunction`의 직접 연결을 `edges`에 담습니다. 예를 들어 `101220102`에서 `101220104`로 연결됩니다. 중복 간선과 0은 제외하고 순환과 정의가 없는 대상 ID는 보존합니다. 누락된 ID는 `missing`에서 확인합니다. 레벨 범위는 1~10이며 연결 순서가 실제 전투 실행 순서를 보장하지 않습니다.
+
+### 증분 동기화와 필드 이력
+
+`GET /api/meta/manifest`에서 17자리 `snapshot`과 과거 수집본 목록 `history`를 확인합니다. 게임 패치 시각과 API 수집 시각은 다릅니다. `table`은 필수이며 `files`에 있는 메타데이터 이외의 이름을 사용합니다. 효과는 `effects-1`부터 `effects-10`까지 레벨별로 구분합니다.
+
+- `GET /api/catalog/changes?table=skills`는 직전 수집본부터 최신까지 비교합니다. `from`에 마지막으로 반영한 수집본, `snapshot`에 목표 수집본을 지정하세요. 여러 페이지를 읽는 동안 두 값을 고정하고 모든 행을 반영한 후에만 목표 수집본을 저장합니다. 기준 수집본에 테이블이 없거나 첫 수집이면 `initial=true`와 전체 행을 반환합니다. 알 수 없는 수집본과 목표보다 새로운 기준은 404입니다.
+- `rows[].key`는 문자열입니다. `op`가 `add` 또는 `update`이면 `row` 전체로 교체하고 `remove`이면 키를 삭제합니다. `fields`는 변경된 JSON Pointer 목록이며 빈 문자열은 행 전체입니다. 선택 필터 `key`를 쓰면 해당 키만 비교합니다.
+- 기본 키는 `id`입니다. 예외는 `towers.stage_id`, `level-costs.level`, `ids.characterId`, `speakers.speaker`입니다. `expressions`는 `animation_name`별로 묶은 `{animation_name, rows}`를 교체합니다.
+- `GET /api/catalog/history?table=skills&key=1010301&field=/skill_value_data/0/skill_value`는 지정한 필드의 수집 시점별 값을 최신순으로 반환합니다. `key`와 `field`는 필수입니다. JSON Pointer에서 배열은 0부터 세고 필드 이름의 `~`는 `~0`, `/`는 `~1`로 씁니다. 값이 그대로인 시점도 포함합니다. `snapshot`으로 시작 시점을 고정할 수 있습니다. 기본 5건, 최대 10건입니다.
+- 이력의 `status`는 `present`, `no-table`, `no-row`, `no-field`로 구분합니다. `null`도 존재하는 값입니다. 수집 파일 검증 실패는 503입니다.
 
 ### 몬스터와 강화 데이터
 

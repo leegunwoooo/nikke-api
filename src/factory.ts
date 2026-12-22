@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { catalogRoutes, effectChain, filterCatalog, type CatalogRow } from "./catalog.js";
+import { catalogDelta, indexCatalog, pointerValue } from "./catalog-diff.js";
+import { catalogRoutes, syncTables, effectChain, filterCatalog, type CatalogRow } from "./catalog.js";
 import recruitmentData from "../content/recruitments.json" with { type: "json" };
 import { filterActors, tracks, type VoiceActor } from "./voice-actors.js";
 import { compareSnapshots, unpackSnapshot, type SnapshotIndex, type SnapshotRow } from "./snapshots.js";
@@ -799,9 +800,71 @@ async function historicCatalog(version: CatalogManifest, latest: CatalogManifest
   return JSON.parse(body) as CatalogRow[] | CatalogRow;
 }
 
+async function catalogVersion(latest: CatalogManifest, id: string) {
+  if (id === latest.snapshot) return latest;
+  if (!/^\d{17}$/.test(id) || !latest.history.includes(id)) return null;
+  const archived = await storage.readJson<CatalogManifest>("catalog/snapshots/" + id + "/meta/manifest.json").catch(() => null);
+  return archived?.snapshot === id && archived.files && Array.isArray(archived.history) ? archived : null;
+}
+
+async function catalogComparison(c: Context, latest: CatalogManifest, version: CatalogManifest, history: boolean) {
+  const { table, key, from, field, limit, offset, page } = c.req.query();
+  if (!syncTables.has(table) || key === "" || (from !== undefined && !/^\d{17}$/.test(from)))
+    return c.json({ error: "invalid table, key or from" }, 400);
+  const unavailable = () => c.json({ error: "catalog unavailable" }, 503);
+  const read = async (v: CatalogManifest) => {
+    const rows = await historicCatalog(v, latest, table);
+    if (!Array.isArray(rows)) throw new Error("Missing catalog data");
+    return rows;
+  };
+  try {
+    if (history) {
+      if (!key || !field?.startsWith("/") || /~(?![01])/.test(field))
+        return c.json({ error: "key and JSON pointer field required" }, 400);
+      const ids = [version.snapshot, ...version.history];
+      const pg = resolvePaging({ page, offset, limit: limit || "5" }, ids.length);
+      if ("error" in pg || pg.lim > 10) return c.json({ error: "invalid history page" }, 400);
+      const rows = [];
+      // Many snapshots share a multi-megabyte table. Cache only the selected row per request.
+      const byHash = new Map<string, CatalogRow | undefined>();
+      for (const id of ids.slice(pg.off, pg.off + pg.lim)) {
+        const v = id === version.snapshot ? version : await catalogVersion(latest, id);
+        if (!v) return unavailable();
+        if (!v.files[table]) {
+          rows.push({ snapshot: id, status: "no-table" });
+          continue;
+        }
+        const hash = v.files[table].sha256;
+        if (!byHash.has(hash)) byHash.set(hash, indexCatalog(table, await read(v)).get(key));
+        const row = byHash.get(hash);
+        const value = row && pointerValue(row, field);
+        const status = !row ? "no-row" : value === undefined ? "no-field" : "present";
+        rows.push({ snapshot: id, status, value });
+      }
+      return c.json({ table, key, field, count: ids.length, offset: pg.off, rows });
+    }
+
+    const start = from ?? version.history[0];
+    if (start && start !== version.snapshot && !version.history.includes(start))
+      return c.json({ error: "unknown or newer base snapshot" }, 404);
+    const prior = start ? await catalogVersion(latest, start) : null;
+    if (start && !prior) return unavailable();
+    if (!version.files[table]) return c.json({ error: "table absent from snapshot" }, 404);
+    const initial = !prior?.files[table];
+    const meta = { table, from: start ?? null, snapshot: version.snapshot, initial };
+    if (prior?.files[table]?.sha256 === version.files[table].sha256)
+      return paged(c, "rows", [], meta);
+    const before = initial ? [] : await read(prior!);
+    const changes = catalogDelta(table, before, await read(version), key);
+    return paged(c, "rows", changes, meta);
+  } catch {
+    return unavailable();
+  }
+}
+
 const catalogLists = new Map<string, () => Promise<CatalogRow[]>>();
 for (const route of catalogRoutes) {
-  if (route.scope !== "meta" && route.file !== "effects" && !catalogLists.has(route.file))
+  if (!route.file.includes("/") && route.file !== "effects" && !catalogLists.has(route.file))
     catalogLists.set(route.file, lazyIndex<CatalogRow>("catalog/" + route.file + ".json"));
   app.get(route.path, async c => {
     const query = c.req.query();
@@ -815,16 +878,17 @@ for (const route of catalogRoutes) {
     const snapshot = query.snapshot;
     if (snapshot !== undefined && !/^\d{17}$/.test(snapshot))
       return c.json({ error: "invalid snapshot" }, 400);
-    const needVersion = snapshot || key === "meta/manifest" || key === "meta/sources";
+    const comparison = route.scope === "changes" || route.scope === "history";
+    const needVersion = comparison || snapshot || key === "meta/manifest" || key === "meta/sources";
     const latest = needVersion ? await catalogManifest().catch(() => null) : null;
     if (needVersion && !latest) return c.json({ error: "catalog unavailable" }, 503);
     let version = latest;
     if (latest && snapshot && snapshot !== latest.snapshot) {
       if (!latest.history.includes(snapshot)) return c.json({ error: "snapshot not found" }, 404);
-      const archived = await storage.readJson<CatalogManifest>("catalog/snapshots/" + snapshot + "/meta/manifest.json").catch(() => null);
-      if (archived?.snapshot !== snapshot) return c.json({ error: "catalog unavailable" }, 503);
-      version = archived;
+      version = await catalogVersion(latest, snapshot);
+      if (!version) return c.json({ error: "catalog unavailable" }, 503);
     }
+    if (comparison && latest && version) return catalogComparison(c, latest, version, route.scope === "history");
     if (key === "meta/manifest") return c.json(version);
     const readCatalog = (key: string) => {
       const cached = catalogLists.get(key);

@@ -10,6 +10,8 @@ function route(file, summary, filters = [], scope = "list", path2 = file) {
 }
 var meta = (name, summary) => route("meta/" + name, summary, [], "meta");
 var catalogRoutes = [
+  route("catalog/changes", "\uC218\uC9D1\uBCF8 \uAC04 \uCD94\uAC00\xB7\uC218\uC815\xB7\uC0AD\uC81C \uB808\uCF54\uB4DC", ["table", "from", "key"], "changes"),
+  route("catalog/history", "\uB808\uCF54\uB4DC\uC758 \uD544\uB4DC\uBCC4 \uC218\uC9D1 \uC774\uB825", ["table", "key", "field"], "history"),
   route("arena", "\uC544\uB808\uB098 \uC124\uC815", ["id", "ArenaType"]),
   route("arena-rewards", "\uC544\uB808\uB098 \uC21C\uC704 \uAD6C\uAC04\uBCC4 \uBCF4\uC0C1", ["MinRank", "MaxRank"], "list", "arena/rewards"),
   route("infra-core", "\uC778\uD504\uB77C \uCF54\uC5B4 \uB4F1\uAE09\uBCC4 \uACBD\uD5D8\uCE58\uC640 \uAE30\uB2A5", ["Grade"]),
@@ -54,6 +56,7 @@ var catalogRoutes = [
   meta("references", "\uD14C\uC774\uBE14 \uAC04 \uCC38\uC870 \uAD00\uACC4"),
   meta("manifest", "\uB370\uC774\uD130 \uBC84\uC804\uACFC \uCCB4\uD06C\uC12C")
 ];
+var syncTables = new Set(catalogRoutes.flatMap(({ file }) => file.includes("/") ? [] : file === "effects" ? Array.from({ length: 10 }, (_, i) => "effects-" + (i + 1)) : [file]));
 var numeric = /* @__PURE__ */ new Set([
   "ArenaType",
   "MinRank",
@@ -111,6 +114,7 @@ function filterCatalog(filters, rows, query) {
 }
 function catalogPaths(pagination) {
   return Object.fromEntries(catalogRoutes.map(({ path: path2, file, summary, scope, filters }) => {
+    const comparison = scope === "changes" || scope === "history";
     const paged = scope !== "detail" && scope !== "chain" && scope !== "meta";
     const parameters = [
       ...path2.includes(":id") ? [{
@@ -124,10 +128,11 @@ function catalogPaths(pagination) {
       ...filters.map((name) => ({
         name,
         in: "query",
-        schema: file === "effects" && name === "level" ? { type: "integer", minimum: 1, maximum: 10, default: 1 } : numeric.has(name) ? { type: "integer", minimum: 0 } : { type: "string" }
+        required: name === "table" || scope === "history",
+        schema: name === "table" ? { type: "string", enum: [...syncTables] } : name === "from" ? { type: "string", pattern: "^[0-9]{17}$" } : file === "effects" && name === "level" ? { type: "integer", minimum: 1, maximum: 10, default: 1 } : numeric.has(name) ? { type: "integer", minimum: 0 } : { type: "string" }
       })),
-      ...scope === "meta" ? [] : [{ name: "fields", in: "query", schema: { type: "string" } }],
-      ...paged ? pagination : []
+      ...scope === "meta" || comparison ? [] : [{ name: "fields", in: "query", schema: { type: "string" } }],
+      ...scope === "history" ? pagination.map((p) => p.name === "limit" ? { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 10, default: 5 } } : p) : paged ? pagination : []
     ];
     const responses = {
       200: { description: paged ? "\uBAA9\uB85D (count, offset, rows)" : summary },
@@ -355,6 +360,72 @@ var decodeURIComponent_ = decodeURIComponent;
 
 // src/factory.ts
 import { createHash as createHash2 } from "node:crypto";
+
+// src/catalog-diff.ts
+var keyFields = /* @__PURE__ */ new Map([
+  ["towers", "stage_id"],
+  ["level-costs", "level"],
+  ["ids", "characterId"],
+  ["speakers", "speaker"]
+]);
+function indexCatalog(table, rows) {
+  const index = /* @__PURE__ */ new Map();
+  const field = keyFields.get(table) ?? "id";
+  for (const row of rows) {
+    if (table === "expressions" && typeof row.animation_name === "string") {
+      const name = row.animation_name;
+      if (!index.has(name)) index.set(name, { animation_name: name, rows: [] });
+      index.get(name).rows.push(row);
+      continue;
+    }
+    const value = row[field];
+    if (typeof value !== "string" && typeof value !== "number" || value === "" || index.has(String(value)))
+      throw new Error("Missing or duplicate key: " + table + "." + field);
+    index.set(String(value), row);
+  }
+  return index;
+}
+function pointerValue(row, pointer) {
+  let value = row;
+  for (const part of pointer.slice(1).split("/")) {
+    const name = part.replaceAll("~1", "/").replaceAll("~0", "~");
+    if (Array.isArray(value) && !/^(0|[1-9]\d*)$/.test(name)) return void 0;
+    if (!value || typeof value !== "object" || !Object.hasOwn(value, name)) return void 0;
+    value = value[name];
+  }
+  return value;
+}
+function changedFields(a, b, path2, out) {
+  if (a === b) return;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) {
+    out.push(path2);
+    return;
+  }
+  for (const name of /* @__PURE__ */ new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const child = path2 + "/" + name.replaceAll("~", "~0").replaceAll("/", "~1");
+    if (!Object.hasOwn(a, name) || !Object.hasOwn(b, name)) out.push(child);
+    else changedFields(a[name], b[name], child, out);
+  }
+}
+function catalogDelta(table, before, after, key2) {
+  const old = indexCatalog(table, before);
+  const next = indexCatalog(table, after);
+  const ids = key2 === void 0 ? [.../* @__PURE__ */ new Set([...old.keys(), ...next.keys()])].sort() : [key2];
+  const changes = [];
+  for (const id of ids) {
+    const prev = old.get(id);
+    const row = next.get(id);
+    if (!prev && !row) continue;
+    if (!prev) changes.push({ key: id, op: "add", row, fields: [""] });
+    else if (!row) changes.push({ key: id, op: "remove", fields: [""] });
+    else {
+      const fields = [];
+      changedFields(prev, row, "", fields);
+      if (fields.length) changes.push({ key: id, op: "update", row, fields: fields.sort() });
+    }
+  }
+  return changes;
+}
 
 // content/recruitments.json
 var recruitments_default = [
@@ -26991,7 +27062,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     "api_get",
     {
       title: "Call another read endpoint",
-      description: "Catalog (use limit=5 for skills and shots, snapshot from /api/meta/manifest). For archived buff and debuff records use /api/skills/:id/effects?level=1 or /api/effects?functionId=101030101. Use /api/meta/coverage for gaps and /api/meta/sources for pinned versions. Arena rewards use MinRank as id. Boost buffs expose conditions. Use /api/skills/:id/chain?level=1 for trigger roots and directed effect links. Monster and growth values are raw. Check sourceVersion and missing IDs: " + catalogRoutes.map((r) => r.path).join(", ") + ". GET the endpoints without a dedicated tool: /api/stages (?chapter=&mode=), /api/stages/:id, /api/costumes (?nikke=&grade=), /api/costumes/:id, /api/equips, /api/equips/options, /api/cubes, /api/avatars, /api/meta/filters, /api/archives (?type=, in-game record-room hierarchy), /api/relics (?q=&category=lost_relics|event_lost_relics&collection=, \uC720\uC2E4\uBB3C \uC52C + \uCEEC\uB809\uC158 \uB864\uC5C5), /api/tables and /api/tables/:file (raw synced tables \u2014 tower_list, stage_list, CharacterLevelTable etc.; page big ones with ?limit=&offset=), /api/nikkes/:id/spine (asset urls; stand.gif = pre-rendered lobby idle gif) and /api/nikkes/:id/spine.gif?skin=&anim= (idle=\uB85C\uBE44 \uB300\uAE30, action=\uD130\uCE58 \uB9AC\uC561\uC158) and /api/nikkes/:id/burst.gif?skin= (pre-rendered burst cutscene; both come back as a {redirect} to the jsDelivr file). Add lang=ko to flatten names. See /openapi.json for parameters.",
+      description: "Catalog (use limit=5 for skills and shots, snapshot from /api/meta/manifest). For archived buff and debuff records use /api/skills/:id/effects?level=1 or /api/effects?functionId=101030101. Use /api/meta/coverage for gaps and /api/meta/sources for pinned versions. Arena rewards use MinRank as id. Boost buffs expose conditions. Use /api/skills/:id/chain?level=1 for trigger roots and directed effect links. Use /api/catalog/changes?table=skills with from and snapshot for sync. /api/catalog/history needs table, key and a JSON pointer field. Monster and growth values are raw. Check sourceVersion and missing IDs: " + catalogRoutes.map((r) => r.path).join(", ") + ". GET the endpoints without a dedicated tool: /api/stages (?chapter=&mode=), /api/stages/:id, /api/costumes (?nikke=&grade=), /api/costumes/:id, /api/equips, /api/equips/options, /api/cubes, /api/avatars, /api/meta/filters, /api/archives (?type=, in-game record-room hierarchy), /api/relics (?q=&category=lost_relics|event_lost_relics&collection=, \uC720\uC2E4\uBB3C \uC52C + \uCEEC\uB809\uC158 \uB864\uC5C5), /api/tables and /api/tables/:file (raw synced tables \u2014 tower_list, stage_list, CharacterLevelTable etc.; page big ones with ?limit=&offset=), /api/nikkes/:id/spine (asset urls; stand.gif = pre-rendered lobby idle gif) and /api/nikkes/:id/spine.gif?skin=&anim= (idle=\uB85C\uBE44 \uB300\uAE30, action=\uD130\uCE58 \uB9AC\uC561\uC158) and /api/nikkes/:id/burst.gif?skin= (pre-rendered burst cutscene; both come back as a {redirect} to the jsDelivr file). Add lang=ko to flatten names. See /openapi.json for parameters.",
       inputSchema: object({
         path: string2().startsWith("/api/").describe("Path with query string, e.g. /api/stages?chapter=1&lang=ko")
       }),
@@ -28982,9 +29053,67 @@ async function createApp(storage, options = {}) {
     if (createHash2("sha256").update(body).digest("hex") !== sha) return null;
     return JSON.parse(body);
   }
+  async function catalogVersion(latest, id) {
+    if (id === latest.snapshot) return latest;
+    if (!/^\d{17}$/.test(id) || !latest.history.includes(id)) return null;
+    const archived = await storage.readJson("catalog/snapshots/" + id + "/meta/manifest.json").catch(() => null);
+    return archived?.snapshot === id && archived.files && Array.isArray(archived.history) ? archived : null;
+  }
+  async function catalogComparison(c, latest, version2, history) {
+    const { table, key: key2, from, field, limit, offset, page } = c.req.query();
+    if (!syncTables.has(table) || key2 === "" || from !== void 0 && !/^\d{17}$/.test(from))
+      return c.json({ error: "invalid table, key or from" }, 400);
+    const unavailable = () => c.json({ error: "catalog unavailable" }, 503);
+    const read = async (v) => {
+      const rows = await historicCatalog(v, latest, table);
+      if (!Array.isArray(rows)) throw new Error("Missing catalog data");
+      return rows;
+    };
+    try {
+      if (history) {
+        if (!key2 || !field?.startsWith("/") || /~(?![01])/.test(field))
+          return c.json({ error: "key and JSON pointer field required" }, 400);
+        const ids = [version2.snapshot, ...version2.history];
+        const pg = resolvePaging({ page, offset, limit: limit || "5" }, ids.length);
+        if ("error" in pg || pg.lim > 10) return c.json({ error: "invalid history page" }, 400);
+        const rows = [];
+        const byHash = /* @__PURE__ */ new Map();
+        for (const id of ids.slice(pg.off, pg.off + pg.lim)) {
+          const v = id === version2.snapshot ? version2 : await catalogVersion(latest, id);
+          if (!v) return unavailable();
+          if (!v.files[table]) {
+            rows.push({ snapshot: id, status: "no-table" });
+            continue;
+          }
+          const hash = v.files[table].sha256;
+          if (!byHash.has(hash)) byHash.set(hash, indexCatalog(table, await read(v)).get(key2));
+          const row = byHash.get(hash);
+          const value = row && pointerValue(row, field);
+          const status = !row ? "no-row" : value === void 0 ? "no-field" : "present";
+          rows.push({ snapshot: id, status, value });
+        }
+        return c.json({ table, key: key2, field, count: ids.length, offset: pg.off, rows });
+      }
+      const start = from ?? version2.history[0];
+      if (start && start !== version2.snapshot && !version2.history.includes(start))
+        return c.json({ error: "unknown or newer base snapshot" }, 404);
+      const prior = start ? await catalogVersion(latest, start) : null;
+      if (start && !prior) return unavailable();
+      if (!version2.files[table]) return c.json({ error: "table absent from snapshot" }, 404);
+      const initial = !prior?.files[table];
+      const meta3 = { table, from: start ?? null, snapshot: version2.snapshot, initial };
+      if (prior?.files[table]?.sha256 === version2.files[table].sha256)
+        return paged(c, "rows", [], meta3);
+      const before = initial ? [] : await read(prior);
+      const changes = catalogDelta(table, before, await read(version2), key2);
+      return paged(c, "rows", changes, meta3);
+    } catch {
+      return unavailable();
+    }
+  }
   const catalogLists = /* @__PURE__ */ new Map();
   for (const route2 of catalogRoutes) {
-    if (route2.scope !== "meta" && route2.file !== "effects" && !catalogLists.has(route2.file))
+    if (!route2.file.includes("/") && route2.file !== "effects" && !catalogLists.has(route2.file))
       catalogLists.set(route2.file, lazyIndex("catalog/" + route2.file + ".json"));
     app.get(route2.path, async (c) => {
       const query = c.req.query();
@@ -28998,16 +29127,17 @@ async function createApp(storage, options = {}) {
       const snapshot = query.snapshot;
       if (snapshot !== void 0 && !/^\d{17}$/.test(snapshot))
         return c.json({ error: "invalid snapshot" }, 400);
-      const needVersion = snapshot || key2 === "meta/manifest" || key2 === "meta/sources";
+      const comparison = route2.scope === "changes" || route2.scope === "history";
+      const needVersion = comparison || snapshot || key2 === "meta/manifest" || key2 === "meta/sources";
       const latest = needVersion ? await catalogManifest().catch(() => null) : null;
       if (needVersion && !latest) return c.json({ error: "catalog unavailable" }, 503);
       let version2 = latest;
       if (latest && snapshot && snapshot !== latest.snapshot) {
         if (!latest.history.includes(snapshot)) return c.json({ error: "snapshot not found" }, 404);
-        const archived = await storage.readJson("catalog/snapshots/" + snapshot + "/meta/manifest.json").catch(() => null);
-        if (archived?.snapshot !== snapshot) return c.json({ error: "catalog unavailable" }, 503);
-        version2 = archived;
+        version2 = await catalogVersion(latest, snapshot);
+        if (!version2) return c.json({ error: "catalog unavailable" }, 503);
       }
+      if (comparison && latest && version2) return catalogComparison(c, latest, version2, route2.scope === "history");
       if (key2 === "meta/manifest") return c.json(version2);
       const readCatalog = (key3) => {
         const cached2 = catalogLists.get(key3);
@@ -30832,7 +30962,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "5b5a2118d32b";
+var BUILD_ID = false ? void 0 : "ad4c49a4694a";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;

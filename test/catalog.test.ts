@@ -39,7 +39,7 @@ test("catalog routes, references, checksums, migrations and historical queries",
     const root = join(dir, String(i));
     const syncedAt = new Date(Date.UTC(2026, 0, i + 1)).toISOString();
     await mkdir(root);
-    await save("tower_list", [{ tower_type: "elysion", floor: 1, standard_battle_power: power }]);
+    await save("tower_list", [{ tower_type: "elysion", floor: 1, stage_id: 42, standard_battle_power: power }]);
     await save(i + "/characters", { characters, syncedAt });
     await save(i + "/favorites", [{ id: 98, character: { id: 1 } }]);
     if (!i) {
@@ -97,6 +97,7 @@ test("catalog routes, references, checksums, migrations and historical queries",
   const spec = await get("/openapi.json");
   for (const { path } of catalogRoutes) {
     assert.ok(spec.paths[path.replace(":id", "{id}")], path);
+    if (path === "/api/catalog/changes" || path === "/api/catalog/history") continue;
     await get(path.replace(":id", path.includes("favorites") ? "98" : path.includes("monsters") ? "1" : path.includes("skills") ? "7" : path.includes("shots") ? "41" : "1"));
   }
   assert.equal((await get("/api/arena?ArenaType=2")).count, 1);
@@ -157,9 +158,32 @@ test("catalog routes, references, checksums, migrations and historical queries",
     assert.deepEqual(await get("/api/skills/7/effects?snapshot=" + id), await get("/api/skills/7/effects"));
   }
   const past = manifest.history[1];
+  const changes = "/api/catalog/changes?table=towers";
+  const history = "/api/catalog/history?table=towers&key=42&field=/standard_battle_power";
+  const delta = await get(changes + "&from=" + past);
+  assert.equal(delta.initial, false);
+  assert.equal(delta.snapshot, manifest.snapshot);
+  assert.equal(delta.rows[0].op, "update");
+  assert.equal(delta.rows[0].key, "42");
+  assert.deepEqual(delta.rows[0].fields, ["/standard_battle_power"]);
+  assert.equal(delta.rows[0].row.standard_battle_power, 3);
+  assert.equal((await get(changes + "&snapshot=" + past)).rows[0].op, "add");
+  assert.equal((await get(changes + "&from=" + manifest.snapshot)).count, 0);
+  assert.equal((await get(changes + "&key=unknown")).count, 0);
+  assert.deepEqual((await get(history)).rows.map((r: { value: number }) => r.value), [3, 2, 1]);
+  assert.equal((await get(history + "&page=2&limit=1")).rows[0].value, 2);
+  assert.equal((await get(history.replace("42", "999"))).rows[0].status, "no-row");
+  assert.equal((await get(history.replace("standard_battle_power", "constructor"))).rows[0].status, "no-field");
+  assert.equal((await app.request(history + "&limit=11")).status, 400);
+  assert.equal((await app.request(changes + "&from=bad")).status, 400);
+  assert.equal((await app.request(changes + "&from=" + manifest.snapshot + "&snapshot=" + past)).status, 404);
+  assert.equal((await app.request("/api/catalog/changes?table=../characters")).status, 400);
+  assert.equal((await app.request("/api/catalog/history?table=skills&key=1")).status, 400);
   const old = await get("/api/meta/manifest?snapshot=" + past);
   await writeFile(join(blobs, old.files.towers.sha256 + ".json"), "[]");
   assert.equal((await app.request("/api/towers?snapshot=" + past)).status, 503);
+  assert.equal((await app.request(changes + "&from=" + past)).status, 503);
+  assert.equal((await app.request(history)).status, 503);
   assert.equal(manifest.files.skills.sha256, createHash("sha256").update(await readFile(join(root, "catalog/skills.json"))).digest("hex"));
   assert.equal((await get("/api/skills/7/references")).count, 2);
   assert.equal((await get("/api/skills?favoriteId=98&limit=1")).rows.length, 1);

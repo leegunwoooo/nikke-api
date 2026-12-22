@@ -169,6 +169,7 @@ GET /api/patches?from=20261030080410319&to=20261221002730256
 | `GET /api/character-voice` | 화자별 대사 표본·호칭·말끝 빈도. [예시](API.md#get-apicharacter-voice) |
 | `GET /api/arena` · `/api/arena/rewards` · `/api/infra-core` · `/api/consumables` · `/api/boost-buffs` | [아레나·인프라 코어·소비 아이템·부스트 조건](API.md#아레나와-성장-조건) |
 | `GET /api/skills/:id/chain` | [발동 조건별 시작 ID와 연쇄 효과 관계](API.md#스킬-효과-연결) |
+| `GET /api/catalog/changes` · `/api/catalog/history` | [수집본 증분 동기화와 필드 이력](API.md#증분-동기화와-필드-이력) |
 | `GET /api/monsters` · `/api/monster-skills/:id` · `/api/covers` | [소환표 기준 몬스터·부위·스킬·엄폐물](API.md#몬스터와-강화-데이터) |
 | `GET /api/favorites/:id/probabilities` · `/api/favorites/:id/exp` · `/api/equips/exp` | 소장품·장비 강화 원본 수치 |
 | `GET /api/references/:id` · `/api/meta/effect-enums` · `/api/meta/coverage` | 내부 ID 역참조, 효과 코드와 미해석·결측 정보 |

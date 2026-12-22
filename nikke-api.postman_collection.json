@@ -30,6 +30,8 @@
         {"name": "소비 아이템 사용 조건과 수치", "request": {"method": "GET", "url": "{{baseUrl}}/api/consumables?ItemSubType=15"}},
         {"name": "부스트 버프 조건", "request": {"method": "GET", "url": "{{baseUrl}}/api/boost-buffs?GroupId=101"}},
         {"name": "스킬 효과 연결 관계", "request": {"method": "GET", "url": "{{baseUrl}}/api/skills/1012201/chain?level=1"}},
+        {"name": "수집본 증분 동기화", "request": {"method": "GET", "url": "{{baseUrl}}/api/catalog/changes?table=arena&limit=5"}},
+        {"name": "스킬 계수 수집 이력", "request": {"method": "GET", "url": "{{baseUrl}}/api/catalog/history?table=skills&key=1010301&field=/skill_value_data/0/skill_value"}},
         {"name": "소환표에 연결된 몬스터", "request": {"method": "GET", "url": "{{baseUrl}}/api/monsters?limit=5"}},
         {"name": "몬스터 수치와 스킬 연결", "request": {"method": "GET", "url": "{{baseUrl}}/api/monsters/1120010111"}},
         {"name": "몬스터 사용 스킬", "request": {"method": "GET", "url": "{{baseUrl}}/api/monsters/1120010111/skills"}},

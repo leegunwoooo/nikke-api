@@ -1,10 +1,12 @@
 export type CatalogRow = Record<string, unknown>;
-type Scope = "chain" | "monster" | "list" | "detail" | "references" | "variants" | "meta";
+type Scope = "changes" | "history" | "chain" | "monster" | "list" | "detail" | "references" | "variants" | "meta";
 function route(file: string, summary: string, filters: string[] = [], scope: Scope = "list", path = file) {
   return { path: "/api/" + path, file, summary, filters, scope };
 }
 const meta = (name: string, summary: string) => route("meta/" + name, summary, [], "meta");
 export const catalogRoutes = [
+  route("catalog/changes", "수집본 간 추가·수정·삭제 레코드", ["table", "from", "key"], "changes"),
+  route("catalog/history", "레코드의 필드별 수집 이력", ["table", "key", "field"], "history"),
   route("arena", "아레나 설정", ["id", "ArenaType"]),
   route("arena-rewards", "아레나 순위 구간별 보상", ["MinRank", "MaxRank"], "list", "arena/rewards"),
   route("infra-core", "인프라 코어 등급별 경험치와 기능", ["Grade"]),
@@ -50,6 +52,9 @@ export const catalogRoutes = [
   meta("manifest", "데이터 버전과 체크섬"),
 ];
 
+export const syncTables = new Set(catalogRoutes.flatMap(({ file }) =>
+  file.includes("/") ? [] : file === "effects" ? Array.from({ length: 10 }, (_, i) => "effects-" + (i + 1)) : [file]));
+
 const numeric = new Set(["ArenaType", "MinRank", "MaxRank", "Grade", "ItemType", "ItemSubType",
   "UseType", "GroupId", "ConditionType", "ConditionId", "MonsterModelId", "UiGrade", "Lv", "Level", "ItemRare", "GradeCoreId", "NeedItemId", "id", "functionId", "functionType", "buff", "characterId", "favoriteId", "variantId", "group_id", "resource_id",
   "name_code", "grade", "core", "floor", "stage_id", "level"]);
@@ -84,6 +89,7 @@ export function filterCatalog(filters: string[], rows: CatalogRow[], query: Reco
 
 export function catalogPaths(pagination: unknown[]) {
   return Object.fromEntries(catalogRoutes.map(({ path, file, summary, scope, filters }) => {
+    const comparison = scope === "changes" || scope === "history";
     const paged = scope !== "detail" && scope !== "chain" && scope !== "meta";
     const parameters = [
       ...(path.includes(":id") ? [{ name: "id", in: "path", required: true,
@@ -91,12 +97,17 @@ export function catalogPaths(pagination: unknown[]) {
       { name: "snapshot", in: "query", schema: { type: "string", pattern: "^[0-9]{17}$" }, description: "/api/meta/manifest의 수집 버전" },
       ...filters.map(name => ({
         name, in: "query",
-        schema: file === "effects" && name === "level"
+        required: name === "table" || scope === "history",
+        schema: name === "table" ? { type: "string", enum: [...syncTables] }
+          : name === "from" ? { type: "string", pattern: "^[0-9]{17}$" }
+          : file === "effects" && name === "level"
           ? { type: "integer", minimum: 1, maximum: 10, default: 1 }
           : numeric.has(name) ? { type: "integer", minimum: 0 } : { type: "string" },
       })),
-      ...(scope === "meta" ? [] : [{ name: "fields", in: "query", schema: { type: "string" } }]),
-      ...(paged ? pagination : []),
+      ...(scope === "meta" || comparison ? [] : [{ name: "fields", in: "query", schema: { type: "string" } }]),
+      ...(scope === "history" ? pagination.map(p => (p as { name: string }).name === "limit"
+        ? { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 10, default: 5 } } : p)
+        : paged ? pagination : []),
     ];
     const responses = {
       200: { description: paged ? "목록 (count, offset, rows)" : summary },
