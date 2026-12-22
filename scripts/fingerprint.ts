@@ -91,6 +91,7 @@ async function main() {
     "scripts/build.ts",
     "scripts/effects.ts",
     "scripts/catalog.ts",
+    "scripts/growth.ts",
     "scripts/backfill.ts",
     "scripts/library-stories.ts",
     "src/events.ts",

@@ -82,6 +82,27 @@
 
 | 경로 | 응답 | 필터 |
 |---|---|---|
+| `GET /api/arena` | 아레나 설정 | `id`, `ArenaType` |
+| `GET /api/arena/rewards` | 순위 구간별 보상 ID | `MinRank`, `MaxRank` |
+| `GET /api/infra-core` | 인프라 코어 경험치와 기능 | `Grade` |
+| `GET /api/consumables` | 소비 아이템 사용 조건과 수치 | `id`, `ItemType`, `ItemSubType`, `ItemRare`, `UseType` |
+| `GET /api/boost-buffs` | 부스트 버프 조건 | `id`, `GroupId`, `ConditionType`, `ConditionId` |
+| `GET /api/skills/:id/chain` | 스킬 효과 연결 관계 | `level` |
+| `GET /api/catalog/changes` | 수집본 증분 동기화 | `table`, `from`, `snapshot`, `key` |
+| `GET /api/catalog/history` | 필드별 수집 이력 | `table`, `key`, `field`, `snapshot` |
+| `GET /api/monsters` | 소환표에 연결된 몬스터 | `MonsterModelId`, `UiGrade`, `id` |
+| `GET /api/monsters/:id` | 몬스터 수치와 스킬 연결 | — |
+| `GET /api/monsters/:id/skills` | 몬스터 사용 스킬 | — |
+| `GET /api/monsters/:id/parts` | 모델별 부위 | — |
+| `GET /api/monsters/:id/stats` | 성장 그룹별 스탯 | `Lv` |
+| `GET /api/monster-skills/:id` | 몬스터 스킬 수치 | — |
+| `GET /api/covers` | 엄폐물 체력과 방어력 | `Lv` |
+| `GET /api/favorites/:id/probabilities` | 소장품 강화 재료와 대성공 수치 | `NeedItemId` |
+| `GET /api/favorites/:id/exp` | 소장품 필요 경험치 | `Level` |
+| `GET /api/equips/exp` | 장비 강화 경험치 | `ItemRare`, `GradeCoreId`, `Level` |
+| `GET /api/references/:id` | 내부 ID 역참조 | `target` |
+| `GET /api/meta/effect-enums` | 효과 코드별 설명 키와 해석 | — |
+| `GET /api/meta/coverage` | 수록 기준과 결측 정보 | — |
 | `GET /api/skills` | 스킬 원본 계수와 발동 설정 | `id`, `characterId`, `favoriteId`, `group_id`, `functionId` |
 | `GET /api/skills/:id` | 스킬 내부 설정 상세 | — |
 | `GET /api/skills/:id/references` | 스킬을 참조하는 캐릭터와 소장품 | — |
@@ -106,6 +127,36 @@
 | `GET /api/meta/sources` | 데이터 출처와 빌드 시각 | — |
 | `GET /api/meta/references` | 테이블 간 참조 관계 | — |
 | `GET /api/meta/manifest` | 데이터 버전과 체크섬 | — |
+
+### 아레나와 성장 조건
+
+아래 몬스터 자료와 같은 글로벌 고정판을 사용합니다. `arena`는 원본에 있는 스페셜 아레나 설정 한 종류입니다. `arena/rewards`의 `id`는 원본의 구간 시작 순위 `MinRank`입니다. 두 순위 필터는 경계값 일치 조건이며 마지막 구간의 `MaxRank=0`도 유지합니다. 보상은 일일·시즌 보상 ID와 승리 수치로 제공합니다.
+
+`infra-core`의 등급은 0부터 시작합니다. `FunctionList`는 슬롯 순서와 0을 보존합니다. `consumables`에서는 테스트 표시가 있는 항목과 이름·설명·이미지를 제외합니다. `boost-buffs`는 조건 코드와 값만 제공합니다. 공개 자료에 포함된 시점과 실제 게임 적용 시점은 다를 수 있습니다.
+
+### 스킬 효과 연결
+
+`/api/skills/1012201/chain?level=1`은 발동 조건별 시작 ID를 `roots`에, `ConnectedFunction`의 직접 연결을 `edges`에 담습니다. 예를 들어 `101220102`에서 `101220104`로 연결됩니다. 중복 간선과 0은 제외하고 순환과 정의가 없는 대상 ID는 보존합니다. 누락된 ID는 `missing`에서 확인합니다. 레벨 범위는 1~10이며 연결 순서가 실제 전투 실행 순서를 보장하지 않습니다.
+
+### 증분 동기화와 필드 이력
+
+`GET /api/meta/manifest`에서 17자리 `snapshot`과 과거 수집본 목록 `history`를 확인합니다. 게임 패치 시각과 API 수집 시각은 다릅니다. `table`은 필수이며 `files`에 있는 메타데이터 이외의 이름을 사용합니다. 효과는 `effects-1`부터 `effects-10`까지 레벨별로 구분합니다.
+
+- `GET /api/catalog/changes?table=skills`는 직전 수집본부터 최신까지 비교합니다. `from`에 마지막으로 반영한 수집본, `snapshot`에 목표 수집본을 지정하세요. 여러 페이지를 읽는 동안 두 값을 고정하고 모든 행을 반영한 후에만 목표 수집본을 저장합니다. 기준 수집본에 테이블이 없거나 첫 수집이면 `initial=true`와 전체 행을 반환합니다. 알 수 없는 수집본과 목표보다 새로운 기준은 404입니다.
+- `rows[].key`는 문자열입니다. `op`가 `add` 또는 `update`이면 `row` 전체로 교체하고 `remove`이면 키를 삭제합니다. `fields`는 변경된 JSON Pointer 목록이며 빈 문자열은 행 전체입니다. 선택 필터 `key`를 쓰면 해당 키만 비교합니다.
+- 기본 키는 `id`입니다. 예외는 `towers.stage_id`, `level-costs.level`, `ids.characterId`, `speakers.speaker`입니다. `expressions`는 `animation_name`별로 묶은 `{animation_name, rows}`를 교체합니다.
+- `GET /api/catalog/history?table=skills&key=1010301&field=/skill_value_data/0/skill_value`는 지정한 필드의 수집 시점별 값을 최신순으로 반환합니다. `key`와 `field`는 필수입니다. JSON Pointer에서 배열은 0부터 세고 필드 이름의 `~`는 `~0`, `/`는 `~1`로 씁니다. 값이 그대로인 시점도 포함합니다. `snapshot`으로 시작 시점을 고정할 수 있습니다. 기본 5건, 최대 10건입니다.
+- 이력의 `status`는 `present`, `no-table`, `no-row`, `no-field`로 구분합니다. `null`도 존재하는 값입니다. 수집 파일 검증 실패는 503입니다.
+
+### 몬스터와 강화 데이터
+
+[SkyXMoon/NikkeAssets 글로벌 자료](https://github.com/SkyXMoon/NikkeAssets/tree/51c01a56d9c3a2962e77f1adf3e582256492c8cf/global/staticdata)의 수치와 식별자를 제공합니다. 원저작권은 SHIFT UP 등 권리자에게 있습니다. `/api/meta/sources`의 `growth`와 `effects`에서 고정한 버전과 커밋을 확인하세요. `syncedAt`은 API 빌드 시각이며 게임 최신 패치를 보장하지 않습니다.
+
+- `/api/monsters/1120010111`에서 `SkillData[].SkillId`를 찾아 `/api/monster-skills/111001`로 조회합니다. 소환표에 등장하는 ID만 수록합니다. 실제 출시 여부는 별도로 확인되지 않았습니다. 빈 슬롯은 제외하며 `skills`는 중복을 제거한 스킬 목록입니다. `PassiveSkillId`는 별도 원본 값입니다.
+- `parts`는 `MonsterModelId`, `stats`는 `StatenhanceId`와 `GroupId`로 연결합니다. `?Lv=1`로 성장표의 1레벨을 찾습니다. 몬스터별 배율 적용 전 값입니다.
+- 소장품은 도감과 일치하는 ID만 수록합니다. `probabilities`는 `ProbabilityGroup`, `exp`는 `FavoriteRare` 기준입니다. `GreatSuccessRate`는 원본 정수이며 0도 그대로 제공합니다. 애장품 표시 단계는 `Level + 1`, 인형은 `Level`입니다.
+- `/api/references/111001?target=monster-skills.id`는 `/api/meta/references`에 등록된 양의 정수 참조를 조회합니다. 같은 숫자가 여러 대상에 쓰일 수 있어 `target`으로 구분합니다. `field`는 참조한 필드, `sourceId`는 해당 행의 식별자입니다. 효과는 `level`도 제공합니다.
+- `/api/meta/effect-enums`의 `FunctionType[].label`은 관측된 `descriptionKeys`를 바탕으로 붙인 분류입니다. 미해석 코드는 `null`입니다. `/api/meta/coverage`는 레벨별 정의가 없는 스킬 수(최대 레벨 차이 포함), 참조된 효과 중 누락된 ID, 미해석 코드와 미수록 소장품 ID를 구분합니다.
 
 ### 효과 정의
 

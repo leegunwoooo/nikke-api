@@ -39,7 +39,7 @@ test("catalog routes, references, checksums, migrations and historical queries",
     const root = join(dir, String(i));
     const syncedAt = new Date(Date.UTC(2026, 0, i + 1)).toISOString();
     await mkdir(root);
-    await save("tower_list", [{ tower_type: "elysion", floor: 1, standard_battle_power: power }]);
+    await save("tower_list", [{ tower_type: "elysion", floor: 1, stage_id: 42, standard_battle_power: power }]);
     await save(i + "/characters", { characters, syncedAt });
     await save(i + "/favorites", [{ id: 98, character: { id: 1 } }]);
     if (!i) {
@@ -57,9 +57,26 @@ test("catalog routes, references, checksums, migrations and historical queries",
           UseFunctionIdList: [0], HurtFunctionIdList: [], Functions: [{ Function: 45 }, { Function: 0 }],
         }])),
         effects: new Map([
-          [45, { Id: 45, ConnectedFunction: [46], FunctionType: 1, Buff: 0, NameLocalkey: "private" }],
+          [45, { Id: 45, ConnectedFunction: [0, 46, 46], FunctionType: 1, Buff: 0, NameLocalkey: "private" }],
           [46, { Id: 46, ConnectedFunction: [45, 99], FunctionType: 2, Buff: 1 }],
         ]),
+      };
+    }, async () => {
+      if (i === 1) throw new Error("offline");
+      return {
+        arena: [{ id: 1, ArenaType: 2 }],
+        "arena-rewards": [{ id: 1001, MinRank: 1001, MaxRank: 0 }],
+        "infra-core": [{ id: 1, Grade: 0 }],
+        consumables: [{ id: 100, ItemSubType: 15 }, { id: 101, ItemSubType: 5 }],
+        "boost-buffs": [{ id: 2, GroupId: 101, ConditionId: 1 }],
+        monsters: [{ id: 1, SkillData: [{ SkillId: 7 }], MonsterModelId: 2, StatenhanceId: 3 }],
+        "monster-skills": [{ id: 7 }, { id: 8 }],
+        "monster-parts": [{ id: 1, MonsterModelId: 2 }, { id: 2, MonsterModelId: 3 }],
+        "monster-stats": [{ id: 4, GroupId: 3, Lv: 2 }, { id: 5, GroupId: 2, Lv: 2 }],
+        covers: [{ id: 1, Lv: 1 }],
+        "favorite-probabilities": [{ id: 98, references: [{ GreatSuccessRate: 0, NeedItemId: 7 }] }],
+        "favorite-exp": [{ id: 98, references: [{ Level: 0, NeedExp: 1000 }] }],
+        "equip-exp": [{ id: 1, Level: 0, Exp: 540 }],
       };
     }, roots.at(-1));
     await saveCatalogHistory(roots.at(-1) ?? join(dir, "missing"), root);
@@ -80,8 +97,32 @@ test("catalog routes, references, checksums, migrations and historical queries",
   const spec = await get("/openapi.json");
   for (const { path } of catalogRoutes) {
     assert.ok(spec.paths[path.replace(":id", "{id}")], path);
-    await get(path.replace(":id", path.includes("skills") ? "7" : path.includes("shots") ? "41" : "1"));
+    if (path === "/api/catalog/changes" || path === "/api/catalog/history") continue;
+    await get(path.replace(":id", path.includes("favorites") ? "98" : path.includes("monsters") ? "1" : path.includes("skills") ? "7" : path.includes("shots") ? "41" : "1"));
   }
+  assert.equal((await get("/api/arena?ArenaType=2")).count, 1);
+  assert.equal((await get("/api/arena/rewards?MaxRank=0")).rows[0].MinRank, 1001);
+  assert.equal((await get("/api/infra-core?Grade=0")).count, 1);
+  assert.equal((await get("/api/consumables?ItemSubType=15")).count, 1);
+  assert.equal((await get("/api/boost-buffs?GroupId=101&ConditionId=2")).count, 0);
+  assert.equal((await app.request("/api/boost-buffs?GroupId=-1")).status, 400);
+  assert.deepEqual((await get("/api/monsters/1/skills")).rows, [{ id: 7 }]);
+  assert.equal((await get("/api/monsters/1/parts")).count, 1);
+  assert.equal((await get("/api/monsters/1/stats?Lv=2&snapshot=20260101000000000")).count, 1);
+  assert.equal((await app.request("/api/monsters/2/stats")).status, 404);
+  assert.equal((await app.request("/api/covers?Lv=-1")).status, 400);
+  assert.equal((await get("/api/favorites/98/exp?Level=0")).rows[0].NeedExp, 1000);
+  assert.equal((await get("/api/favorites/98/probabilities?NeedItemId=7")).rows[0].GreatSuccessRate, 0);
+  assert.equal((await get("/api/equips/exp?Level=0")).rows[0].Exp, 540);
+  assert.equal((await get("/api/references/7?target=monster-skills.id")).count, 1);
+  assert.equal((await get("/api/meta/effect-enums")).FunctionType[0].label, "공격력");
+  assert.deepEqual((await get("/api/meta/coverage")).missingEffects[0].missingFunctionIds, [99]);
+  const chain = await get("/api/skills/7/chain?level=10&snapshot=20260101000000000");
+  assert.equal(chain.levelSkillId, 16);
+  assert.deepEqual(chain.roots.Functions, [45]);
+  assert.deepEqual(chain.edges, [{ from: 45, to: 46 }, { from: 46, to: 45 }, { from: 46, to: 99 }]);
+  assert.deepEqual(chain.missing, [99]);
+  assert.equal((await app.request("/api/skills/7/chain?level=0")).status, 400);
   const effect = await get("/api/skills/7/effects?level=10");
   assert.equal(effect.levelSkillId, 16);
   assert.deepEqual(effect.triggers.Functions, [45]);
@@ -117,9 +158,32 @@ test("catalog routes, references, checksums, migrations and historical queries",
     assert.deepEqual(await get("/api/skills/7/effects?snapshot=" + id), await get("/api/skills/7/effects"));
   }
   const past = manifest.history[1];
+  const changes = "/api/catalog/changes?table=towers";
+  const history = "/api/catalog/history?table=towers&key=42&field=/standard_battle_power";
+  const delta = await get(changes + "&from=" + past);
+  assert.equal(delta.initial, false);
+  assert.equal(delta.snapshot, manifest.snapshot);
+  assert.equal(delta.rows[0].op, "update");
+  assert.equal(delta.rows[0].key, "42");
+  assert.deepEqual(delta.rows[0].fields, ["/standard_battle_power"]);
+  assert.equal(delta.rows[0].row.standard_battle_power, 3);
+  assert.equal((await get(changes + "&snapshot=" + past)).rows[0].op, "add");
+  assert.equal((await get(changes + "&from=" + manifest.snapshot)).count, 0);
+  assert.equal((await get(changes + "&key=unknown")).count, 0);
+  assert.deepEqual((await get(history)).rows.map((r: { value: number }) => r.value), [3, 2, 1]);
+  assert.equal((await get(history + "&page=2&limit=1")).rows[0].value, 2);
+  assert.equal((await get(history.replace("42", "999"))).rows[0].status, "no-row");
+  assert.equal((await get(history.replace("standard_battle_power", "constructor"))).rows[0].status, "no-field");
+  assert.equal((await app.request(history + "&limit=11")).status, 400);
+  assert.equal((await app.request(changes + "&from=bad")).status, 400);
+  assert.equal((await app.request(changes + "&from=" + manifest.snapshot + "&snapshot=" + past)).status, 404);
+  assert.equal((await app.request("/api/catalog/changes?table=../characters")).status, 400);
+  assert.equal((await app.request("/api/catalog/history?table=skills&key=1")).status, 400);
   const old = await get("/api/meta/manifest?snapshot=" + past);
   await writeFile(join(blobs, old.files.towers.sha256 + ".json"), "[]");
   assert.equal((await app.request("/api/towers?snapshot=" + past)).status, 503);
+  assert.equal((await app.request(changes + "&from=" + past)).status, 503);
+  assert.equal((await app.request(history)).status, 503);
   assert.equal(manifest.files.skills.sha256, createHash("sha256").update(await readFile(join(root, "catalog/skills.json"))).digest("hex"));
   assert.equal((await get("/api/skills/7/references")).count, 2);
   assert.equal((await get("/api/skills?favoriteId=98&limit=1")).rows.length, 1);
