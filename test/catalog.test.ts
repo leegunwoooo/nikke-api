@@ -64,6 +64,11 @@ test("catalog routes, references, checksums, migrations and historical queries",
     }, async () => {
       if (i === 1) throw new Error("offline");
       return {
+        arena: [{ id: 1, ArenaType: 2 }],
+        "arena-rewards": [{ id: 1001, MinRank: 1001, MaxRank: 0 }],
+        "infra-core": [{ id: 1, Grade: 0 }],
+        consumables: [{ id: 100, ItemSubType: 15 }, { id: 101, ItemSubType: 5 }],
+        "boost-buffs": [{ id: 2, GroupId: 101, ConditionId: 1 }],
         monsters: [{ id: 1, SkillData: [{ SkillId: 7 }], MonsterModelId: 2, StatenhanceId: 3 }],
         "monster-skills": [{ id: 7 }, { id: 8 }],
         "monster-parts": [{ id: 1, MonsterModelId: 2 }, { id: 2, MonsterModelId: 3 }],
@@ -94,6 +99,12 @@ test("catalog routes, references, checksums, migrations and historical queries",
     assert.ok(spec.paths[path.replace(":id", "{id}")], path);
     await get(path.replace(":id", path.includes("favorites") ? "98" : path.includes("monsters") ? "1" : path.includes("skills") ? "7" : path.includes("shots") ? "41" : "1"));
   }
+  assert.equal((await get("/api/arena?ArenaType=2")).count, 1);
+  assert.equal((await get("/api/arena/rewards?MaxRank=0")).rows[0].MinRank, 1001);
+  assert.equal((await get("/api/infra-core?Grade=0")).count, 1);
+  assert.equal((await get("/api/consumables?ItemSubType=15")).count, 1);
+  assert.equal((await get("/api/boost-buffs?GroupId=101&ConditionId=2")).count, 0);
+  assert.equal((await app.request("/api/boost-buffs?GroupId=-1")).status, 400);
   assert.deepEqual((await get("/api/monsters/1/skills")).rows, [{ id: 7 }]);
   assert.equal((await get("/api/monsters/1/parts")).count, 1);
   assert.equal((await get("/api/monsters/1/stats?Lv=2&snapshot=20260101000000000")).count, 1);

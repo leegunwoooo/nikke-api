@@ -5,6 +5,11 @@ function route(file: string, summary: string, filters: string[] = [], scope: Sco
 }
 const meta = (name: string, summary: string) => route("meta/" + name, summary, [], "meta");
 export const catalogRoutes = [
+  route("arena", "아레나 설정", ["id", "ArenaType"]),
+  route("arena-rewards", "아레나 순위 구간별 보상", ["MinRank", "MaxRank"], "list", "arena/rewards"),
+  route("infra-core", "인프라 코어 등급별 경험치와 기능", ["Grade"]),
+  route("consumables", "소비 아이템의 사용 조건과 수치", ["id", "ItemType", "ItemSubType", "ItemRare", "UseType"]),
+  route("boost-buffs", "부스트 버프 조건", ["id", "GroupId", "ConditionType", "ConditionId"]),
   route("monsters", "소환표에 연결된 몬스터", ["id", "MonsterModelId", "UiGrade"]),
   route("monsters", "몬스터 원본 수치와 스킬 연결", [], "detail", "monsters/:id"),
   route("monster-skills", "몬스터가 사용하는 스킬", [], "monster", "monsters/:id/skills"),
@@ -44,7 +49,8 @@ export const catalogRoutes = [
   meta("manifest", "데이터 버전과 체크섬"),
 ];
 
-const numeric = new Set(["MonsterModelId", "UiGrade", "Lv", "Level", "ItemRare", "GradeCoreId", "NeedItemId", "id", "functionId", "functionType", "buff", "characterId", "favoriteId", "variantId", "group_id", "resource_id",
+const numeric = new Set(["ArenaType", "MinRank", "MaxRank", "Grade", "ItemType", "ItemSubType",
+  "UseType", "GroupId", "ConditionType", "ConditionId", "MonsterModelId", "UiGrade", "Lv", "Level", "ItemRare", "GradeCoreId", "NeedItemId", "id", "functionId", "functionType", "buff", "characterId", "favoriteId", "variantId", "group_id", "resource_id",
   "name_code", "grade", "core", "floor", "stage_id", "level"]);
 
 export function filterCatalog(filters: string[], rows: CatalogRow[], query: Record<string, string>) {

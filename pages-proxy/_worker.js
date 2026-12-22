@@ -10,6 +10,11 @@ function route(file, summary, filters = [], scope = "list", path2 = file) {
 }
 var meta = (name, summary) => route("meta/" + name, summary, [], "meta");
 var catalogRoutes = [
+  route("arena", "\uC544\uB808\uB098 \uC124\uC815", ["id", "ArenaType"]),
+  route("arena-rewards", "\uC544\uB808\uB098 \uC21C\uC704 \uAD6C\uAC04\uBCC4 \uBCF4\uC0C1", ["MinRank", "MaxRank"], "list", "arena/rewards"),
+  route("infra-core", "\uC778\uD504\uB77C \uCF54\uC5B4 \uB4F1\uAE09\uBCC4 \uACBD\uD5D8\uCE58\uC640 \uAE30\uB2A5", ["Grade"]),
+  route("consumables", "\uC18C\uBE44 \uC544\uC774\uD15C\uC758 \uC0AC\uC6A9 \uC870\uAC74\uACFC \uC218\uCE58", ["id", "ItemType", "ItemSubType", "ItemRare", "UseType"]),
+  route("boost-buffs", "\uBD80\uC2A4\uD2B8 \uBC84\uD504 \uC870\uAC74", ["id", "GroupId", "ConditionType", "ConditionId"]),
   route("monsters", "\uC18C\uD658\uD45C\uC5D0 \uC5F0\uACB0\uB41C \uBAAC\uC2A4\uD130", ["id", "MonsterModelId", "UiGrade"]),
   route("monsters", "\uBAAC\uC2A4\uD130 \uC6D0\uBCF8 \uC218\uCE58\uC640 \uC2A4\uD0AC \uC5F0\uACB0", [], "detail", "monsters/:id"),
   route("monster-skills", "\uBAAC\uC2A4\uD130\uAC00 \uC0AC\uC6A9\uD558\uB294 \uC2A4\uD0AC", [], "monster", "monsters/:id/skills"),
@@ -49,6 +54,16 @@ var catalogRoutes = [
   meta("manifest", "\uB370\uC774\uD130 \uBC84\uC804\uACFC \uCCB4\uD06C\uC12C")
 ];
 var numeric = /* @__PURE__ */ new Set([
+  "ArenaType",
+  "MinRank",
+  "MaxRank",
+  "Grade",
+  "ItemType",
+  "ItemSubType",
+  "UseType",
+  "GroupId",
+  "ConditionType",
+  "ConditionId",
   "MonsterModelId",
   "UiGrade",
   "Lv",
@@ -26967,7 +26982,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     "api_get",
     {
       title: "Call another read endpoint",
-      description: "Catalog (use limit=5 for skills and shots, snapshot from /api/meta/manifest). For archived buff and debuff records use /api/skills/:id/effects?level=1 or /api/effects?functionId=101030101. Use /api/meta/coverage for gaps and /api/meta/sources for pinned versions. Monster and growth values are raw. Check sourceVersion and missing IDs: " + catalogRoutes.map((r) => r.path).join(", ") + ". GET the endpoints without a dedicated tool: /api/stages (?chapter=&mode=), /api/stages/:id, /api/costumes (?nikke=&grade=), /api/costumes/:id, /api/equips, /api/equips/options, /api/cubes, /api/avatars, /api/meta/filters, /api/archives (?type=, in-game record-room hierarchy), /api/relics (?q=&category=lost_relics|event_lost_relics&collection=, \uC720\uC2E4\uBB3C \uC52C + \uCEEC\uB809\uC158 \uB864\uC5C5), /api/tables and /api/tables/:file (raw synced tables \u2014 tower_list, stage_list, CharacterLevelTable etc.; page big ones with ?limit=&offset=), /api/nikkes/:id/spine (asset urls; stand.gif = pre-rendered lobby idle gif) and /api/nikkes/:id/spine.gif?skin=&anim= (idle=\uB85C\uBE44 \uB300\uAE30, action=\uD130\uCE58 \uB9AC\uC561\uC158) and /api/nikkes/:id/burst.gif?skin= (pre-rendered burst cutscene; both come back as a {redirect} to the jsDelivr file). Add lang=ko to flatten names. See /openapi.json for parameters.",
+      description: "Catalog (use limit=5 for skills and shots, snapshot from /api/meta/manifest). For archived buff and debuff records use /api/skills/:id/effects?level=1 or /api/effects?functionId=101030101. Use /api/meta/coverage for gaps and /api/meta/sources for pinned versions. Arena rewards use MinRank as id. Boost buffs expose conditions. Monster and growth values are raw. Check sourceVersion and missing IDs: " + catalogRoutes.map((r) => r.path).join(", ") + ". GET the endpoints without a dedicated tool: /api/stages (?chapter=&mode=), /api/stages/:id, /api/costumes (?nikke=&grade=), /api/costumes/:id, /api/equips, /api/equips/options, /api/cubes, /api/avatars, /api/meta/filters, /api/archives (?type=, in-game record-room hierarchy), /api/relics (?q=&category=lost_relics|event_lost_relics&collection=, \uC720\uC2E4\uBB3C \uC52C + \uCEEC\uB809\uC158 \uB864\uC5C5), /api/tables and /api/tables/:file (raw synced tables \u2014 tower_list, stage_list, CharacterLevelTable etc.; page big ones with ?limit=&offset=), /api/nikkes/:id/spine (asset urls; stand.gif = pre-rendered lobby idle gif) and /api/nikkes/:id/spine.gif?skin=&anim= (idle=\uB85C\uBE44 \uB300\uAE30, action=\uD130\uCE58 \uB9AC\uC561\uC158) and /api/nikkes/:id/burst.gif?skin= (pre-rendered burst cutscene; both come back as a {redirect} to the jsDelivr file). Add lang=ko to flatten names. See /openapi.json for parameters.",
       inputSchema: object({
         path: string2().startsWith("/api/").describe("Path with query string, e.g. /api/stages?chapter=1&lang=ko")
       }),
@@ -30807,7 +30822,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "a41bab41582d";
+var BUILD_ID = false ? void 0 : "f428a083ca4f";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;

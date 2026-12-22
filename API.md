@@ -82,6 +82,11 @@
 
 | 경로 | 응답 | 필터 |
 |---|---|---|
+| `GET /api/arena` | 아레나 설정 | `id`, `ArenaType` |
+| `GET /api/arena/rewards` | 순위 구간별 보상 ID | `MinRank`, `MaxRank` |
+| `GET /api/infra-core` | 인프라 코어 경험치와 기능 | `Grade` |
+| `GET /api/consumables` | 소비 아이템 사용 조건과 수치 | `id`, `ItemType`, `ItemSubType`, `ItemRare`, `UseType` |
+| `GET /api/boost-buffs` | 부스트 버프 조건 | `id`, `GroupId`, `ConditionType`, `ConditionId` |
 | `GET /api/monsters` | 소환표에 연결된 몬스터 | `MonsterModelId`, `UiGrade`, `id` |
 | `GET /api/monsters/:id` | 몬스터 수치와 스킬 연결 | — |
 | `GET /api/monsters/:id/skills` | 몬스터 사용 스킬 | — |
@@ -119,6 +124,12 @@
 | `GET /api/meta/sources` | 데이터 출처와 빌드 시각 | — |
 | `GET /api/meta/references` | 테이블 간 참조 관계 | — |
 | `GET /api/meta/manifest` | 데이터 버전과 체크섬 | — |
+
+### 아레나와 성장 조건
+
+아래 몬스터 자료와 같은 글로벌 고정판을 사용합니다. `arena`는 원본에 있는 스페셜 아레나 설정 한 종류입니다. `arena/rewards`의 `id`는 원본의 구간 시작 순위 `MinRank`입니다. 두 순위 필터는 경계값 일치 조건이며 마지막 구간의 `MaxRank=0`도 유지합니다. 보상은 일일·시즌 보상 ID와 승리 수치로 제공합니다.
+
+`infra-core`의 등급은 0부터 시작합니다. `FunctionList`는 슬롯 순서와 0을 보존합니다. `consumables`에서는 테스트 표시가 있는 항목과 이름·설명·이미지를 제외합니다. `boost-buffs`는 조건 코드와 값만 제공합니다. 공개 자료에 포함된 시점과 실제 게임 적용 시점은 다를 수 있습니다.
 
 ### 몬스터와 강화 데이터
 

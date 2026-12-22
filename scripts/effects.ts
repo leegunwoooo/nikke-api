@@ -10,6 +10,11 @@ export const effectSource = {
   version: "qa-261029-10b/579369",
 };
 const hashes = {
+  ArenaReward: "1e7e792028568226f9e42c0a68c0f7d10c133aa06e24537dc9f465ba212c3c48",
+  Arena: "40d2df58f4a4f7b9617a42adad1fdbebaad9cc30a2a4b530b8ed3b655253241e",
+  BoostBuff: "2db538fb32c173c556e933021e6ddca2f7c0e3023c814284e181c5033037ebd8",
+  InfraCoreGrade: "c998ed22ccdc6d4914f408ab77859ba3e87739bb3039e1cd71625f261f0e2052",
+  ItemConsume: "15a16f385b0074e538c399ed48b876d787a433b6f7e218493f4ee9ee007c2280",
   CoverStatEnhance: "11d19ada8395c3b0739146bfe32b81a0e0208cbbea171809f9a126add7ae821b",
   FavoriteItemExp: "3fde0dd64de66940711c0e6f3aba74f1a54becd9c4b214c899cdaafd3789ef1b",
   FavoriteItemProbability: "29c176e380de67c6b3c48f6bb5dd3a9b92ac144281523140206d457fdd1e0560",
@@ -57,9 +62,14 @@ export async function archiveTable<T>(cache: string, name: keyof typeof hashes) 
   }
   const source = JSON.parse(data.toString());
   const records = new Map<number, T>();
-  for (const row of source.records) records.set(row.Id, row);
+  // ArenaReward has no Id. Its unique key is the start of the rank range.
+  for (const row of source.records) {
+    const key = name === "ArenaReward" ? row.MinRank : row.Id;
+    if (!Number.isSafeInteger(key)) throw new Error("Invalid archive key: " + name);
+    records.set(key, row);
+  }
   if (source.source_version !== effectSource.version || records.size !== source.record_count)
-    throw new Error("Invalid effect table: " + name);
+    throw new Error("Invalid archive table: " + name);
   return records;
 }
 

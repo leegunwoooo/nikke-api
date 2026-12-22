@@ -2,6 +2,11 @@ import { archiveTable } from "./effects.js";
 import type { CatalogRow } from "../src/catalog.js";
 
 export const growthSources = {
+  arena: ["ArenaTable"],
+  "arena-rewards": ["ArenaRewardTable"],
+  "infra-core": ["InfraCoreGradeTable"],
+  "consumables": ["ItemConsumeTable"],
+  "boost-buffs": ["BoostBuffTable"],
   monsters: ["MonsterTable", "MonsterCallingListTable"],
   "monster-skills": ["MonsterSkillTable"],
   "monster-parts": ["MonsterPartsTable"],
@@ -19,14 +24,17 @@ export async function loadGrowth(cache: string, favorites: Set<number>): Promise
   async function select(name: Parameters<typeof archiveTable>[1], keys: string) {
     const rows = await archiveTable<CatalogRow>(cache, name);
     const fields = keys.split(" ");
-    return Array.from(rows.values(), row => {
-      const item: CatalogRow = { id: row.Id };
+    const result: CatalogRow[] = [];
+    for (const [id, row] of rows) {
+      if (name === "ItemConsume" && /test|dummy|temp|dev|debug/i.test(String(row.NameLocalkey))) continue;
+      const item: CatalogRow = { id };
       for (const key of fields) {
         if (!(key in row)) throw new Error(name + " missing " + key);
         item[key] = row[key];
       }
-      return item;
-    });
+      result.push(item);
+    }
+    return result;
   }
   const calls = await archiveTable<{ MonsterId: number }>(cache, "MonsterCallingList");
   const ids = new Set(Array.from(calls.values(), r => r.MonsterId));
@@ -47,6 +55,11 @@ export async function loadGrowth(cache: string, favorites: Set<number>): Promise
     return visible.map(item => ({ id: item.Id, references: rows.filter(r => r[key] === item[key]) }));
   }
   return {
+    arena: await select("Arena", "ArenaType Order FreePlayCount TicketId TicketValue TicketBuyCurrencyType TicketBuyCurrencyValue RecordMaxCount Round TimeLimit Theme ThemeTime ConditionRewardGroup"),
+    "arena-rewards": await select("ArenaReward", "MinRank MaxRank DailyRewardId SeasonRewardId WinRewardValue"),
+    "infra-core": await select("InfraCoreGrade", "Grade InfraCoreExp RewardId FunctionList"),
+    consumables: await select("ItemConsume", "UseConditionType UseConditionValue InventoryFilter Order ItemType ItemSubType ItemRare UseType UseId QuickUseType PercentDisplayType UseValue UseFragCost UseLimitCount UseLimitCountValue StackMax"),
+    "boost-buffs": await select("BoostBuff", "GroupId ConditionType ConditionId ConditionValue"),
     monsters,
     "monster-skills": (await select("MonsterSkill", "WeaponType AttackType FireType ShotCount ShotTiming Penetration ProjectileSpeed ProjectileHpRatio ProjectileDefRatio ProjectileRadiusObject ProjectileRadius SpotExplosionRange IsDestroyableProjectile CastingTime DelayTime SkillValueType01 SkillValue01 SkillValueType02 SkillValue02"))
       .filter(s => skills.has(Number(s.id))),
