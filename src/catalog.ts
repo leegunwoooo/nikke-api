@@ -1,5 +1,5 @@
 export type CatalogRow = Record<string, unknown>;
-type Scope = "monster" | "list" | "detail" | "references" | "variants" | "meta";
+type Scope = "chain" | "monster" | "list" | "detail" | "references" | "variants" | "meta";
 function route(file: string, summary: string, filters: string[] = [], scope: Scope = "list", path = file) {
   return { path: "/api/" + path, file, summary, filters, scope };
 }
@@ -27,6 +27,7 @@ export const catalogRoutes = [
   route("skills", "스킬 내부 설정 상세", [], "detail", "skills/:id"),
   route("skills", "스킬을 참조하는 캐릭터와 소장품", [], "references", "skills/:id/references"),
   route("effects", "수집 버전별 스킬 효과와 발동 조건", ["id", "characterId", "favoriteId", "functionId", "functionType", "buff", "level"]),
+  route("effects", "발동 조건별 시작 효과와 연쇄 연결", ["level"], "chain", "skills/:id/chain"),
   route("effects", "기본 스킬 ID의 레벨별 효과 정의", ["level"], "detail", "skills/:id/effects"),
   route("shots", "무기 발사 설정", ["id", "characterId", "weapon_type", "functionId"]),
   route("shots", "발사 설정 상세", [], "detail", "shots/:id"),
@@ -83,7 +84,7 @@ export function filterCatalog(filters: string[], rows: CatalogRow[], query: Reco
 
 export function catalogPaths(pagination: unknown[]) {
   return Object.fromEntries(catalogRoutes.map(({ path, file, summary, scope, filters }) => {
-    const paged = scope !== "detail" && scope !== "meta";
+    const paged = scope !== "detail" && scope !== "chain" && scope !== "meta";
     const parameters = [
       ...(path.includes(":id") ? [{ name: "id", in: "path", required: true,
         example: file === "monster-skills" ? 111001 : file === "reverse" ? 201010101 : undefined, schema: { type: "integer", minimum: 1 } }] : []),
@@ -105,4 +106,13 @@ export function catalogPaths(pagination: unknown[]) {
     };
     return [path.replace(":id", "{id}"), { get: { tags: ["catalog"], summary, parameters, responses } }];
   }));
+}
+
+export function effectChain(row: CatalogRow) {
+  const { id, level, levelSkillId, triggers: roots, missing } = row;
+  const edges: { from: number; to: number }[] = [];
+  for (const { Id: from, ConnectedFunction } of row.functions as { Id: number; ConnectedFunction: number[] }[]) {
+    for (const to of new Set(ConnectedFunction)) if (to > 0) edges.push({ from, to });
+  }
+  return { id, level, levelSkillId, roots, edges, missing };
 }

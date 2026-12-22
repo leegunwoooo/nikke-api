@@ -57,7 +57,7 @@ test("catalog routes, references, checksums, migrations and historical queries",
           UseFunctionIdList: [0], HurtFunctionIdList: [], Functions: [{ Function: 45 }, { Function: 0 }],
         }])),
         effects: new Map([
-          [45, { Id: 45, ConnectedFunction: [46], FunctionType: 1, Buff: 0, NameLocalkey: "private" }],
+          [45, { Id: 45, ConnectedFunction: [0, 46, 46], FunctionType: 1, Buff: 0, NameLocalkey: "private" }],
           [46, { Id: 46, ConnectedFunction: [45, 99], FunctionType: 2, Buff: 1 }],
         ]),
       };
@@ -116,6 +116,12 @@ test("catalog routes, references, checksums, migrations and historical queries",
   assert.equal((await get("/api/references/7?target=monster-skills.id")).count, 1);
   assert.equal((await get("/api/meta/effect-enums")).FunctionType[0].label, "공격력");
   assert.deepEqual((await get("/api/meta/coverage")).missingEffects[0].missingFunctionIds, [99]);
+  const chain = await get("/api/skills/7/chain?level=10&snapshot=20260101000000000");
+  assert.equal(chain.levelSkillId, 16);
+  assert.deepEqual(chain.roots.Functions, [45]);
+  assert.deepEqual(chain.edges, [{ from: 45, to: 46 }, { from: 46, to: 45 }, { from: 46, to: 99 }]);
+  assert.deepEqual(chain.missing, [99]);
+  assert.equal((await app.request("/api/skills/7/chain?level=0")).status, 400);
   const effect = await get("/api/skills/7/effects?level=10");
   assert.equal(effect.levelSkillId, 16);
   assert.deepEqual(effect.triggers.Functions, [45]);

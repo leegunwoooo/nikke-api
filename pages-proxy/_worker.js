@@ -32,6 +32,7 @@ var catalogRoutes = [
   route("skills", "\uC2A4\uD0AC \uB0B4\uBD80 \uC124\uC815 \uC0C1\uC138", [], "detail", "skills/:id"),
   route("skills", "\uC2A4\uD0AC\uC744 \uCC38\uC870\uD558\uB294 \uCE90\uB9AD\uD130\uC640 \uC18C\uC7A5\uD488", [], "references", "skills/:id/references"),
   route("effects", "\uC218\uC9D1 \uBC84\uC804\uBCC4 \uC2A4\uD0AC \uD6A8\uACFC\uC640 \uBC1C\uB3D9 \uC870\uAC74", ["id", "characterId", "favoriteId", "functionId", "functionType", "buff", "level"]),
+  route("effects", "\uBC1C\uB3D9 \uC870\uAC74\uBCC4 \uC2DC\uC791 \uD6A8\uACFC\uC640 \uC5F0\uC1C4 \uC5F0\uACB0", ["level"], "chain", "skills/:id/chain"),
   route("effects", "\uAE30\uBCF8 \uC2A4\uD0AC ID\uC758 \uB808\uBCA8\uBCC4 \uD6A8\uACFC \uC815\uC758", ["level"], "detail", "skills/:id/effects"),
   route("shots", "\uBB34\uAE30 \uBC1C\uC0AC \uC124\uC815", ["id", "characterId", "weapon_type", "functionId"]),
   route("shots", "\uBC1C\uC0AC \uC124\uC815 \uC0C1\uC138", [], "detail", "shots/:id"),
@@ -110,7 +111,7 @@ function filterCatalog(filters, rows, query) {
 }
 function catalogPaths(pagination) {
   return Object.fromEntries(catalogRoutes.map(({ path: path2, file, summary, scope, filters }) => {
-    const paged = scope !== "detail" && scope !== "meta";
+    const paged = scope !== "detail" && scope !== "chain" && scope !== "meta";
     const parameters = [
       ...path2.includes(":id") ? [{
         name: "id",
@@ -136,6 +137,14 @@ function catalogPaths(pagination) {
     };
     return [path2.replace(":id", "{id}"), { get: { tags: ["catalog"], summary, parameters, responses } }];
   }));
+}
+function effectChain(row) {
+  const { id, level, levelSkillId, triggers: roots, missing } = row;
+  const edges = [];
+  for (const { Id: from, ConnectedFunction } of row.functions) {
+    for (const to of new Set(ConnectedFunction)) if (to > 0) edges.push({ from, to });
+  }
+  return { id, level, levelSkillId, roots, edges, missing };
 }
 
 // node_modules/hono/dist/utils/url.js
@@ -26982,7 +26991,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     "api_get",
     {
       title: "Call another read endpoint",
-      description: "Catalog (use limit=5 for skills and shots, snapshot from /api/meta/manifest). For archived buff and debuff records use /api/skills/:id/effects?level=1 or /api/effects?functionId=101030101. Use /api/meta/coverage for gaps and /api/meta/sources for pinned versions. Arena rewards use MinRank as id. Boost buffs expose conditions. Monster and growth values are raw. Check sourceVersion and missing IDs: " + catalogRoutes.map((r) => r.path).join(", ") + ". GET the endpoints without a dedicated tool: /api/stages (?chapter=&mode=), /api/stages/:id, /api/costumes (?nikke=&grade=), /api/costumes/:id, /api/equips, /api/equips/options, /api/cubes, /api/avatars, /api/meta/filters, /api/archives (?type=, in-game record-room hierarchy), /api/relics (?q=&category=lost_relics|event_lost_relics&collection=, \uC720\uC2E4\uBB3C \uC52C + \uCEEC\uB809\uC158 \uB864\uC5C5), /api/tables and /api/tables/:file (raw synced tables \u2014 tower_list, stage_list, CharacterLevelTable etc.; page big ones with ?limit=&offset=), /api/nikkes/:id/spine (asset urls; stand.gif = pre-rendered lobby idle gif) and /api/nikkes/:id/spine.gif?skin=&anim= (idle=\uB85C\uBE44 \uB300\uAE30, action=\uD130\uCE58 \uB9AC\uC561\uC158) and /api/nikkes/:id/burst.gif?skin= (pre-rendered burst cutscene; both come back as a {redirect} to the jsDelivr file). Add lang=ko to flatten names. See /openapi.json for parameters.",
+      description: "Catalog (use limit=5 for skills and shots, snapshot from /api/meta/manifest). For archived buff and debuff records use /api/skills/:id/effects?level=1 or /api/effects?functionId=101030101. Use /api/meta/coverage for gaps and /api/meta/sources for pinned versions. Arena rewards use MinRank as id. Boost buffs expose conditions. Use /api/skills/:id/chain?level=1 for trigger roots and directed effect links. Monster and growth values are raw. Check sourceVersion and missing IDs: " + catalogRoutes.map((r) => r.path).join(", ") + ". GET the endpoints without a dedicated tool: /api/stages (?chapter=&mode=), /api/stages/:id, /api/costumes (?nikke=&grade=), /api/costumes/:id, /api/equips, /api/equips/options, /api/cubes, /api/avatars, /api/meta/filters, /api/archives (?type=, in-game record-room hierarchy), /api/relics (?q=&category=lost_relics|event_lost_relics&collection=, \uC720\uC2E4\uBB3C \uC52C + \uCEEC\uB809\uC158 \uB864\uC5C5), /api/tables and /api/tables/:file (raw synced tables \u2014 tower_list, stage_list, CharacterLevelTable etc.; page big ones with ?limit=&offset=), /api/nikkes/:id/spine (asset urls; stand.gif = pre-rendered lobby idle gif) and /api/nikkes/:id/spine.gif?skin=&anim= (idle=\uB85C\uBE44 \uB300\uAE30, action=\uD130\uCE58 \uB9AC\uC561\uC158) and /api/nikkes/:id/burst.gif?skin= (pre-rendered burst cutscene; both come back as a {redirect} to the jsDelivr file). Add lang=ko to flatten names. See /openapi.json for parameters.",
       inputSchema: object({
         path: string2().startsWith("/api/").describe("Path with query string, e.g. /api/stages?chapter=1&lang=ko")
       }),
@@ -29023,9 +29032,10 @@ async function createApp(storage, options = {}) {
         } else {
           rows = data.filter((row) => row.GroupId === monster.StatenhanceId);
         }
-      } else if (route2.scope === "detail" || route2.scope === "references") {
+      } else if (route2.scope === "detail" || route2.scope === "chain" || route2.scope === "references") {
         const item = data.find((row) => row.id === Number(id));
         if (!item) return c.json({ error: route2.file === "effects" ? "no definition for this skill and level" : "not found" }, 404);
+        if (route2.scope === "chain") return c.json(pickFields(effectChain(item), fieldsOf(c)));
         if (route2.scope === "detail") return c.json(pickFields(item, fieldsOf(c)));
         rows = item.references;
       } else if (route2.scope === "variants") {
@@ -30822,7 +30832,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "f428a083ca4f";
+var BUILD_ID = false ? void 0 : "5b5a2118d32b";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;

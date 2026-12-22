@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { catalogRoutes, filterCatalog, type CatalogRow } from "./catalog.js";
+import { catalogRoutes, effectChain, filterCatalog, type CatalogRow } from "./catalog.js";
 import recruitmentData from "../content/recruitments.json" with { type: "json" };
 import { filterActors, tracks, type VoiceActor } from "./voice-actors.js";
 import { compareSnapshots, unpackSnapshot, type SnapshotIndex, type SnapshotRow } from "./snapshots.js";
@@ -852,9 +852,10 @@ for (const route of catalogRoutes) {
       } else {
         rows = data.filter(row => row.GroupId === monster.StatenhanceId);
       }
-    } else if (route.scope === "detail" || route.scope === "references") {
+    } else if (route.scope === "detail" || route.scope === "chain" || route.scope === "references") {
       const item = data.find(row => row.id === Number(id));
       if (!item) return c.json({ error: route.file === "effects" ? "no definition for this skill and level" : "not found" }, 404);
+      if (route.scope === "chain") return c.json(pickFields(effectChain(item), fieldsOf(c)));
       if (route.scope === "detail") return c.json(pickFields(item, fieldsOf(c)));
       rows = item.references as CatalogRow[];
     } else if (route.scope === "variants") {

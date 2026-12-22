@@ -29,6 +29,7 @@
         {"name": "인프라 코어 경험치와 기능", "request": {"method": "GET", "url": "{{baseUrl}}/api/infra-core?Grade=0"}},
         {"name": "소비 아이템 사용 조건과 수치", "request": {"method": "GET", "url": "{{baseUrl}}/api/consumables?ItemSubType=15"}},
         {"name": "부스트 버프 조건", "request": {"method": "GET", "url": "{{baseUrl}}/api/boost-buffs?GroupId=101"}},
+        {"name": "스킬 효과 연결 관계", "request": {"method": "GET", "url": "{{baseUrl}}/api/skills/1012201/chain?level=1"}},
         {"name": "소환표에 연결된 몬스터", "request": {"method": "GET", "url": "{{baseUrl}}/api/monsters?limit=5"}},
         {"name": "몬스터 수치와 스킬 연결", "request": {"method": "GET", "url": "{{baseUrl}}/api/monsters/1120010111"}},
         {"name": "몬스터 사용 스킬", "request": {"method": "GET", "url": "{{baseUrl}}/api/monsters/1120010111/skills"}},
