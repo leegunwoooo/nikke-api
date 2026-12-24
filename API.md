@@ -573,7 +573,7 @@ GET /api/nikkes/라피/spine.gif?skin=1&anim=action
   "weapons": ["RL","SMG","SG","SR","AR","MG"],
   "rarities": ["SSR","SR","R"],
   "stageModes": ["Normal","Hard","Story"],
-  "stageChapters": [1, 2, ..., 40],
+  "stageChapters": [0, 1, 2, ..., 50],
   "costumeGrades": ["Special","Normal","Event"],
   "equipClasses": ["Attacker","Defender","Supporter","All"],
   "equipRares": ["T7","T8","T9","T10"],

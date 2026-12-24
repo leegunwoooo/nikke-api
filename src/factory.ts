@@ -1040,7 +1040,8 @@ app.get("/api/nikkes/:id", async (c) => {
 });
 
 app.get("/api/meta/filters", async (c) => {
-  const uniq = <T>(arr: (T | null | undefined)[]) => [...new Set(arr.filter(Boolean))] as T[];
+  // 0 is a real value (the prologue's stage chapter), so only drop blanks
+  const uniq = <T>(arr: (T | null | undefined)[]) => [...new Set(arr.filter((v) => v != null && v !== ""))] as T[];
   const [stages, costumes, { equipItemMap: items, equipOptionMap: options }] = await Promise.all([
     getStages(),
     getCostumeMap(),
