@@ -817,10 +817,13 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
     },
     async (a) => {
       if (a.chapter === undefined && !a.after) return text(JSON.stringify({ error: "give chapter or after" }), true);
+      // ?done= is comma-separated and matched ignoring punctuation, so a comma
+      // inside a title ("NEW YEAR, NEW SWORD") must not split it in two
+      const done = a.done?.map((d) => d.replaceAll(",", " ")).join(",");
       return call(
         api,
         "next_story",
-        `/api/story/next${qs({ chapter: a.chapter, after: a.after, done: a.done?.join(","), required: a.requiredOnly ? 1 : undefined, limit: a.limit })}`,
+        `/api/story/next${qs({ chapter: a.chapter, after: a.after, done, required: a.requiredOnly ? 1 : undefined, limit: a.limit })}`,
       );
     },
   );

@@ -787,3 +787,11 @@ test("api_get can't reach the live lineups route around the shared-account guard
   }
   assert.equal((await tool("api_get", { path: "/api/stages/6000001" })).json.id, 6000001);
 });
+
+test("next_story takes read titles that contain a comma", async () => {
+  const titles = async (done: string[]) =>
+    (await tool("next_story", { chapter: 26, limit: 2, done })).json.next.map((e: any) => e.title);
+  assert.deepEqual(await titles([]), ["NEW YEAR, NEW SWORD", "SECOND AFFECTION"]);
+  assert.deepEqual(await titles(["NEW YEAR, NEW SWORD"]), ["SECOND AFFECTION", "FIRST AFFECTION"]);
+  assert.deepEqual(await titles(["event_newyearnewsword", "SECOND AFFECTION"]), ["FIRST AFFECTION", "킬로 호감도 스토리"]);
+});
