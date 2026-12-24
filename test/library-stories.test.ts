@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import {
   assertDistinctIds,
@@ -10,6 +14,7 @@ import {
   parseLibraryScript,
   selectLibraryScenes,
   selectNewScripts,
+  syncLibrary,
 } from "../scripts/library-stories.js";
 
 test("speech, commander and narration lines, with CRLF", () => {
@@ -190,4 +195,25 @@ test("a keep-listed archive scene survives a dedup cutoff it would fail", () => 
   const dropped = { groupId: "lib_other_00", lines: inGame.lines };
   const known = new Set(dedupKeys(inGame.lines));
   assert.deepEqual(selectLibraryScenes([kept, dropped], [], known).map((s) => s.groupId), [kept.groupId]);
+});
+
+test("syncLibrary unpacks the archive with whichever tar the machine has", async () => {
+  // macOS ships bsdtar, which exits on GNU-only flags such as --force-local
+  const dir = mkdtempSync(path.join(tmpdir(), "library-sync-"));
+  try {
+    const repo = path.join(dir, "Library-abc");
+    for (const d of ["public/scripts/main", "data/new_scripts"]) mkdirSync(path.join(repo, d), { recursive: true });
+    writeFileSync(path.join(repo, "public/scripts/main/a.txt"), "대본");
+    writeFileSync(path.join(repo, "data/new_scripts/a.ts"), "index");
+    writeFileSync(path.join(repo, "data/mainStoryScripts.ts"), "main");
+    execFileSync("tar", ["-czf", "archive.tar.gz", "Library-abc"], { cwd: dir });
+    const body = readFileSync(path.join(dir, "archive.tar.gz"));
+    const root = path.join(dir, "library");
+    assert.equal(await syncLibrary(async () => new Response(body), root, "abc"), true);
+    assert.equal(readFileSync(path.join(root, "scripts/main/a.txt"), "utf8"), "대본");
+    assert.equal(readFileSync(path.join(root, "catalog/mainStoryScripts.ts"), "utf8"), "main");
+    assert.equal(await syncLibrary(async () => assert.fail("already present"), root, "abc"), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
