@@ -794,6 +794,7 @@ test("next_story takes read titles that contain a comma", async () => {
   assert.deepEqual(await titles([]), ["NEW YEAR, NEW SWORD", "SECOND AFFECTION"]);
   assert.deepEqual(await titles(["NEW YEAR, NEW SWORD"]), ["SECOND AFFECTION", "FIRST AFFECTION"]);
   assert.deepEqual(await titles(["event_newyearnewsword", "SECOND AFFECTION"]), ["FIRST AFFECTION", "킬로 호감도 스토리"]);
+  assert.deepEqual(await titles(["NEW YEAR, NEW SWORD, SECOND AFFECTION"]), ["FIRST AFFECTION", "킬로 호감도 스토리"]);
 });
 
 // run fn against a logged-in lookup account whose upstream answers come from `reply`

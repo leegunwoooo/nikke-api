@@ -826,9 +826,9 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
     },
     async (a) => {
       if (a.chapter === undefined && !a.after) return text(JSON.stringify({ error: "give chapter or after" }), true);
-      // ?done= is comma-separated and matched ignoring punctuation, so a comma
-      // inside a title ("NEW YEAR, NEW SWORD") must not split it in two
-      const done = a.done?.map((d) => d.replaceAll(",", " ")).join(",");
+      // the route reads a comma inside a title as part of it, and clients also
+      // send several titles as one comma-separated string
+      const done = a.done?.join(",");
       return call(
         api,
         "next_story",
