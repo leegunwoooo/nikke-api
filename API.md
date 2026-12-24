@@ -1808,7 +1808,7 @@ Content-Type: application/json
 {"url": "https://www.blablalink.com/user?openid=<base64>"}
 ```
 
-응답: `{"key": "u_…", "url": "https://nikke-api.pages.dev/mcp/u_…"}` — 링크가 실제 프로필로 해석되는지 서버가 한 번 조회해 검증한 뒤 발급합니다. 등록 정보만 저장되며 게임 토큰은 받지 않습니다(조회는 서버 계정으로 수행). 본문에는 `url` 또는 `blablaid`(base64 공유 ID 또는 숫자 ID)를 넣습니다. 본문은 최대 4,096바이트(초과 시 413), 각 입력 문자열은 최대 1,024자(JS UTF-16 기준, 초과 시 400)입니다. 등록과 개인 커넥터 연결은 각각 접속 IP별 분당 60회 제한을 적용합니다(초과 시 429). Rate Limit 서비스에 연결할 수 없으면 503을 반환합니다. 발급 URL과 MCP/llms.txt 안내 링크는 배포 시 설정한 공개 HTTPS 주소(`PUBLIC_ORIGIN`, 기본 `https://nikke-api.pages.dev`)를 사용합니다.
+응답: `{"key": "u_…", "url": "https://nikke-api.pages.dev/mcp/u/u_…"}` — 링크가 실제 프로필로 해석되는지 서버가 한 번 조회해 검증한 뒤 발급합니다. 등록 정보만 저장되며 게임 토큰은 받지 않습니다(조회는 서버 계정으로 수행). 본문에는 `url` 또는 `blablaid`(base64 공유 ID 또는 숫자 ID)를 넣습니다. 본문은 최대 4,096바이트(초과 시 413), 각 입력 문자열은 최대 1,024자(JS UTF-16 기준, 초과 시 400)입니다. 등록과 개인 커넥터 연결은 각각 접속 IP별 분당 60회 제한을 적용합니다(초과 시 429). Rate Limit 서비스에 연결할 수 없으면 503을 반환합니다. 발급 URL과 MCP/llms.txt 안내 링크는 배포 시 설정한 공개 HTTPS 주소(`PUBLIC_ORIGIN`, 기본 `https://nikke-api.pages.dev`)를 사용합니다.
 
 ## 운영자 엔드포인트 `/admin/token`
 
