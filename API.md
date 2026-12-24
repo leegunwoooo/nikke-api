@@ -512,7 +512,7 @@ GET /api/nikkes/511/burst?lang=ko
 
 ```http
 GET /api/nikkes/라피/burst.gif          # → 302 …/burst-gif/10_0.gif
-GET /api/nikkes/라피/burst.gif?skin=1   # → 302 …/burst-gif/10_1.gif
+GET /api/nikkes/로산나/burst.gif?skin=2 # → 302 …/burst-gif/280_2.gif
 ```
 
 `scripts/render-burst-gifs.ts`가 뷰어와 같은 방식(레이어별 Skeleton·공통 타임라인)으로 렌더합니다 — 배경·메인·오버레이가 합성된 전체 컷신이며 캐릭터가 중간에 등장하는 컷신도 앞부분 배경 장면이 그대로 재생됩니다. 렌더가 없는 스킨이면 404, `skin`이 정수가 아니면 400, gif 매니페스트를 읽지 못하는 짧은 창에는 503입니다. MCP의 `api_get`으로 호출하면 `{ "redirect": "<url>" }`이 반환됩니다.
@@ -1220,7 +1220,7 @@ GET /api/costumes?grade=Special&limit=20
 
 ```
 GET /api/costumes/10012
-GET /api/costumes/수영복
+GET /api/costumes/오션리페어
 GET /api/costumes/10012?lang=ko
 ```
 
@@ -1847,7 +1847,7 @@ Content-Type: application/json
 
 ```
 GET /api/nikkes?fields=id,name.ko,element
-GET /api/nikkes/라피?fields=id,details.skills
+GET /api/nikkes/201001?fields=id,details.skills
 GET /api/scenes/d_ex_armory_01?fields=groupId,lines
 GET /api/cubes?fields=id,name.ko
 GET /api/user/<blablaid>/nikke/라피?fields=character,level,equipment

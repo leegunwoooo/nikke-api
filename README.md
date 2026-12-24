@@ -226,7 +226,7 @@ GET /api/patches?from=20261030080410319&to=20261221002730256
 ```
 GET /api/nikkes?fields=id,name.ko,images.icon
 GET /api/nikkes/201601?fields=name,details.skills,details.squad.name
-GET /api/favorites?fields=id,name.ko,images.icon
+GET /api/favorites?fields=id,name.ko,character.name.ko
 GET /api/scenes?category=attractive&fields=groupId,name,nikke
 GET /api/scenes/d_ex_armory_01?fields=groupId,lines
 GET /api/cubes/1000301?fields=id,name,stats
