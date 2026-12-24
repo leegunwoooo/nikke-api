@@ -649,10 +649,11 @@ function resolveCharacter(key: string): Nikke | Nikke[] | undefined {
   if (hits.length === 0) return undefined;
 
   const nq = norm(key);
-  const exact = hits.find((n) =>
+  const exact = hits.filter((n) =>
     Object.values(n.name).some((name) => norm(name) === nq)
   );
-  if (exact) return exact;
+  // different characters can share a name ("사쿠라", "Rei") — offer them all
+  if (exact.length) return exact.length === 1 ? exact[0] : exact;
 
   return hits.length === 1 ? hits[0] : hits;
 }

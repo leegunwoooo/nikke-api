@@ -501,6 +501,7 @@
           "name": "니케 등장 씬",
           "request": {
             "method": "GET",
+            "description": "이름이 같은 캐릭터가 둘 이상이면(사쿠라, Rei) {count, characters} 후보 목록 — 원하는 ID로 다시 조회",
             "url": {
               "raw": "{{baseUrl}}/api/nikkes/라피/appearances?limit=20",
               "host": [

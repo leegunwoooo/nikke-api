@@ -120,3 +120,21 @@ test("favorites, cubes and tables answer 503 for a failed read and 404 only for 
   for (const url of ["/api/favorites/999", "/api/cubes/999", "/api/tables/nope.json"])
     assert.equal((await a.request(url)).status, 404, url);
 });
+
+test("a name two characters share offers both instead of silently picking one", async () => {
+  // rename the fixture's third character to exactly the second one's name
+  const readText = async (rel: string) => {
+    const body = await base.readText(rel);
+    if (rel !== "characters.json") return body;
+    const data = JSON.parse(body);
+    data.characters[2].name = { ...data.characters[2].name, en: "Anchor" };
+    return JSON.stringify(data);
+  };
+  const a = await createApp({ ...base, readText });
+  for (const route of ["appearances", "spine", "burst", "spine.gif", "burst.gif"]) {
+    const res = await a.request("/api/nikkes/anchor/" + route);
+    assert.equal(res.status, 200, route);
+    assert.deepEqual((await res.json() as any).characters.map((n: any) => n.id), [2, 3], route);
+  }
+  assert.equal(((await (await a.request("/api/nikkes/앵커/spine")).json()) as any).id, 2);
+});
