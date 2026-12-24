@@ -115,10 +115,12 @@ const NIKKE_EXTRA = {
 } as const;
 
 // routes api_get may reach — the rest have dedicated tools, and /api/user
-// (live upstream calls) stays closed; /api/tables is allowed but big raw
+// (live upstream calls) stays closed, and so does /api/stages/:id/lineups —
+// it spends the same shared account, so only the rate-limited
+// get_stage_lineups may call it; /api/tables is allowed but big raw
 // tables need ?limit/offset to fit a tool response
 const catalogPaths = catalogRoutes.map(r => new RegExp("^" + r.path.replace(":id", "[0-9]+") + "$"));
-const API_GET_ALLOWED = /^\/api\/(stages|costumes|equips|avatars|cubes|meta|cdn|tables|archives|relics|nikkes\/[^/?]+\/(spine|spine\.gif|burst|burst\.gif))(\/|\?|$)/;
+const API_GET_ALLOWED = /^\/api\/(stages(?!\/[^/]*\/)|costumes|equips|avatars|cubes|meta|cdn|tables|archives|relics|nikkes\/[^/?]+\/(spine|spine\.gif|burst|burst\.gif))(\/|\?|$)/;
 
 const READ_ONLY = { readOnlyHint: true, idempotentHint: true, openWorldHint: false } as const;
 // live account data — upstream game API calls through the server's
@@ -850,7 +852,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       // list paths return the whole table without a limit — a bare
       // /api/stages is ~60k chars, so apply paging defaults when the
       // caller didn't set any (detail/meta/cdn paths are exempt)
-      if (/^\/api\/(stages|costumes|equips|cubes|avatars)\/?$/.test(u.pathname) || u.pathname === "/api/equips/options") {
+      if (/^\/api\/(stages(?!\/[^/]*\/)|costumes|equips|cubes|avatars)\/?$/.test(u.pathname) || u.pathname === "/api/equips/options") {
         if (!u.searchParams.has("limit")) u.searchParams.set("limit", "20");
         if (!u.searchParams.has("lang")) u.searchParams.set("lang", "ko");
       }

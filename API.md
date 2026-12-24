@@ -1790,7 +1790,7 @@ https://nikke-api.pages.dev/mcp
 | `nikke_appearances` | `/api/nikkes/:id/appearances` |
 | `compare_nikkes` | `/api/nikkes/:id`를 2–4명에 대해 호출해 한 응답으로 묶음 |
 | `story_route` / `next_story` | `/api/story/route`, `/api/story/next` |
-| `api_get` | 전용 도구가 없는 조회 (스테이지·코스튬·장비·큐브·아바타·필터 값·기록실·원본 테이블). `/api/user`는 막혀 있음 |
+| `api_get` | 전용 도구가 없는 조회 (스테이지·코스튬·장비·큐브·아바타·필터 값·기록실·원본 테이블). `/api/user`와 `/api/stages/:id/lineups`는 막혀 있음 (전용 도구 사용) |
 | `search` / `fetch` | 통합 검색 / id로 문서 가져오기 (ChatGPT 커넥터 규격) |
 
 모든 도구는 기본 `lang=ko`로 응답합니다. 이름 검색·호감도 씬·대사 검색은 기본으로 이격까지 묶어서 찾습니다(`family`, 끄려면 `false`). 60,000자를 넘는 응답은 목록 뒤쪽을 덜어내고 `truncated`(`nextOffset` 포함)를 붙여 돌려줍니다. 클라이언트별 연결 방법은 [docs/mcp.md](docs/mcp.md)를 보세요.

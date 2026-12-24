@@ -770,3 +770,20 @@ test("recruitments keep published percentages and corrected end dates", async ()
   assert.equal(reruns.recruitments.filter((r: any) => r.rate === 0.5).length, 4);
   assert.equal((await app.request("/api/recruitments?year=23")).status, 400);
 });
+
+test("api_get can't reach the live lineups route around the shared-account guard", async () => {
+  const orig = globalThis.fetch;
+  let upstream = 0;
+  globalThis.fetch = (async () => (upstream++, Response.json({ code: -1, msg: "unmocked" }))) as typeof fetch;
+  try {
+    for (const p of ["/api/stages/6000001/lineups", "/api/stages/0-1/lineups?sort=high", "/api/stages/6000001/%6cineups"]) {
+      const r = await tool("api_get", { path: p });
+      assert.equal(r.isError, true, p);
+      assert.match(r.json.error, /path not allowed/, p);
+    }
+    assert.equal(upstream, 0);
+  } finally {
+    globalThis.fetch = orig;
+  }
+  assert.equal((await tool("api_get", { path: "/api/stages/6000001" })).json.id, 6000001);
+});
