@@ -161,12 +161,19 @@ export const playerInfo = <T = unknown>(intlOpenId: string) =>
 // shared-profile openid: base64 of "<game_id>-<intl_open_id>"
 export function decodeOpenid(input: string): { intlOpenId: string } | null {
   let oid = input.trim();
-  const m = oid.match(/openid=([^&\s]+)/); // accept full share URLs too
+  const m = oid.match(/openid=([^&#\s]+)/); // accept full share URLs too
+  if (m) oid = m[1];
   try {
-    if (m) oid = decodeURIComponent(m[1]);
+    // an id copied from the address bar still has its padding as %3D, and is
+    // encoded once more when it is passed on
+    for (let i = 0; i < 2 && oid.includes("%"); i++) oid = decodeURIComponent(oid);
   } catch {
     return null; // malformed percent-encoding — not a valid share URL
   }
+  // Buffer skips characters outside base64 and decodes the rest, which can turn
+  // a damaged id into someone else's
+  oid = oid.replace(/\s+/g, "");
+  if (!/^[\w+/-]+={0,2}$/.test(oid)) return null;
   const decoded = Buffer.from(oid, "base64").toString("utf8");
   const parts = decoded.split("-");
   const id = parts.length === 2 ? parts[1] : oid;

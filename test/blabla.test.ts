@@ -1,7 +1,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blaCredsContext, gameApi, resetBlaSession, type BlaCreds } from "../src/blabla.js";
+import { blaCredsContext, decodeOpenid, gameApi, resetBlaSession, type BlaCreds } from "../src/blabla.js";
 
 test("concurrent accounts and credential refreshes keep login and cookies separate", async () => {
   resetBlaSession();
@@ -70,4 +70,20 @@ test("a login that never answers times out instead of hanging every later lookup
     globalThis.fetch = original;
     resetBlaSession();
   }
+});
+
+test("decodeOpenid reads percent-encoded ids and share URLs with a fragment", () => {
+  const share = "https://www.blablalink.com/user?openid=";
+  // 9, 10 and 11 digits give base64 with no, two and one padding characters
+  for (const id of ["123456789", "1234567890", "12345678901"]) {
+    const raw = Buffer.from(`29080-${id}`).toString("base64");
+    const enc = encodeURIComponent(raw);
+    const bare = raw.replace(/=+$/, "");
+    for (const input of [
+      id, raw, bare, enc, ` ${raw}\n`, share + raw, share + enc, share + encodeURIComponent(enc),
+      `${share}${enc}&lang=ko`, `${share}${enc}#tab`, `${share}${bare}#tab`,
+    ]) assert.deepEqual(decodeOpenid(input), { intlOpenId: id }, input);
+  }
+  for (const bad of ["", "abc", "%ZZ", `${share}%ZZ`, "12345!", "MjkwODAtMTIzNDU2Nzg5MDE!3D"])
+    assert.equal(decodeOpenid(bad), null, bad);
 });
