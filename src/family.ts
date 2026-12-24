@@ -9,6 +9,12 @@ const BASE_OVERRIDES: Record<string, string> = {
   모더니아: "마리안",
 };
 
+// Unrelated characters who share a name with a family, by character id
+const SEPARATE: Record<number, string> = {
+  // Evangelion's Sakura Suzuhara, not the Underworld Queen's Sakura
+  583601: "스즈하라 사쿠라",
+};
+
 const key = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 const baseName = (name: string) => name.split(/\s*:\s*/)[0];
 
@@ -22,6 +28,7 @@ export function buildFamilies(characters: Nikke[]) {
   // base name (any locale) → family key (Korean base)
   const keyOf = new Map<string, string>();
   const familyKey = (n: Nikke) => {
+    if (SEPARATE[n.id]) return SEPARATE[n.id];
     const ko = n.name.ko ?? Object.values(n.name)[0] ?? String(n.id);
     return BASE_OVERRIDES[ko] ?? baseName(ko);
   };
@@ -31,7 +38,8 @@ export function buildFamilies(characters: Nikke[]) {
     let f = families.get(fk);
     if (!f) families.set(fk, (f = { base: fk, members: [] }));
     f.members.push(n);
-    for (const name of Object.values(n.name)) keyOf.set(key(baseName(name)), fk);
+    // the shared name keeps meaning the family it collides with
+    if (!SEPARATE[n.id]) for (const name of Object.values(n.name)) keyOf.set(key(baseName(name)), fk);
     keyOf.set(key(fk), fk);
   }
   // originals first, then variants in data order
