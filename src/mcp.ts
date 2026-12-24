@@ -1102,8 +1102,10 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
     },
     async ({ query }) => {
       const started = Date.now();
+      let failed = false;
       const get = async (p: string) => {
         const r = await api(p);
+        if (!r.ok) failed = true;
         return r.ok ? ((await r.json()) as any) : {};
       };
       const q = enc(query);
@@ -1119,6 +1121,10 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         ...(scenes.scenes ?? []).map((s: any) => ({ id: `scene:${s.groupId}`, title: [s.collection, s.name ?? s.groupId].filter(Boolean).join(" · "), url: link(`/api/scenes/${s.groupId}`) })),
         ...(favorites.favorites ?? []).map((f: any) => ({ id: `favorite:${f.id}`, title: String(f.name), url: link(`/api/favorites/${f.id}`) })),
       ];
+      if (failed && !results.length) {
+        logCall("search", 503, started, 0);
+        return text(JSON.stringify({ error: "search is unavailable — retry shortly" }), true);
+      }
       const out = JSON.stringify({ results });
       logCall("search", 200, started, out.length);
       return result(out);

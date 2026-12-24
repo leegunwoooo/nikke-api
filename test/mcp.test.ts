@@ -910,3 +910,15 @@ test("get_stage_lineups still identifies a character missing from the data", asy
     ]);
   });
 });
+
+test("search doesn't report a failed lookup as no results", async () => {
+  const call = await appWith({ "scenes.json": null });
+  const search = async (query: string) => (await call("tools/call", { name: "search", arguments: { query } })).result;
+  const failed = await search("d_main_01_01"); // only the scene index could match this
+  assert.equal(failed.isError, true);
+  assert.match(failed.content[0].text, /retry/);
+  // hits from the lists that did load are still worth returning
+  assert.equal((await search("라피")).structuredContent.results[0].id, "nikke:1");
+  // a query nothing matches is a normal empty result
+  assert.deepEqual((await tool("search", { query: "없는검색어" })).json, { results: [] });
+});
