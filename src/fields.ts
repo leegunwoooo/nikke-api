@@ -24,11 +24,14 @@ function pickOne(obj: unknown, fields: string[]): unknown {
       src = src && typeof src === "object" && Object.hasOwn(src, k) ? (src as Record<string, unknown>)[k] : undefined;
     if (src === undefined) continue;
     let dst = out;
+    let whole = false;
     for (const k of keys.slice(0, -1)) {
       const v = dst[k];
-      dst = v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : (dst[k] = {});
+      // only a list already picked whole is an array here, and it holds this path
+      if ((whole = Array.isArray(v))) break;
+      dst = v !== null && typeof v === "object" ? (v as Record<string, unknown>) : (dst[k] = {});
     }
-    dst[keys[keys.length - 1]] = src;
+    if (!whole) dst[keys[keys.length - 1]] = src;
   }
   return out;
 }
