@@ -1931,7 +1931,8 @@ app.get("/api/stages/:id/lineups", async (c) => {
 // BlablaLink's public CDK redemption list — the /api/game/direct path needs
 // no session or credentials. `active` = currently inside the validity window.
 app.get("/api/codes", async (c) => {
-  const res = await gameApiDirect("GetCdkRedemption");
+  const res = await gameApiDirect("GetCdkRedemption").catch(() => null);
+  if (!res) return c.json({ error: "upstream lookup failed" }, 502);
   if (res.code !== 0)
     return c.json({ error: res.msg ?? "upstream error", code: res.code }, 502);
   const now = Math.floor(Date.now() / 1000);

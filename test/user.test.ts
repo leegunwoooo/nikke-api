@@ -133,3 +133,11 @@ test("lineup failures answer the public error text, not a boolean or an exceptio
     assert.deepEqual(await lineups(), { status: 502, body: { error: "upstream lookup failed" } }, method);
   }
 });
+
+test("/api/codes answers 502 when the upstream reply is unusable", async () => {
+  const get = await client();
+  for (const answer of [htmlError, () => null, () => { throw new Error("offline"); }]) {
+    stubUpstream({ GetCdkRedemption: answer });
+    assert.deepEqual(await get("/api/codes"), { status: 502, body: { error: "upstream lookup failed" } });
+  }
+});
