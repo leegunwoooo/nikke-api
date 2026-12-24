@@ -161,3 +161,25 @@ test("local video import is repeatable, rolls back failed publication and surviv
   execFileSync(process.execPath, ["--import", "tsx", path.resolve("scripts/render-burst-gifs.ts"), "--out", "media/burst-gif", "--resync"], { cwd });
   assert.equal(JSON.parse(read(3).toString())["999_0"].bytes, read(0).length);
 });
+
+test("costume list and detail carry the same GIF link and viewer as the burst route", async () => {
+  const base = fsStorage(path.join(import.meta.dirname, "fixtures/dist"));
+  const app = await createApp({
+    ...base,
+    readText: async file => file === "burst-gif-manifest.json"
+      ? JSON.stringify({ "10_1": { bytes: 123 }, version: { ref: "abc" } }) : base.readText(file),
+  }, { publicOrigin: "https://api.example" });
+  const json = async (url: string): Promise<any> => (await app.request(url)).json();
+  const expected = (await json("/api/nikkes/1/burst")).costumes.find((co: any) => co.id === 10012);
+  assert.equal(expected.burstCutscene.gif.bytes, 123);
+  assert.equal(expected.burstViewerUrl, "https://api.example/burst-viewer?id=10_1");
+  const { costumes } = await json("/api/costumes");
+  const name = encodeURIComponent("테스트 코스튬");
+  for (const row of [costumes.find((co: any) => co.id === 10012), await json("/api/costumes/10012"), await json("/api/costumes/" + name)]) {
+    assert.deepEqual(row.burstCutscene.gif, expected.burstCutscene.gif);
+    assert.equal(row.burstCutscene.viewerUrl, expected.burstViewerUrl);
+    assert.equal(row.burstViewerUrl, expected.burstViewerUrl);
+  }
+  assert.equal(costumes.find((co: any) => co.id === 30018).burstViewerUrl, undefined);
+  assert.deepEqual(await json("/api/costumes/10012?fields=burstCutscene.gif.bytes"), { burstCutscene: { gif: { bytes: 123 } } });
+});

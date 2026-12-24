@@ -310,6 +310,14 @@ const withBurstGifs = <T extends { burstCutscene?: any; costumes?: any[] }>(
     : {}),
 });
 
+// costume rows are standalone here, so the owner comes from the costume tid
+const withCostumeGifs = async <T extends { id: number; burstCutscene?: any }>(rows: T[], fields: string[] | undefined) => {
+  const m = wantsBurstGif(fields) ? await getBurstGifManifest().catch(() => null) : null;
+  return !m ? rows : rows.map((row) => {
+    const owner = costumeOwner.get(row.id);
+    return owner ? { ...row, ...burstFields(row.burstCutscene ?? null, m, owner.nikke.resourceId, owner.costume.skinIndex) } : row;
+  });
+};
 
 // --- profile normalization helpers ---
 let nameCodeMap: Record<string, number> | null = null;
@@ -2015,18 +2023,19 @@ app.get("/api/costumes", async (c) => {
   const total = list.length;
   const pg = pageQuery(c, total);
   if ("error" in pg) return c.json({ error: pg.error }, 400);
+  const fields = fieldsOf(c);
   return c.json({
     count: total,
     offset: pg.off,
     ...(pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {}),
-    costumes: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c)),
+    costumes: pickFields(await withCostumeGifs(list.slice(pg.off, pg.off + pg.lim), fields), fields),
   });
 });
 
 // single-costume rows carry that costume's own voice set — voice lines
 // tagged costumeIndex == the costume's skinIndex, from the owner's detail
 // file. Costumes without unique lines get voices: [].
-const costumeWithVoices = async (tid: number, row: object) => {
+const costumeWithVoices = async <T extends object>(tid: number, row: T) => {
   const owner = costumeOwner.get(tid);
   const detail = owner ? ((await readDetail(owner.nikke.id)) as { voices?: DetailVoice[] } | null) : null;
   const voices = (detail?.voices ?? []).filter((v) => v.costumeIndex === owner?.costume.skinIndex);
@@ -2041,23 +2050,22 @@ app.get("/api/costumes/:id", async (c) => {
   const id = c.req.param("id");
   const fields = fieldsOf(c);
   const scenes = await getScenes();
+  const one = async (row: ReturnType<typeof costumeRow>) => {
+    const full = await costumeWithVoices(row.id, row).catch(() => null);
+    return full ? c.json(pickFields((await withCostumeGifs([full], fields))[0], fields)) : c.json(DETAIL_DOWN, 503);
+  };
   // numeric: costume tid lookup; otherwise name match like /api/nikkes/:id
   if (/^\d+$/.test(id)) {
     const co = (await getCostumeMap())[id];
     if (!co) return c.json({ error: "not found" }, 404);
-    const full = await costumeWithVoices(Number(id), costumeRow(Number(id), co, scenes)).catch(() => null);
-    return full ? c.json(pickFields(full, fields)) : c.json(DETAIL_DOWN, 503);
+    return one(costumeRow(Number(id), co, scenes));
   }
   const hits = matchName(
     Object.entries(await getCostumeMap()).map(([tid, co]) => costumeRow(Number(tid), co, scenes)),
     id,
   );
-  if (hits.length === 1) {
-    const row = hits[0] as { id: number };
-    const full = await costumeWithVoices(row.id, row).catch(() => null);
-    return full ? c.json(pickFields(full, fields)) : c.json(DETAIL_DOWN, 503);
-  }
-  if (hits.length > 1) return c.json({ count: hits.length, costumes: pickFields(hits, fields) });
+  if (hits.length === 1) return one(hits[0]);
+  if (hits.length > 1) return c.json({ count: hits.length, costumes: pickFields(await withCostumeGifs(hits, fields), fields) });
   return c.json({ error: "not found" }, 404);
 });
 
