@@ -105,3 +105,20 @@ test("names come back after a lookup table fails to load once", async () => {
     assert.equal(profile.outpost.recycleRoom[0].type, "Class", broken);
   }
 });
+
+test("an owned-nikke or lineup name of separators only matches no one", async () => {
+  stubUpstream({
+    GetMainQuestClearRankList: () => ({ code: 0, data: { list: [{ rank: 1, squad: [{ slot: 1, tid: 1 }] }] } }),
+  });
+  const get = await client();
+  for (const q of ["-", "%3A", "%20", "_-"]) {
+    assert.equal((await get(`/api/user/12345/nikke/${q}`)).status, 404, q);
+    assert.equal((await get(`/api/user/12345/nikke?name=${q}`)).body.count, 0, q);
+    assert.equal((await get(`/api/stages/6000001/lineups?nikke=${q}`)).body.count, 0, q);
+  }
+  const builds = (await get("/api/user/12345/nikke-builds?names=-")).body;
+  assert.deepEqual([builds.notFound, builds.ambiguous], [["-"], undefined]);
+  // no name at all is still no filter
+  assert.equal((await get("/api/user/12345/nikke?name=")).body.count, 3);
+  assert.equal((await get("/api/stages/6000001/lineups?nikke=")).body.count, 1);
+});

@@ -92,7 +92,8 @@ export function makeNikkeMatchers(charRef: (nameCode?: number | null) => any) {
     if (!query) return true;
     const ref = charRef(ch.name_code) as any;
     const nq = norm(query);
-    return !!ref?.name && Object.values(ref.name as object).some((nm) => norm(nm).includes(nq));
+    // separators only ("-", " ") would otherwise match every name
+    return !!nq && !!ref?.name && Object.values(ref.name as object).some((nm) => norm(nm).includes(nq));
   };
   // unified match for the :nameOrId path param — id OR name
   const matchesNikke = (query: string, ch: any) =>
@@ -1904,7 +1905,7 @@ app.get("/api/stages/:id/lineups", async (c) => {
           ? null
           : new Set(
               characters
-                .filter((ch) => Object.values(ch.name ?? {}).some((nm) => norm(String(nm)).includes(nq)))
+                .filter((ch) => nq && Object.values(ch.name ?? {}).some((nm) => norm(String(nm)).includes(nq)))
                 .map((ch) => ch.id),
             );
       list = list.filter((e) =>
