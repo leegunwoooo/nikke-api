@@ -7,7 +7,7 @@ export type VoiceActor = {
   name: Localized<string>;
   characterIds: number[];
 };
-const normalize = (s: string) => s.toLowerCase().replace(/[\s·-]/g, "");
+const normalize = (s: string) => s.normalize("NFC").toLowerCase().replace(/[\s·-]/g, "");
 
 export function addCredits(index: Map<string, VoiceActor>, characterId: number,
   locales: Locale[], roles: (RawRoleData | null)[]) {
