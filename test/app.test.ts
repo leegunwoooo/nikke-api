@@ -274,6 +274,15 @@ test("/api/story/route: OVER ZONE starts with its prologue event", async () => {
   assert.equal((await story.request("/api/story/next?after=event_overzone1")).status, 200);
 });
 
+test("punctuation-only filters match literally instead of matching everything", async () => {
+  assert.deepEqual((await json("/api/events?q=!")).events.map((e: any) => e.id), ["event_freezeacpu"]);
+  assert.equal((await json("/api/events?q=%23%23")).count, 0);
+  assert.equal((await json("/api/scenes?q=::")).count, 0);
+  assert.equal((await json("/api/scenes?nikke=--")).count, 0);
+  assert.equal((await json("/api/scenes?q=_")).count, (await json("/api/scenes")).count); // every groupId has one
+  assert.equal((await json("/api/events?q=%20")).count, (await json("/api/events")).count); // blank = absent
+});
+
 test("/api/costumes/:id accepts names too (like /api/nikkes/:id)", async () => {
   const one = await json("/api/costumes/수영복");
   assert.equal(one.id, 20001);

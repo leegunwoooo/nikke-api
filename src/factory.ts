@@ -54,6 +54,13 @@ const matchesAny = (values: unknown[], query: string) => {
 // everything else (whitespace, punctuation, symbols) is dropped on both sides
 const searchNorm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
+// partial match under a normalizer. A query that normalizes to nothing ("!!!")
+// would match every value, so it is compared as typed instead
+const partial = (q: string, by: (s: string) => string) => {
+  const nq = by(q), raw = q.trim();
+  return (v: string) => (nq ? by(v).includes(nq) : v.includes(raw));
+};
+
 // ?page=N (1-based) or ?offset=N paging — page wins when both are given.
 // page without limit defaults to a 50-item page size; the 500 cap applies
 // only to an explicit ?limit= — no params at all returns the full list.
@@ -1096,12 +1103,12 @@ app.get("/api/scenes", async (c) => {
     const names = new Set(families.names(fam).map(norm));
     list = list.filter((s) => s.nikke != null && names.has(norm(s.nikke)));
   } else if (nikke) {
-    const nn = norm(nikke);
-    list = list.filter((s) => s.nikke != null && norm(s.nikke).includes(nn));
+    const hit = partial(nikke, norm);
+    list = list.filter((s) => s.nikke != null && hit(s.nikke));
   }
   if (q) {
-    const nq = norm(q);
-    list = list.filter((s) => [s.groupId, s.name, s.collection, s.libraryCategory].some((v) => norm(v ?? "").includes(nq)));
+    const hit = partial(q, norm);
+    list = list.filter((s) => [s.groupId, s.name, s.collection, s.libraryCategory].some((v) => hit(v ?? "")));
   }
   const total = list.length;
   const pg = pageQuery(c, total);
@@ -1141,10 +1148,8 @@ app.get("/api/events", async (c) => {
   const { q } = c.req.query();
   let list = [...(await eventGroups()).values()];
   if (q) {
-    const nq = searchNorm(q);
-    list = list.filter(
-      (e) => searchNorm(e.id).includes(nq) || searchNorm(e.title).includes(nq),
-    );
+    const hit = partial(q, searchNorm);
+    list = list.filter((e) => hit(e.id) || hit(e.title));
   }
   const total = list.length;
   const pg = pageQuery(c, total);
