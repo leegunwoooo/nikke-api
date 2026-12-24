@@ -182,20 +182,25 @@ export function fitJson(body: string, max = MAX_CHARS, rawRows?: number[]): { te
     };
   }
   const items = obj[key] as unknown[];
-  const offset = typeof obj.offset === "number" ? obj.offset : 0;
+  // paged routes always echo their offset; without one there is no next page to
+  // ask for (name candidates, compare_nikkes, stage lineups)
+  const pageable = typeof obj.offset === "number";
+  const offset = pageable ? (obj.offset as number) : 0;
   // The lean scene view can hide cutscene rows. Continue at the first omitted raw row.
   const resume = (n: number) => offset + (key === "lines" ? rawRows?.[n] ?? n : n);
   const render = (n: number) =>
     JSON.stringify({
       ...obj,
       [key]: items.slice(0, n),
-      ...(key === "lines" && typeof obj.count === "number" ? { nextOffset: resume(n) } : {}),
+      ...(key === "lines" && pageable ? { nextOffset: resume(n) } : {}),
       truncated: {
         field: key,
         returned: n,
         omitted: items.length - n,
-        ...(typeof obj.count === "number" ? { nextOffset: resume(n) } : {}),
-        hint: "response was too large — page with offset/limit or request fewer fields",
+        ...(pageable ? { nextOffset: resume(n) } : {}),
+        hint: pageable
+          ? "response was too large — page with offset/limit or request fewer fields"
+          : "response was too large — narrow the query or request fewer fields",
       },
     });
   // largest item count that still fits

@@ -836,3 +836,14 @@ test("get_user_nikkes reaches every owned nikke past the size cap", async () => 
     assert.deepEqual(seen, characters.map((c) => c.name_code).reverse()); // strongest first, none twice
   });
 });
+
+test("truncated offers nextOffset only for responses that can be paged", () => {
+  const rows = Array.from({ length: 50 }, (_, i) => ({ i, pad: "x".repeat(100) }));
+  // a list of name candidates or compared characters takes no offset
+  const fixed = JSON.parse(fitJson(JSON.stringify({ count: 50, characters: rows }), 2_000).text);
+  assert.ok(fixed.truncated.omitted > 0);
+  assert.equal(fixed.truncated.nextOffset, undefined);
+  assert.doesNotMatch(fixed.truncated.hint, /offset/);
+  const paged = JSON.parse(fitJson(JSON.stringify({ count: 50, offset: 0, characters: rows }), 2_000).text);
+  assert.equal(paged.truncated.nextOffset, paged.truncated.returned);
+});
