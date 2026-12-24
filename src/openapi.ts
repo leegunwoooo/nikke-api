@@ -530,7 +530,7 @@ const openapi = {
         ],
         responses: {
           "200": { description: "클리어 랭킹 — rank·nickname·areaId·totalCombat·squad(캐릭터·스킨·레벨·전투력)·clearedAt" },
-          "400": { description: "sort 값 오류" },
+          "400": { description: "sort 값 오류 / 숫자가 아닌 area" },
           "404": { description: "스테이지 없음" },
           "502": { description: "업스트림 오류" },
           "503": { description: "조회 계정 미설정" },
