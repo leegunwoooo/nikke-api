@@ -78,10 +78,21 @@ const stampVersion = (m: GifManifest) => {
   return m;
 };
 
+const loadManifest = (): GifManifest => {
+  try { return JSON.parse(readFileSync(MANIFEST, "utf8")); }
+  catch { return {}; }
+};
+// Imported GIFs have no Spine render job. Keep them across full rebuilds and
+// shard merges, but never carry forward stale results for failed Spine jobs.
+const importedGifs = (): GifManifest => {
+  const jobs = new Set(catalog.entries.map(e => `${e.resourceId}_${e.skinIndex}`));
+  return Object.fromEntries(Object.entries(loadManifest()).filter(([key]) => /^\d+_\d+$/.test(key) && !jobs.has(key)));
+};
+
 // `--merge N`: merge part manifests written by `--shard k/N` runs, then exit
 if (arg("merge")) {
   const parts = Number(arg("merge"));
-  const merged: GifManifest = {};
+  const merged = importedGifs();
   for (let k = 0; k < parts; k++)
     Object.assign(merged, JSON.parse(readFileSync(`${MANIFEST}.part${k}`, "utf8")));
   mkdirSync(join("data", "dist"), { recursive: true });
@@ -397,11 +408,7 @@ const shardJobs = entries.filter((_, i) => i % SHARD[1] === SHARD[0]);
 
 mkdirSync(OUT_DIR, { recursive: true });
 const manifestPath = SHARD[1] === 1 ? MANIFEST : `${MANIFEST}.part${SHARD[0]}`;
-const loadManifest = (): GifManifest => {
-  try { return JSON.parse(readFileSync(MANIFEST, "utf8")); }
-  catch { return {}; }
-};
-const manifest: GifManifest = (ONLY || RID) && SHARD[1] === 1 ? loadManifest() : {};
+const manifest: GifManifest = SHARD[1] !== 1 ? {} : (ONLY || RID) ? loadManifest() : importedGifs();
 let done = 0, failed = 0;
 for (const entry of shardJobs) {
   const key = `${entry.resourceId}_${entry.skinIndex}`;

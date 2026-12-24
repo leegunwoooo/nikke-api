@@ -108,7 +108,7 @@ const NIKKE_EXTRA = {
   costumes: "costumes",
   images: "images",
   spine: "spine",
-  burstCutscene: "burstCutscene",
+  burstCutscene: "burstCutscene,burstViewerUrl",
   // pseudo-include — no extra API field, it only keeps the raw per-skill
   // icon/descriptionTemplate/values that the default response strips
   skillLevels: "",
@@ -724,7 +724,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
     {
       title: "Spine animation asset URLs",
       description:
-        "Spine viewer asset URLs for a character — stand (lobby), aim (firing stance incl. fire/skill tracks) and cover (incl. reload) triplets {atlas, skeleton, texture} for the base appearance and every costume. Render with a Spine 4.1 runtime. Each stand also gets gif {url, bytes} (idle) and gifs: a map of every pre-rendered lobby animation on jsDelivr — idle (대기) and action (터치 리액션), usable directly in <img>. Also includes burstCutscene visual assets from ArtHub, all texture pages, playback.layers and a viewerUrl that plays the character and background together; null for unavailable skins. Use viewerUrl for browser burst playback. Raw external asset URLs retain the source host's CORS policy.",
+        "Spine viewer asset URLs for a character — stand (lobby), aim (firing stance incl. fire/skill tracks) and cover (incl. reload) triplets {atlas, skeleton, texture} for the base appearance and every costume. Render with a Spine 4.1 runtime. Each stand also gets gif {url, bytes} (idle) and gifs: a map of every pre-rendered lobby animation on jsDelivr — idle (대기) and action (터치 리액션), usable directly in <img>. Also includes burstCutscene visual assets from ArtHub, all texture pages, playback.layers and a viewerUrl that plays the character and background together; null for unavailable skins. For browser playback use burstViewerUrl when present (GIF-only skin), otherwise burstCutscene.viewerUrl. Raw external asset URLs retain the source host's CORS policy.",
       inputSchema: z.object({
         nameOrId: z.string().min(1).describe("Character name (any language) or id"),
       }),
@@ -737,7 +737,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
     "get_nikke_burst",
     {
       title: "Burst cutscene assets and viewer",
-      description: "Burst skill cutscene visual assets for a character and every costume: Spine atlas, skeleton, all texture pages, runtime version, animation tracks and playback.layers. gif {url, bytes} is a pre-rendered cutscene GIF on jsDelivr usable directly in <img> (absent for unrendered skins). voice.burst/ready/full hold the skin's burst-related lines — Korean text and audio URL (the viewer plays voice.burst alongside the cutscene). viewerUrl plays the whole cutscene with background and character synchronized. Prefer an authored combined animation; otherwise render independent skeleton instances in layer order using the same camera and time, not multiple tracks on one skeleton. source.viewerUrl retains the original ArtHub viewer. Raw external asset URLs retain the source host's CORS policy. Costumes without a dedicated cutscene fall back to the base appearance's; null only when the character has none at all. Non-burst voice lines are separate (get_nikke include voices). Exact names win; ambiguous partial names return candidates.",
+      description: "Burst skill cutscene visual assets for a character and every costume: Spine atlas, skeleton, all texture pages, runtime version, animation tracks and playback.layers. gif {url, bytes} is a pre-rendered cutscene GIF on jsDelivr usable directly in <img> (absent for unrendered skins). voice.burst/ready/full hold the skin's burst-related lines — Korean text and audio URL (the viewer plays voice.burst alongside the cutscene). For skins with only a GIF, open burstViewerUrl even if burstCutscene is null. Otherwise viewerUrl plays the whole cutscene with background and character synchronized. Prefer an authored combined animation; otherwise render independent skeleton instances in layer order using the same camera and time, not multiple tracks on one skeleton. source.viewerUrl retains the original ArtHub viewer. Raw external asset URLs retain the source host's CORS policy. Costumes without a dedicated cutscene fall back to the base appearance's; null only when the character has none at all. Non-burst voice lines are separate (get_nikke include voices). Exact names win; ambiguous partial names return candidates.",
       inputSchema: z.object({ nameOrId: z.string().min(1).describe("Character name (any language), id or resourceId"), lang: LANG }),
       annotations: READ_ONLY,
     },

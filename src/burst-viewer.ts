@@ -10,12 +10,26 @@ const assets = new Map([...burstsById.values()].map(b => [b.id, new Map([
 ])]));
 
 export function createBurstViewer(titleOf: (burst: BurstCutscene) => string = () => "버스트 컷씬", fetcher: typeof fetch = fetch,
-  voiceOf: (burst: BurstCutscene) => Promise<BurstCutscene["voice"] | undefined> = async () => undefined) {
+  voiceOf: (burst: BurstCutscene) => Promise<BurstCutscene["voice"] | undefined> = async () => undefined,
+  gifOf?: (resourceId: number, skinIndex: number) => Promise<{ url: string; title: string } | null | undefined>) {
   const app = new Hono();
   app.get("/burst-player.js", c => c.body(BURST_PLAYER, 200, { "Content-Type": "text/javascript; charset=utf-8" }));
 
   app.get("/burst-viewer", async c => {
-    const burst = burstsById.get(c.req.query("id") ?? "");
+    const id = c.req.query("id") ?? "";
+    const skin = /^(\d+)_(\d+)$/.exec(id);
+    if (skin && gifOf) {
+      const gif = await gifOf(Number(skin[1]), Number(skin[2]));
+      if (gif === null) return c.text("GIF 목록을 불러올 수 없어요.", 503);
+      if (!gif) return c.text("컷씬을 찾을 수 없어요.", 404);
+      const title = escapeHtml(gif.title);
+      c.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src https://cdn.jsdelivr.net; base-uri 'none'");
+      return c.html(`<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · 버스트 컷씬</title>
+<style>body{margin:0;background:#11131a;color:#e9eaf1;font:15px system-ui,sans-serif}main{max-width:1200px;margin:auto;padding:20px}h1{font-size:20px;margin:0 0 14px}img{display:block;width:100%;height:min(75vh,720px);object-fit:contain;background:#090b10;border-radius:12px}footer{margin-top:14px;color:#929caf;font-size:12px}</style>
+</head><body><main><h1>${title}</h1><img src="${escapeHtml(gif.url)}" alt="${title} 버스트 컷씬"><footer>원본 콘텐츠 © SHIFT UP / Level Infinite</footer></main></body></html>`);
+    }
+    const burst = burstsById.get(id);
     if (!burst) return c.text("컷씬을 찾을 수 없어요.", 404);
     const asset = (name: string) => `/burst-assets/${burst.source.revision}/${encodeURIComponent(burst.id)}/${encodeURIComponent(name)}`;
     const config = { ...burst, atlas: asset(filename(burst.atlas)), skeleton: asset(filename(burst.skeleton)),

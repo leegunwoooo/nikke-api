@@ -261,6 +261,7 @@ GET /api/nikkes?limit=20&offset=40
 | `name` | object | `{ko, en, ja, zh-TW}` 로컬라이즈된 이름 |
 | `weapon.attackType` | string | 내부 공격 타입 (`Metal`, `Energy`, `Bio`) — 공식 UI 미표시 값 |
 | `images` | object | `icon` / `medium` / `full` 이미지 (BlablaLink CDN URL) |
+| `burstViewerUrl` | string (선택) | 전용 Spine 없이 GIF만 있는 외형의 무음 GIF 뷰어. 기본 외형과 각 코스튬에서 이 링크를 우선 사용합니다. 예를 들어 `/api/nikkes/530/burst`는 `burstCutscene: null`과 함께 링크를 반환하고, 로산나의 `skinIndex=2`는 기본 Spine 정보를 유지하면서 `burstCutscene.viewerUrl`도 코스튬 GIF로 연결합니다. |
 | `burstCutscene` | object / null | 해당 외형의 버스트 시각 리소스와 뷰어 링크. `costumes[].burstCutscene`도 같은 형식 |
 | `skillIcons` | object | 스킬별 아이콘 URL |
 

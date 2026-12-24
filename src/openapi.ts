@@ -74,13 +74,14 @@ const burstCutscene = {
     } },
   },
 };
+const burstViewerUrl = { type: "string", format: "uri", description: "전용 Spine 없이 GIF만 있는 외형의 뷰어 링크" };
 const burstResult = {
   type: "object",
   required: ["id", "resourceId", "name", "burstCutscene", "costumes"],
   properties: {
     id: { type: "integer" }, resourceId: { type: "integer" }, name: { oneOf: [localized, { type: "string" }] },
-    burstCutscene,
-    costumes: { type: "array", items: { type: "object", properties: { id: { type: "integer" }, skinIndex: { type: "integer" }, name: { oneOf: [localized, { type: "string" }] }, burstCutscene } } },
+    burstCutscene, burstViewerUrl,
+    costumes: { type: "array", items: { type: "object", properties: { id: { type: "integer" }, skinIndex: { type: "integer" }, name: { oneOf: [localized, { type: "string" }] }, burstCutscene, burstViewerUrl } } },
   },
 };
 

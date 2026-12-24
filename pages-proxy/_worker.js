@@ -2665,8 +2665,8 @@ function cdnUrl(path2) {
 
 // content/burst-cutscenes/catalog.json
 var catalog_default = {
-  source: "https://raw.githubusercontent.com/Talors1225/arthub-viewer-web/47893f32524c2c14d3d311beb4752da5319db557/nikki/nikki_chars.json",
-  commit: "47893f32524c2c14d3d311beb4752da5319db557",
+  source: "https://raw.githubusercontent.com/Talors1225/arthub-viewer-web/5dc2fc55df91b5ffacec10e98c64a4b029da0a6c/nikki/nikki_chars.json",
+  commit: "5dc2fc55df91b5ffacec10e98c64a4b029da0a6c",
   assetBase: "https://pub-bdd986c6ec274f53b01df62ac49e02e2.r2.dev/nikki/spine_carved/",
   viewer: "https://talors1225.github.io/arthub-viewer-web/nikki/viewer/cutscene.html",
   entries: [
@@ -7367,6 +7367,13 @@ var catalog_default = {
       directory: "c513_01_skillcut",
       skeleton: "c513_01_skillcut.skel",
       atlas: "c513_01_skillcut.atlas",
+      composite: [
+        {
+          animation: "skill_cut_bg",
+          role: "background"
+        }
+      ],
+      compositeMain: "skill_cut",
       textures: [
         "c513_01_skillcut.png"
       ],
@@ -8963,11 +8970,24 @@ var assets = new Map([...burstsById.values()].map((b) => [b.id, new Map([
   [filename(b.skeleton), b.skeleton],
   ...b.textures.map((t) => [t.name, t.url])
 ])]));
-function createBurstViewer(titleOf = () => "\uBC84\uC2A4\uD2B8 \uCEF7\uC52C", fetcher = fetch, voiceOf = async () => void 0) {
+function createBurstViewer(titleOf = () => "\uBC84\uC2A4\uD2B8 \uCEF7\uC52C", fetcher = fetch, voiceOf = async () => void 0, gifOf) {
   const app = new Hono2();
   app.get("/burst-player.js", (c) => c.body(BURST_PLAYER, 200, { "Content-Type": "text/javascript; charset=utf-8" }));
   app.get("/burst-viewer", async (c) => {
-    const burst = burstsById.get(c.req.query("id") ?? "");
+    const id = c.req.query("id") ?? "";
+    const skin = /^(\d+)_(\d+)$/.exec(id);
+    if (skin && gifOf) {
+      const gif = await gifOf(Number(skin[1]), Number(skin[2]));
+      if (gif === null) return c.text("GIF \uBAA9\uB85D\uC744 \uBD88\uB7EC\uC62C \uC218 \uC5C6\uC5B4\uC694.", 503);
+      if (!gif) return c.text("\uCEF7\uC52C\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC5B4\uC694.", 404);
+      const title2 = escapeHtml(gif.title);
+      c.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src https://cdn.jsdelivr.net; base-uri 'none'");
+      return c.html(`<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title2} \xB7 \uBC84\uC2A4\uD2B8 \uCEF7\uC52C</title>
+<style>body{margin:0;background:#11131a;color:#e9eaf1;font:15px system-ui,sans-serif}main{max-width:1200px;margin:auto;padding:20px}h1{font-size:20px;margin:0 0 14px}img{display:block;width:100%;height:min(75vh,720px);object-fit:contain;background:#090b10;border-radius:12px}footer{margin-top:14px;color:#929caf;font-size:12px}</style>
+</head><body><main><h1>${title2}</h1><img src="${escapeHtml(gif.url)}" alt="${title2} \uBC84\uC2A4\uD2B8 \uCEF7\uC52C"><footer>\uC6D0\uBCF8 \uCF58\uD150\uCE20 \xA9 SHIFT UP / Level Infinite</footer></main></body></html>`);
+    }
+    const burst = burstsById.get(id);
     if (!burst) return c.text("\uCEF7\uC52C\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC5B4\uC694.", 404);
     const asset = (name) => `/burst-assets/${burst.source.revision}/${encodeURIComponent(burst.id)}/${encodeURIComponent(name)}`;
     const config2 = {
@@ -26435,7 +26455,7 @@ var NIKKE_EXTRA = {
   costumes: "costumes",
   images: "images",
   spine: "spine",
-  burstCutscene: "burstCutscene",
+  burstCutscene: "burstCutscene,burstViewerUrl",
   // pseudo-include — no extra API field, it only keeps the raw per-skill
   // icon/descriptionTemplate/values that the default response strips
   skillLevels: ""
@@ -26971,7 +26991,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     "get_nikke_spine",
     {
       title: "Spine animation asset URLs",
-      description: "Spine viewer asset URLs for a character \u2014 stand (lobby), aim (firing stance incl. fire/skill tracks) and cover (incl. reload) triplets {atlas, skeleton, texture} for the base appearance and every costume. Render with a Spine 4.1 runtime. Each stand also gets gif {url, bytes} (idle) and gifs: a map of every pre-rendered lobby animation on jsDelivr \u2014 idle (\uB300\uAE30) and action (\uD130\uCE58 \uB9AC\uC561\uC158), usable directly in <img>. Also includes burstCutscene visual assets from ArtHub, all texture pages, playback.layers and a viewerUrl that plays the character and background together; null for unavailable skins. Use viewerUrl for browser burst playback. Raw external asset URLs retain the source host's CORS policy.",
+      description: "Spine viewer asset URLs for a character \u2014 stand (lobby), aim (firing stance incl. fire/skill tracks) and cover (incl. reload) triplets {atlas, skeleton, texture} for the base appearance and every costume. Render with a Spine 4.1 runtime. Each stand also gets gif {url, bytes} (idle) and gifs: a map of every pre-rendered lobby animation on jsDelivr \u2014 idle (\uB300\uAE30) and action (\uD130\uCE58 \uB9AC\uC561\uC158), usable directly in <img>. Also includes burstCutscene visual assets from ArtHub, all texture pages, playback.layers and a viewerUrl that plays the character and background together; null for unavailable skins. For browser playback use burstViewerUrl when present (GIF-only skin), otherwise burstCutscene.viewerUrl. Raw external asset URLs retain the source host's CORS policy.",
       inputSchema: object({
         nameOrId: string2().min(1).describe("Character name (any language) or id")
       }),
@@ -26983,7 +27003,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     "get_nikke_burst",
     {
       title: "Burst cutscene assets and viewer",
-      description: "Burst skill cutscene visual assets for a character and every costume: Spine atlas, skeleton, all texture pages, runtime version, animation tracks and playback.layers. gif {url, bytes} is a pre-rendered cutscene GIF on jsDelivr usable directly in <img> (absent for unrendered skins). voice.burst/ready/full hold the skin's burst-related lines \u2014 Korean text and audio URL (the viewer plays voice.burst alongside the cutscene). viewerUrl plays the whole cutscene with background and character synchronized. Prefer an authored combined animation; otherwise render independent skeleton instances in layer order using the same camera and time, not multiple tracks on one skeleton. source.viewerUrl retains the original ArtHub viewer. Raw external asset URLs retain the source host's CORS policy. Costumes without a dedicated cutscene fall back to the base appearance's; null only when the character has none at all. Non-burst voice lines are separate (get_nikke include voices). Exact names win; ambiguous partial names return candidates.",
+      description: "Burst skill cutscene visual assets for a character and every costume: Spine atlas, skeleton, all texture pages, runtime version, animation tracks and playback.layers. gif {url, bytes} is a pre-rendered cutscene GIF on jsDelivr usable directly in <img> (absent for unrendered skins). voice.burst/ready/full hold the skin's burst-related lines \u2014 Korean text and audio URL (the viewer plays voice.burst alongside the cutscene). For skins with only a GIF, open burstViewerUrl even if burstCutscene is null. Otherwise viewerUrl plays the whole cutscene with background and character synchronized. Prefer an authored combined animation; otherwise render independent skeleton instances in layer order using the same camera and time, not multiple tracks on one skeleton. source.viewerUrl retains the original ArtHub viewer. Raw external asset URLs retain the source host's CORS policy. Costumes without a dedicated cutscene fall back to the base appearance's; null only when the character has none at all. Non-burst voice lines are separate (get_nikke include voices). Exact names win; ambiguous partial names return candidates.",
       inputSchema: object({ nameOrId: string2().min(1).describe("Character name (any language), id or resourceId"), lang: LANG }),
       annotations: READ_ONLY
     },
@@ -27522,6 +27542,7 @@ function buildOpenapi(pkgVersion) {
       } }
     }
   };
+  const burstViewerUrl = { type: "string", format: "uri", description: "\uC804\uC6A9 Spine \uC5C6\uC774 GIF\uB9CC \uC788\uB294 \uC678\uD615\uC758 \uBDF0\uC5B4 \uB9C1\uD06C" };
   const burstResult = {
     type: "object",
     required: ["id", "resourceId", "name", "burstCutscene", "costumes"],
@@ -27530,7 +27551,8 @@ function buildOpenapi(pkgVersion) {
       resourceId: { type: "integer" },
       name: { oneOf: [localized, { type: "string" }] },
       burstCutscene,
-      costumes: { type: "array", items: { type: "object", properties: { id: { type: "integer" }, skinIndex: { type: "integer" }, name: { oneOf: [localized, { type: "string" }] }, burstCutscene } } }
+      burstViewerUrl,
+      costumes: { type: "array", items: { type: "object", properties: { id: { type: "integer" }, skinIndex: { type: "integer" }, name: { oneOf: [localized, { type: "string" }] }, burstCutscene, burstViewerUrl } } }
     }
   };
   const ownedNikkeSummary = {
@@ -28607,15 +28629,22 @@ async function createApp(storage, options = {}) {
     const e = m[`${resourceId}_${skinIndex}`];
     return e ? { url: `${gifBase(m)}/burst-gif/${resourceId}_${skinIndex}.gif`, bytes: e.bytes } : void 0;
   };
-  const withBurstGif = (burst, m, resourceId, skinIndex) => burst ? { ...burst, gif: burstGif(m, resourceId, skinIndex) } : burst;
-  const wantsBurstGif = (fields) => !fields || fields.some((f) => f === "burstCutscene" || f === "costumes" || f.startsWith("costumes."));
+  const burstFields = (burst, m, resourceId, skinIndex) => {
+    const gif = burstGif(m, resourceId, skinIndex);
+    const burstViewerUrl = gif && !getBurstCutscene(resourceId, skinIndex) ? `${origin}/burst-viewer?id=${resourceId}_${skinIndex}` : void 0;
+    return {
+      burstCutscene: burst && { ...burst, gif, ...burstViewerUrl && { viewerUrl: burstViewerUrl } },
+      burstViewerUrl
+    };
+  };
+  const wantsBurstGif = (fields) => !fields || fields.some((f) => f === "burstCutscene" || f === "burstViewerUrl" || f === "costumes" || f.startsWith("costumes."));
   const withBurstGifs = (o, m, resourceId) => ({
     ...o,
-    ...o.burstCutscene !== void 0 ? { burstCutscene: withBurstGif(o.burstCutscene, m, resourceId, 0) } : {},
+    ...o.burstCutscene !== void 0 ? burstFields(o.burstCutscene, m, resourceId, 0) : {},
     ...o.costumes ? {
       costumes: o.costumes.map((co) => ({
         ...co,
-        burstCutscene: withBurstGif(co.burstCutscene ?? null, m, resourceId, co.skinIndex)
+        ...burstFields(co.burstCutscene ?? null, m, resourceId, co.skinIndex)
       }))
     } : {}
   });
@@ -28946,15 +28975,24 @@ async function createApp(storage, options = {}) {
     c.json = ((obj, ...rest) => orig(localize(obj, lang), ...rest));
     await next();
   });
+  const burstTitle = (n, co) => [n.name.ko ?? n.name.en, typeof co?.name === "string" ? co.name : co?.name?.ko ?? co?.name?.en].filter(Boolean).join(" \xB7 ") || "\uBC84\uC2A4\uD2B8 \uCEF7\uC52C";
   app.route("/", createBurstViewer((burst) => {
     const owner = burstOwner.get(burst.id);
     const co = owner?.nikke.costumes.find((co2) => co2.skinIndex === owner.skinIndex);
-    return [owner?.nikke.name.ko ?? owner?.nikke.name.en, co?.name && (typeof co.name === "string" ? co.name : co.name.ko ?? co.name.en)].filter(Boolean).join(" \xB7 ") || "\uBC84\uC2A4\uD2B8 \uCEF7\uC52C";
+    return owner ? burstTitle(owner.nikke, co) : "\uBC84\uC2A4\uD2B8 \uCEF7\uC52C";
   }, fetch, async (burst) => {
     const owner = burstOwner.get(burst.id);
     if (!owner) return void 0;
     const detail = await getDetail(owner.nikke.id);
     return burstVoiceFor(detail?.voices, owner.skinIndex);
+  }, async (resourceId, skinIndex) => {
+    const n = byResourceId.get(resourceId);
+    const co = n?.costumes.find((c) => c.skinIndex === skinIndex);
+    if (!n || skinIndex && !co || getBurstCutscene(resourceId, skinIndex)) return;
+    const manifest = await getBurstGifManifest().catch(() => null);
+    if (!manifest) return null;
+    const gif = burstGif(manifest, resourceId, skinIndex);
+    if (gif) return { url: gif.url, title: burstTitle(n, co) };
   }));
   app.get(
     "/",
@@ -29734,13 +29772,13 @@ async function createApp(storage, options = {}) {
       resourceId: n.resourceId,
       name: n.name,
       spine: withGif(n.spine, 0) ?? null,
-      burstCutscene: withBurstGif(n.burstCutscene ?? null, bgm, n.resourceId, 0),
+      ...burstFields(n.burstCutscene ?? null, bgm, n.resourceId, 0),
       costumes: n.costumes.map((co) => ({
         id: co.id,
         skinIndex: co.skinIndex,
         name: co.name,
         spine: withGif(co.spine, co.skinIndex) ?? null,
-        burstCutscene: withBurstGif(co.burstCutscene ?? null, bgm, n.resourceId, co.skinIndex)
+        ...burstFields(co.burstCutscene ?? null, bgm, n.resourceId, co.skinIndex)
       }))
     });
   });
@@ -29782,8 +29820,8 @@ async function createApp(storage, options = {}) {
       id: n.id,
       resourceId: n.resourceId,
       name: n.name,
-      burstCutscene: withBurstGif(n.burstCutscene ?? null, bgm2, n.resourceId, 0),
-      costumes: n.costumes.map((co) => ({ id: co.id, skinIndex: co.skinIndex, name: co.name, burstCutscene: withBurstGif(co.burstCutscene ?? null, bgm2, n.resourceId, co.skinIndex) }))
+      ...burstFields(n.burstCutscene ?? null, bgm2, n.resourceId, 0),
+      costumes: n.costumes.map((co) => ({ id: co.id, skinIndex: co.skinIndex, name: co.name, ...burstFields(co.burstCutscene ?? null, bgm2, n.resourceId, co.skinIndex) }))
     });
     if (!Array.isArray(match2)) {
       const [n, bgm2] = await Promise.all([voiced(match2), bgmP]);
@@ -30962,7 +31000,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "ad4c49a4694a";
+var BUILD_ID = false ? void 0 : "2ebf3b881d18";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;

@@ -255,23 +255,30 @@ const burstGif = (m: GifManifest, resourceId: number, skinIndex: number) => {
   const e = m[`${resourceId}_${skinIndex}`];
   return e ? { url: `${gifBase(m)}/burst-gif/${resourceId}_${skinIndex}.gif`, bytes: e.bytes } : undefined;
 };
-const withBurstGif = <T extends object | null | undefined>(
-  burst: T, m: GifManifest, resourceId: number, skinIndex: number,
-): T => (burst ? ({ ...burst, gif: burstGif(m, resourceId, skinIndex) } as T) : burst);
+// A GIF-only skin keeps its nullable/base Spine metadata but opens its own viewer.
+const burstFields = (burst: object | null, m: GifManifest, resourceId: number, skinIndex: number) => {
+  const gif = burstGif(m, resourceId, skinIndex);
+  const burstViewerUrl = gif && !getBurstCutscene(resourceId, skinIndex)
+    ? `${origin}/burst-viewer?id=${resourceId}_${skinIndex}` : undefined;
+  return {
+    burstCutscene: burst && { ...burst, gif, ...(burstViewerUrl && { viewerUrl: burstViewerUrl }) },
+    burstViewerUrl,
+  };
+};
 // every burstCutscene a character-shaped object would serialize gets its gif —
 // keeps /api/nikkes and /api/nikkes/:id consistent with the /burst route
 const wantsBurstGif = (fields: string[] | undefined) =>
-  !fields || fields.some((f) => f === "burstCutscene" || f === "costumes" || f.startsWith("costumes."));
+  !fields || fields.some((f) => f === "burstCutscene" || f === "burstViewerUrl" || f === "costumes" || f.startsWith("costumes."));
 const withBurstGifs = <T extends { burstCutscene?: any; costumes?: any[] }>(
   o: T, m: GifManifest, resourceId: number,
 ): T => ({
   ...o,
-  ...(o.burstCutscene !== undefined ? { burstCutscene: withBurstGif(o.burstCutscene, m, resourceId, 0) } : {}),
+  ...(o.burstCutscene !== undefined ? burstFields(o.burstCutscene, m, resourceId, 0) : {}),
   ...(o.costumes
     ? {
         costumes: o.costumes.map((co: any) => ({
           ...co,
-          burstCutscene: withBurstGif(co.burstCutscene ?? null, m, resourceId, co.skinIndex),
+          ...burstFields(co.burstCutscene ?? null, m, resourceId, co.skinIndex),
         })),
       }
     : {}),
@@ -673,15 +680,26 @@ app.use("*", async (c, next) => {
   await next();
 });
 
+const burstTitle = (n: Nikke, co?: Nikke["costumes"][number]) =>
+  [n.name.ko ?? n.name.en, typeof co?.name === "string" ? co.name : co?.name?.ko ?? co?.name?.en].filter(Boolean).join(" · ") || "버스트 컷씬";
+
 app.route("/", createBurstViewer(burst => {
   const owner = burstOwner.get(burst.id);
   const co = owner?.nikke.costumes.find(co => co.skinIndex === owner.skinIndex);
-  return [owner?.nikke.name.ko ?? owner?.nikke.name.en, co?.name && (typeof co.name === "string" ? co.name : co.name.ko ?? co.name.en)].filter(Boolean).join(" · ") || "버스트 컷씬";
+  return owner ? burstTitle(owner.nikke, co) : "버스트 컷씬";
 }, fetch, async burst => {
   const owner = burstOwner.get(burst.id);
   if (!owner) return undefined;
   const detail = await getDetail(owner.nikke.id) as { voices?: DetailVoice[] } | null;
   return burstVoiceFor(detail?.voices, owner.skinIndex);
+}, async (resourceId, skinIndex) => {
+  const n = byResourceId.get(resourceId);
+  const co = n?.costumes.find(c => c.skinIndex === skinIndex);
+  if (!n || (skinIndex && !co) || getBurstCutscene(resourceId, skinIndex)) return;
+  const manifest = await getBurstGifManifest().catch(() => null);
+  if (!manifest) return null;
+  const gif = burstGif(manifest, resourceId, skinIndex);
+  if (gif) return { url: gif.url, title: burstTitle(n, co) };
 }));
 
 app.get("/", (c) =>
@@ -1579,13 +1597,13 @@ app.get("/api/nikkes/:id/spine", async (c) => {
     resourceId: n.resourceId,
     name: n.name,
     spine: withGif(n.spine, 0) ?? null,
-    burstCutscene: withBurstGif(n.burstCutscene ?? null, bgm, n.resourceId, 0),
+    ...burstFields(n.burstCutscene ?? null, bgm, n.resourceId, 0),
     costumes: n.costumes.map((co) => ({
       id: co.id,
       skinIndex: co.skinIndex,
       name: co.name,
       spine: withGif(co.spine, co.skinIndex) ?? null,
-      burstCutscene: withBurstGif(co.burstCutscene ?? null, bgm, n.resourceId, co.skinIndex),
+      ...burstFields(co.burstCutscene ?? null, bgm, n.resourceId, co.skinIndex),
     })),
   });
 });
@@ -1635,8 +1653,8 @@ app.get("/api/nikkes/:id/burst", async (c) => {
     id: n.id,
     resourceId: n.resourceId,
     name: n.name,
-    burstCutscene: withBurstGif(n.burstCutscene ?? null, bgm, n.resourceId, 0),
-    costumes: n.costumes.map(co => ({ id: co.id, skinIndex: co.skinIndex, name: co.name, burstCutscene: withBurstGif(co.burstCutscene ?? null, bgm, n.resourceId, co.skinIndex) })),
+    ...burstFields(n.burstCutscene ?? null, bgm, n.resourceId, 0),
+    costumes: n.costumes.map(co => ({ id: co.id, skinIndex: co.skinIndex, name: co.name, ...burstFields(co.burstCutscene ?? null, bgm, n.resourceId, co.skinIndex) })),
   });
   if (!Array.isArray(match)) {
     const [n, bgm] = await Promise.all([voiced(match), bgmP]);
