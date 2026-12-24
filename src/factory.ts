@@ -2054,7 +2054,9 @@ app.get("/api/costumes/:id", async (c) => {
   const fields = fieldsOf(c);
   const scenes = await getScenes();
   const one = async (row: ReturnType<typeof costumeRow>) => {
-    const full = await costumeWithVoices(row.id, row).catch(() => null);
+    // only these come from the owner's detail file; other fields don't wait on it
+    const needDetail = !fields || fields.some((f) => /^(voices|burstCutscene)(\.|$)/.test(f));
+    const full = needDetail ? await costumeWithVoices(row.id, row).catch(() => null) : row;
     return full ? c.json(pickFields((await withCostumeGifs([full], fields))[0], fields)) : c.json(DETAIL_DOWN, 503);
   };
   // numeric: costume tid lookup; otherwise name match like /api/nikkes/:id

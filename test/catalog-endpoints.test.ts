@@ -105,6 +105,14 @@ test("a failed detail read is a 503, not a cacheable character without details",
   }
   // nothing here needs the detail file
   assert.equal((await a.request("/api/nikkes/1?fields=id")).status, 200);
+  for (const id of ["10012", "testcostume"]) {
+    const url = `/api/costumes/${id}?fields=id,name,images`;
+    const res = await a.request(url);
+    assert.equal(res.status, 200, url);
+    assert.deepEqual(await res.json(), await json(url), url);
+  }
+  for (const f of ["voices", "burstCutscene"])
+    assert.equal((await a.request(`/api/costumes/10012?fields=id,${f}`)).status, 503, f);
   state.down = false;
   for (const url of urls) assert.deepEqual(await (await a.request(url)).json(), await json(url), url);
   // a character the data has no detail file for still answers with its list fields
