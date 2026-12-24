@@ -294,7 +294,7 @@ const burstFields = (burst: object | null, m: GifManifest, resourceId: number, s
 // every burstCutscene a character-shaped object would serialize gets its gif —
 // keeps /api/nikkes and /api/nikkes/:id consistent with the /burst route
 const wantsBurstGif = (fields: string[] | undefined) =>
-  !fields || fields.some((f) => f === "burstCutscene" || f === "burstViewerUrl" || f === "costumes" || f.startsWith("costumes."));
+  !fields || fields.some((f) => f === "burstCutscene" || f.startsWith("burstCutscene.") || f === "burstViewerUrl" || f === "costumes" || f.startsWith("costumes."));
 const withBurstGifs = <T extends { burstCutscene?: any; costumes?: any[] }>(
   o: T, m: GifManifest, resourceId: number,
 ): T => ({
