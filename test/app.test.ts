@@ -310,6 +310,12 @@ test("a failed line shard read is an error, not an empty result cached for good"
   for (const url of urls) assert.equal(((await (await flaky.request(url)).json()) as any).count, 1, url);
 });
 
+test("a scene that fails to load is a 500, not a 404", async () => {
+  const flaky = await appWith({ "scenes/d_main_01_01.json": new Error("scenes/d_main_01_01.json: HTTP 503") });
+  assert.equal((await flaky.request("/api/scenes/d_main_01_01")).status, 500);
+  assert.equal((await flaky.request("/api/scenes/nope")).status, 404);
+});
+
 test("/api/costumes/:id accepts names too (like /api/nikkes/:id)", async () => {
   const one = await json("/api/costumes/수영복");
   assert.equal(one.id, 20001);

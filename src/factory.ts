@@ -1206,7 +1206,8 @@ app.get("/api/scenes/:groupId", async (c) => {
   let body: string;
   try {
     body = await storage.readText(path.join("scenes", `${gid}.json`));
-  } catch {
+  } catch (e) {
+    if (!isMissing(e)) throw e;
     return c.json({ error: "not found" }, 404);
   }
   const fields = fieldsOf(c);
