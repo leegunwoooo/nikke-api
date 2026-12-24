@@ -201,3 +201,18 @@ test("one server's unusable reply does not fail a lookup another server answers"
   for (const p of ["67890", "67890/roster"])
     assert.deepEqual(await get(`/api/user/${p}`), { status: 502, body: { error: "upstream lookup failed" } }, p);
 });
+
+test("a malformed ?area= is a 400, not silently ignored", async () => {
+  const calls = stubUpstream();
+  const get = await client();
+  for (const area of ["KR", "83x", "-1", "81.5"]) {
+    for (const p of ["user/12345", "user/12345/nikke", "user/12345/nikke/3001", "user/12345/nikke-builds", "stages/6000001/lineups"])
+      assert.deepEqual(
+        await get(`/api/${p}?area=${area}&names=3001`),
+        { status: 400, body: { error: "unsupported area" } },
+        `${p} ${area}`,
+      );
+  }
+  assert.equal(calls.length, 0);
+  assert.equal((await get("/api/user/12345?area=")).body.areaId, 83); // empty still auto-detects
+});

@@ -1109,6 +1109,7 @@ GET /api/stages/6044044/lineups?nikke=신데렐라&sort=high
 | 상황 | 상태 |
 |------|------|
 | `sort`가 `low`/`high`가 아님 | 400 `{"error": "invalid sort — low\|high"}` |
+| `area`가 숫자가 아님 | 400 `{"error": "unsupported area"}` |
 | 스테이지·이름 없음 또는 업스트림이 못 찾음 | 404 `{"error": "not found"}` / `{"error": "unknown stage"}` |
 | 업스트림 오류·레이트리밋 | 502 `{"error": ..., "code": <upstream code>}` |
 | 조회 계정 미설정 | 503 `{"error": "blabla credentials not configured"}` |
@@ -1548,6 +1549,7 @@ GET /api/user/<blablaid>                          # 경로로도 가능
 | 상황 | 상태 |
 |------|------|
 | `blablaid` 형식 오류 | 400 `{"error": "invalid blablaid"}` |
+| `area`가 숫자가 아님 | 400 `{"error": "unsupported area"}` |
 | 서버 조회 계정 미설정 | 503 `{"error": "blabla credentials not configured"}` |
 | 업스트림 실패 (토큰 만료, 권한 없음 등) | 502 `{"error": "...", "code": ...}` |
 

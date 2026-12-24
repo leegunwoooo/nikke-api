@@ -107,7 +107,7 @@ interface InternalBindings {
 
 type AreaResolution =
   | { areaId: number }
-  | { error: true; code?: number; areas?: number[] };
+  | { error: true; code?: number; areas?: number[]; invalid?: true };
 
 // GetUserGamePlayerInfo is session-scoped: it ignores intl_open_id and always
 // reports the LOOKUP ACCOUNT's own server, so it can resolve the account's
@@ -1855,7 +1855,7 @@ app.get("/api/stages/:id/lineups", async (c) => {
     const creds = accountCreds();
     if (!creds) return c.json({ error: "blabla credentials not configured" }, 503);
     const resolved = await resolveAccountArea(c);
-    if ("error" in resolved) return userUpstreamFailure(c, resolved.code);
+    if ("error" in resolved) return areaFailure(c, resolved);
     const res = await gameApi("Game", "GetMainQuestClearRankList", {
       stage_id: stageId,
       area_id: resolved.areaId,
@@ -2517,7 +2517,9 @@ const userUpstreamFailure = (c: Context, code?: number) =>
 // same-id accounts can exist on several servers — when the probe can't pick
 // one, ask for ?area= instead of serving the wrong person's profile
 const areaFailure = (c: Context, resolved: Extract<AreaResolution, { error: true }>) =>
-  resolved.areas
+  resolved.invalid
+    ? c.json({ error: "unsupported area" }, 400)
+    : resolved.areas
     ? c.json({ error: "openid exists on multiple servers — pass ?area=", areas: resolved.areas }, 409)
     : userUpstreamFailure(c, resolved.code);
 
@@ -2694,7 +2696,8 @@ const findTargetArea = async (intlOpenId: string): Promise<AreaResolution> => {
 // player is on) changes only on a server transfer
 async function resolveAreaId(c: Context, intlOpenId: string): Promise<AreaResolution> {
   const q = c.req.query("area");
-  if (q && /^\d+$/.test(q)) return { areaId: Number(q) };
+  if (q && !/^\d+$/.test(q)) return { error: true, invalid: true };
+  if (q) return { areaId: Number(q) };
   let p = targetAreaMemo.get(intlOpenId);
   if (!p) {
     if (targetAreaMemo.size >= TARGET_AREA_MEMO_MAX)
@@ -2714,7 +2717,8 @@ async function resolveAreaId(c: Context, intlOpenId: string): Promise<AreaResolu
 
 async function resolveAccountArea(c: Context): Promise<AreaResolution> {
   const q = c.req.query("area");
-  if (q && /^\d+$/.test(q)) return { areaId: Number(q) };
+  if (q && !/^\d+$/.test(q)) return { error: true, invalid: true };
+  if (q) return { areaId: Number(q) };
   // the lookup account's own server — only the session-scoped playerInfo can
   // report it. Called per request (no memo): reseeded creds on another
   // server must take effect on the next call, not after an isolate recycle.
