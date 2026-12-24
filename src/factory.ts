@@ -615,6 +615,15 @@ async function loadProfileLookups() {
   };
 }
 
+// for callers that await it only after their upstream calls: a read that fails
+// in the meantime is reported at that await, and must not crash Node as an
+// unhandled rejection
+const startProfileLookups = () => {
+  const p = loadProfileLookups();
+  p.catch(() => {});
+  return p;
+};
+
 function findByName(q: string): Nikke[] {
   const nq = norm(q);
   // a query that normalizes to nothing would otherwise match every name
@@ -2755,7 +2764,7 @@ const ownedNikkeSummary = (charRef: any) => (ch: any) => ({
 // triggers the detail call
 async function userNikkeList(c: Context) {
   try {
-    const lookups = loadProfileLookups(); // dist reads overlap the upstream calls
+    const lookups = startProfileLookups(); // dist reads overlap the upstream calls
     const res = await loadOwnedNikkes(c);
     if ("error" in res) return res.error;
     const { q, id, name, element, class: cls, burst, corporation, weapon, rarity } = c.req.query();
@@ -2804,7 +2813,7 @@ const pickExactOwned = (key: string, hits: any[], charRef: any) => {
 // resolved here so the caller doesn't spend a second rate-limited lookup
 async function userNikkeDetail(c: Context) {
   try {
-    const lookups = loadProfileLookups(); // dist reads overlap the upstream calls
+    const lookups = startProfileLookups(); // dist reads overlap the upstream calls
     const res = await loadOwnedNikkes(c);
     if ("error" in res) return res.error;
     const key = c.req.param("nameOrId") ?? "";
@@ -2864,7 +2873,7 @@ async function userNikkeBuilds(c: Context) {
     if (all && names.length) return c.json({ error: "use either names or all" }, 400);
     if (!all && names.length === 0) return c.json({ error: "names required (comma-separated names or ids), or all=1" }, 400);
     if (names.length > NIKKE_BUILDS_MAX) return c.json({ error: `at most ${NIKKE_BUILDS_MAX} names` }, 400);
-    const lookups = loadProfileLookups(); // dist reads overlap the upstream calls
+    const lookups = startProfileLookups(); // dist reads overlap the upstream calls
     const res = await loadOwnedNikkes(c);
     if ("error" in res) return res.error;
     const { charRef, normalizeNikke, matchesNikke } = await lookups;
