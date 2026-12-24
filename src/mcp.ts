@@ -1060,7 +1060,8 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
           clearedAt: e.clearedAt,
           squad: (e.squad ?? []).map((s: any) => ({
             slot: s.slot,
-            name: s.character?.name,
+            // a character newer than the data resolves to {id} only
+            ...(s.character?.name ? { name: s.character.name } : { id: s.character?.id }),
             level: s.level,
             combat: s.combat,
           })),

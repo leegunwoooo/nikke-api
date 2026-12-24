@@ -899,3 +899,14 @@ test("reading a resource that fails is an error, not a document", async () => {
   const call = await appWith({ "costume_map.json": null });
   assert.ok((await call("resources/read", { uri: "nikke://filters" })).error);
 });
+
+test("get_stage_lineups still identifies a character missing from the data", async () => {
+  const squad = [{ slot: 1, tid: 1, lv: 200, combat: 8000 }, { slot: 2, tid: 999901, lv: 1, combat: 5 }];
+  await withUpstream((url) => (url.includes("GetMainQuestClearRankList") ? { code: 0, data: { list: [{ rank: 1, squad }] } } : undefined), async () => {
+    const d = (await tool("get_stage_lineups", { stageId: 6000001 })).json;
+    assert.deepEqual(d.lineups[0].squad, [
+      { slot: 1, name: "라피", level: 200, combat: 8000 },
+      { slot: 2, id: 999901, level: 1, combat: 5 },
+    ]);
+  });
+});
