@@ -66,13 +66,15 @@ const burstCutscene = {
     animations: { type: "array", items: { type: "object", properties: { name: { type: "string" }, duration: { type: "number", description: "초" } } } },
     playback: { type: "object", description: "배경을 포함하는 하나의 컷신. layers 순서로 공통 좌표계에 렌더링하며, 독립 Skeleton을 같은 시간으로 재생합니다.", required: ["mode", "duration", "layers"], properties: {
       mode: { type: "string", enum: ["single", "composite"] }, duration: { type: "number" },
-      layers: { type: "array", items: { type: "object", required: ["role", "animation"], properties: { role: { type: "string", enum: ["background", "main", "overlay"] }, animation: { type: "string" } } } },
+      layers: { type: "array", items: { type: "object", required: ["role", "animation"], properties: { role: { type: "string", enum: ["background", "main", "overlay"] }, animation: { type: "string" },
+        transform: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3, description: "[x, y, scale] 스켈레톤 공간 오프셋. 없으면 원래 위치" } } } },
     } },
     atlas: { type: "string", format: "uri" },
     skeleton: { type: "string", format: "uri" },
     textures: { type: "array", items: { type: "object", required: ["name", "url"], properties: { name: { type: "string" }, url: { type: "string", format: "uri" } } } },
     viewerUrl: { type: "string", format: "uri", description: "배경·캐릭터를 함께 재생하는 니케 API 뷰어" },
     source: { type: "object", properties: { name: { type: "string" }, url: { type: "string", format: "uri" }, revision: { type: "string" }, viewerUrl: { type: "string", format: "uri", description: "원본 ArtHub 뷰어" } } },
+    gif: { type: "object", description: "미리 렌더된 컷신 GIF. 렌더가 없는 외형은 생략", required: ["url", "bytes"], properties: { url: { type: "string", format: "uri" }, bytes: { type: "integer" } } },
     voice: { type: "object", description: "외형별 버스트 관련 대사·음성. burst는 컷신 대사, ready는 준비 대사, full은 풀버스트 대사. 상세 파일을 읽지 않는 목록 응답에는 없습니다.", properties: {
       burst: { oneOf: [voiceRef, { type: "null" }] },
       ready: { oneOf: [voiceRef, { type: "null" }] },
@@ -566,7 +568,7 @@ const openapi = {
       get: {
         tags: ["costumes"],
         summary: "코스튬 상세 — 이름·설명·등급·소유 니케·이미지·storyScenes(사이드 스토리 씬 groupId)",
-        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" }, example: 10012, description: "코스튬 tid 또는 이름 (부분 일치 — 복수 매칭 시 목록 반환)" }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" }, example: "10012", description: "코스튬 tid 또는 이름 (부분 일치 — 복수 매칭 시 목록 반환)" }],
         responses: { "200": { description: "코스튬 상세 (이름 복수 매칭 시 목록)" }, "404": { description: "없음" } },
       },
     },

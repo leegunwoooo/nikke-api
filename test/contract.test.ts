@@ -66,3 +66,34 @@ test("error statuses the routes send are documented", async () => {
     for (const url of ["/api/user/{blablaid}/nikke", "/api/user/{blablaid}/nikke-builds", "/api/user/{blablaid}/nikke/{nameOrId}"])
       assert.ok(spec.paths[url].get.responses[status], `${url} ${status}`);
 });
+
+// lists properties a response carries that its schema never mentions, and type mismatches
+const typeOf = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "array" : Number.isInteger(v) ? "integer" : typeof v);
+function mismatches(schema: any, value: any, at = "$"): string[] {
+  const variants = schema.oneOf ?? schema.anyOf;
+  if (variants) {
+    const results = variants.map((s: any) => mismatches(s, value, at));
+    return results.sort((a: string[], b: string[]) => a.length - b.length)[0];
+  }
+  const type = typeOf(value);
+  const allowed = schema.type === undefined ? [] : [schema.type].flat();
+  if (allowed.length && !allowed.includes(type) && !(type === "integer" && allowed.includes("number"))) return [`${at}: ${type}`];
+  if (type === "array") return value.flatMap((v: unknown, i: number) => mismatches(schema.items ?? {}, v, `${at}[${i}]`));
+  if (type !== "object" || !schema.properties) return [];
+  return [
+    ...(schema.required ?? []).filter((k: string) => !(k in value)).map((k: string) => `${at}.${k}: missing`),
+    ...Object.entries(value).flatMap(([k, v]) =>
+      schema.properties[k] ? mismatches(schema.properties[k], v, `${at}.${k}`) : [`${at}.${k}: undocumented`]),
+  ];
+}
+const schemaOf = (url: string) => spec.paths[url].get.responses["200"].content["application/json"].schema;
+
+test("burst responses match their documented schema", async () => {
+  for (const url of ["/api/nikkes/1/burst", "/api/nikkes/1/burst?lang=en", "/api/nikkes/anch/burst"]) {
+    const body = await (await app.request(url)).json();
+    assert.deepEqual(mismatches(schemaOf("/api/nikkes/{id}/burst"), body), [], url);
+  }
+  const [detail] = schemaOf("/api/nikkes/{id}/burst").oneOf;
+  const { burstsById } = await import("../src/burst.js");
+  for (const burst of burstsById.values()) assert.deepEqual(mismatches(detail.properties.burstCutscene, burst), [], burst.id);
+});
