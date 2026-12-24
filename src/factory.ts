@@ -1191,6 +1191,9 @@ app.get("/api/events/:id", async (c) => {
   );
 });
 
+// a data file that does not exist, as opposed to a read that failed
+const isMissing = (e: unknown) => /HTTP 404|not found|ENOENT/.test(String((e as Error)?.message ?? e));
+
 app.get("/api/scenes/:groupId", async (c) => {
   const gid = c.req.param("groupId");
   if (!/^[\w-]+$/.test(gid)) return c.json({ error: "invalid groupId" }, 400);
@@ -1304,7 +1307,10 @@ const getShard = (cat: string): Promise<Map<string, SceneLines>> => {
         for (const [g, scene] of Object.entries(shard)) m.set(g, joinLines(scene.sp, scene.l));
         return m;
       })
-      .catch(async () => {
+      .catch(async (e) => {
+        // a failed read is not a missing shard: falling through would cache a
+        // partial corpus and answer searches with too few lines
+        if (!isMissing(e)) throw e;
         // dists predating lines/ shards — read that category's scene files
         // directly (slower, same result). Re-dedupe speaker strings like
         // the shard format so speaker checks stay index-based
@@ -1319,11 +1325,14 @@ const getShard = (cat: string): Promise<Map<string, SceneLines>> => {
                 for (const l of ls) if (!idx.has(l.s)) idx.set(l.s, sp.push(l.s) - 1);
                 m.set(s.groupId, joinLines(sp, ls.map((l) => [idx.get(l.s)!, l.t])));
               })
-              .catch(() => {}),
+              .catch((err) => {
+                if (!isMissing(err)) throw err;
+              }),
           ),
         );
         return m;
-      });
+      })
+      .catch((e) => (shardCache.delete(cat), Promise.reject(e)));
     shardCache.set(cat, p);
   }
   return p;
@@ -1338,7 +1347,7 @@ const getScripts = (category?: string): Promise<Map<string, SceneLines>> =>
         const all = new Map<string, SceneLines>();
         for (const m of maps) for (const [g, s] of m) all.set(g, s);
         return all;
-      }));
+      }).catch((e) => ((mergedLines = undefined), Promise.reject(e))));
 
 // scene → story event, for labelling hits
 const eventOfScene = memo(async () => {
@@ -1372,7 +1381,7 @@ app.get("/api/events/:id/script", async (c) => {
   const scripts = await Promise.all(
     ids.map((g) =>
       getScript(g).catch((e) => {
-        if (/HTTP 404|not found|ENOENT/.test(String(e?.message ?? e))) return [] as ScriptLine[];
+        if (isMissing(e)) return [] as ScriptLine[];
         throw e;
       }),
     ),

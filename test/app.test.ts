@@ -299,6 +299,17 @@ test("decomposed (NFD) Hangul finds the same lines, names and families", async (
   await same("/api/nikkes?q=", "라피");
 });
 
+test("a failed line shard read is an error, not an empty result cached for good", async () => {
+  const files: Record<string, unknown> = { "lines/event.json": new Error("lines/event.json: HTTP 503") };
+  for (const rel of ["event_firstaffection_01", "event_firstaffection_02"])
+    files[`scenes/${rel}.json`] = new Error("HTTP 503");
+  const flaky = await appWith(files);
+  const urls = ["/api/lines?q=우산 가져왔어요", "/api/lines?category=event&q=우산 가져왔어요"];
+  for (const url of urls) assert.equal((await flaky.request(url)).status, 500, url);
+  for (const rel of Object.keys(files)) delete files[rel];
+  for (const url of urls) assert.equal(((await (await flaky.request(url)).json()) as any).count, 1, url);
+});
+
 test("/api/costumes/:id accepts names too (like /api/nikkes/:id)", async () => {
   const one = await json("/api/costumes/수영복");
   assert.equal(one.id, 20001);
