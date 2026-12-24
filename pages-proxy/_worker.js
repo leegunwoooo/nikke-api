@@ -9438,10 +9438,9 @@ function decodeOpenid(input) {
   } catch {
     return null;
   }
-  oid = oid.replace(/\s+/g, "");
-  if (!/^[\w+/-]+={0,2}$/.test(oid)) return null;
-  const decoded = Buffer.from(oid, "base64").toString("utf8");
-  const parts = decoded.split("-");
+  const [, body = "", pad = "", tail = ""] = oid.match(/^[^\w+/-]*([\w+/\s-]+)(=*)(.*)$/s) ?? [];
+  if (!body || (pad ? /^[\w+-]/ : /[\w+/-]/).test(tail)) return null;
+  const parts = Buffer.from(body, "base64").toString("utf8").split("-");
   const id = parts.length === 2 ? parts[1] : oid;
   return /^\d+$/.test(id) ? { intlOpenId: id } : null;
 }
@@ -26401,6 +26400,7 @@ function createMcpHandler(factory, options = {}) {
 // src/mcp.ts
 var MAX_CHARS = 6e4;
 var EVENT_PAGE_CHARS = 2e4;
+var COMPARE_CHARS = 7e4;
 var BUILDS_PAGE = 50;
 var noteMoreBuilds = (d) => {
   const reached = (d?.offset ?? 0) + (d?.nikkes?.length ?? 0);
@@ -26466,6 +26466,7 @@ var NIKKE_EXTRA = {
   teammateList: "details.teammateList",
   costumes: "costumes",
   images: "images",
+  icons: "icons,skillIcons",
   spine: "spine",
   burstCutscene: "burstCutscene,burstViewerUrl",
   // pseudo-include — no extra API field, it only keeps the raw per-skill
@@ -26515,18 +26516,19 @@ function fitJson(body, max = MAX_CHARS, rawRows) {
     };
   }
   const items = obj[key2];
-  const offset = typeof obj.offset === "number" ? obj.offset : 0;
+  const pageable = typeof obj.offset === "number";
+  const offset = pageable ? obj.offset : 0;
   const resume = (n) => offset + (key2 === "lines" ? rawRows?.[n] ?? n : n);
   const render = (n) => JSON.stringify({
     ...obj,
     [key2]: items.slice(0, n),
-    ...key2 === "lines" && typeof obj.count === "number" ? { nextOffset: resume(n) } : {},
+    ...key2 === "lines" && pageable ? { nextOffset: resume(n) } : {},
     truncated: {
       field: key2,
       returned: n,
       omitted: items.length - n,
-      ...typeof obj.count === "number" ? { nextOffset: resume(n) } : {},
-      hint: "response was too large \u2014 page with offset/limit or request fewer fields"
+      ...pageable ? { nextOffset: resume(n) } : {},
+      hint: pageable ? "response was too large \u2014 page with offset/limit or request fewer fields" : "response was too large \u2014 narrow the query or request fewer fields"
     }
   });
   let lo = 0;
@@ -26748,7 +26750,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
       description: "Character detail: profile, skills (rendered at Lv10), backstory, squad, CV, affection (\uD638\uAC10\uB3C4) scene ids and the favorite-item (\uC560\uC7A5\uD488) story scene id. Add more with include. An exact character name returns that character even when others also match \u2014 the rest are listed in alsoMatched. A name that only partially matches several characters returns a {count, characters} list instead \u2014 call again with one of their ids.",
       inputSchema: object({
         nameOrId: string2().min(1).describe("Character name (partial, any language), id or resourceId"),
-        include: array(_enum(Object.keys(NIKKE_EXTRA))).optional().describe("Extra sections added to the default: statsPerLevel (~30KB), voices (~80KB, voice lines incl. costumeIndex), shot (weapon mechanics \u2014 damage/charge/rate-of-fire/burst-gauge units), statEnhance (limit-break & core bonus), skillCosts (per-level skill/burst upgrade materials \u2014 manuals, code manual; ~4KB), teammateList, costumes, images, spine (Spine asset URLs for stand/aim/cover), burstCutscene (base burst visual assets and viewer link; use get_nikke_burst for costumes too), skillLevels (raw skill icon/descriptionTemplate/values)"),
+        include: array(_enum(Object.keys(NIKKE_EXTRA))).optional().describe("Extra sections added to the default: statsPerLevel (~30KB), voices (~80KB, voice lines incl. costumeIndex), shot (weapon mechanics \u2014 damage/charge/rate-of-fire/burst-gauge units), statEnhance (limit-break & core bonus), skillCosts (per-level skill/burst upgrade materials \u2014 manuals, code manual; ~4KB), teammateList, costumes, images, icons (grade/class/element and skill icon URLs), spine (Spine asset URLs for stand/aim/cover), burstCutscene (base burst visual assets and viewer link; use get_nikke_burst for costumes too), skillLevels (raw skill icon/descriptionTemplate/values)"),
         lang: LANG
       }),
       annotations: READ_ONLY
@@ -27052,7 +27054,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
           return shape(d);
         })
       );
-      const out = fitJson(JSON.stringify({ count: rows.length, nikkes: rows }));
+      const out = fitJson(JSON.stringify({ count: rows.length, nikkes: rows }), COMPARE_CHARS);
       logCall("compare_nikkes", 200, started, out.text.length);
       return result(out.text, out.isError);
     }
@@ -27083,7 +27085,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     },
     async (a) => {
       if (a.chapter === void 0 && !a.after) return text(JSON.stringify({ error: "give chapter or after" }), true);
-      const done = a.done?.map((d) => d.replaceAll(",", " ")).join(",");
+      const done = a.done?.join(",");
       return call(
         api,
         "next_story",
@@ -27111,12 +27113,16 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
           true
         );
       }
-      if (/^\/api\/(stages(?!\/[^/]*\/)|costumes|equips|cubes|avatars)\/?$/.test(u.pathname) || u.pathname === "/api/equips/options") {
+      if (/^\/api\/(stages|costumes|equips|cubes|avatars)\/?$/.test(u.pathname) || u.pathname === "/api/equips/options") {
         if (!u.searchParams.has("limit")) u.searchParams.set("limit", "20");
         if (!u.searchParams.has("lang")) u.searchParams.set("lang", "ko");
       }
-      if (/^\/api\/tables\/.+/.test(u.pathname) && !u.searchParams.has("limit"))
+      if (/^\/api\/tables\/.+/.test(u.pathname) && !u.searchParams.has("limit")) {
+        const whole = u.pathname + u.search;
         u.searchParams.set("limit", "100");
+        const page = await call(api, "api_get", u.pathname + u.search);
+        return "isError" in page && page.content[0].text.includes("not a list table") ? call(api, "api_get", whole) : page;
+      }
       return call(api, "api_get", u.pathname + u.search);
     }
   );
@@ -27137,13 +27143,14 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     "get_user_nikkes",
     {
       title: "List a player's NIKKEs",
-      description: "Characters a player owns with level, combat power, limit break (grade) and core, sorted by combat power (highest first) \u2014 enough for names and power rankings. Filters work like search_nikkes. Use get_user_nikke for one character's full build, get_user_nikke_builds for several, get_user_roster to cover every server. Live and rate limited.",
+      description: "Characters a player owns with level, combat power, limit break (grade) and core, sorted by combat power (highest first) \u2014 enough for names and power rankings. Filters work like search_nikkes. A full roster can take more than one page \u2014 continue from truncated.nextOffset. Use get_user_nikke for one character's full build, get_user_nikke_builds for several, get_user_roster to cover every server. Live and rate limited.",
       inputSchema: object({
         blablaid: BLABLAID.optional(),
         area: AREA,
         name: string2().optional().describe("Name substring, any language"),
         ...FILTERS,
         fields: string2().optional().describe("Comma-separated dot paths kept per entry, e.g. 'character.name,level'"),
+        offset: OFFSET,
         lang: LANG
       }),
       annotations: LIVE
@@ -27166,7 +27173,9 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
           rarity: a.rarity,
           fields: a.fields,
           lang: a.lang
-        })}`
+        })}`,
+        // the route has no paging, so a roster past MAX_CHARS is cut here
+        (d) => ({ ...d, offset: Number(a.offset ?? 0), nikkes: (d.nikkes ?? []).slice(Number(a.offset ?? 0)) })
       );
     })
   );
@@ -27263,7 +27272,8 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
           clearedAt: e.clearedAt,
           squad: (e.squad ?? []).map((s) => ({
             slot: s.slot,
-            name: s.character?.name,
+            // a character newer than the data resolves to {id} only
+            ...s.character?.name ? { name: s.character.name } : { id: s.character?.id },
             level: s.level,
             combat: s.combat
           }))
@@ -27299,8 +27309,10 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     },
     async ({ query }) => {
       const started = Date.now();
+      let failed = false;
       const get = async (p) => {
         const r = await api(p);
+        if (!r.ok) failed = true;
         return r.ok ? await r.json() : {};
       };
       const q = enc(query);
@@ -27316,6 +27328,10 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
         ...(scenes.scenes ?? []).map((s) => ({ id: `scene:${s.groupId}`, title: [s.collection, s.name ?? s.groupId].filter(Boolean).join(" \xB7 "), url: link(`/api/scenes/${s.groupId}`) })),
         ...(favorites.favorites ?? []).map((f) => ({ id: `favorite:${f.id}`, title: String(f.name), url: link(`/api/favorites/${f.id}`) }))
       ];
+      if (failed && !results.length) {
+        logCall("search", 503, started, 0);
+        return text(JSON.stringify({ error: "search is unavailable \u2014 retry shortly" }), true);
+      }
       const out = JSON.stringify({ results });
       logCall("search", 200, started, out.length);
       return result(out);
@@ -27365,11 +27381,17 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
       return result(out);
     }
   );
+  const readResource = async (uri2, path2) => {
+    const res = await api(path2);
+    if (res.status === 404) throw new ResourceNotFoundError(uri2.href);
+    if (!res.ok) throw new Error(`resource unavailable (${res.status})`);
+    return { contents: [{ uri: uri2.href, mimeType: "application/json", text: fitJson(await res.text()).text }] };
+  };
   server.registerResource(
     "filters",
     "nikke://filters",
     { title: "Filter values", description: "Every element/class/burst/corporation/weapon/rarity and other filter value", mimeType: "application/json" },
-    async (uri2) => ({ contents: [{ uri: uri2.href, mimeType: "application/json", text: await (await api("/api/meta/filters")).text() }] })
+    (uri2) => readResource(uri2, "/api/meta/filters")
   );
   server.registerResource(
     "nikke",
@@ -27384,10 +27406,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
       }
     }),
     { title: "Character detail", description: "One character's profile and skills (Korean)", mimeType: "application/json" },
-    async (uri2, vars) => {
-      const res = await api(`/api/nikkes/${enc(String(vars.id))}?lang=ko&fields=${NIKKE_DEFAULT_FIELDS.join(",")}`);
-      return { contents: [{ uri: uri2.href, mimeType: "application/json", text: fitJson(await res.text()).text }] };
-    }
+    (uri2, vars) => readResource(uri2, `/api/nikkes/${enc(String(vars.id))}?lang=ko&fields=${NIKKE_DEFAULT_FIELDS.join(",")}`)
   );
   return server;
 }
@@ -28851,7 +28870,7 @@ async function createApp(storage, options = {}) {
     stageRowsNorm ??= (await getStages()).map(stageRow);
     return stageRowsNorm;
   }
-  const stageNorm = (s) => s.toLowerCase().replace(/\s/g, "");
+  const stageNorm = (s) => s.trim().toLowerCase().replace(/(^|\d)[\s:_\-·]+(?=\d|$)/g, "$1-").replace(/[\s:_·]|(?<!\d|^)-|-(?!\d|$)/g, "");
   const stageIdFromParam = async (param) => {
     if (/^\d+$/.test(param)) return Number(param);
     const nq = stageNorm(param);
@@ -29530,7 +29549,7 @@ async function createApp(storage, options = {}) {
     try {
       body = await storage.readText(path.join("scenes", `${gid}.json`));
     } catch (e) {
-      if (!isMissing(e)) throw e;
+      if (!isMissingFile(e)) throw e;
       return c.json({ error: "not found" }, 404);
     }
     const fields = fieldsOf(c);
@@ -29607,7 +29626,7 @@ async function createApp(storage, options = {}) {
         for (const [g, scene] of Object.entries(shard)) m.set(g, joinLines(scene.sp, scene.l));
         return m;
       }).catch(async (e) => {
-        if (!isMissing(e)) throw e;
+        if (!isMissingFile(e)) throw e;
         const m = /* @__PURE__ */ new Map();
         const scenes = (await getScenes()).filter((s) => (s.category ?? "etc") === cat);
         await Promise.all(
@@ -29618,7 +29637,7 @@ async function createApp(storage, options = {}) {
               for (const l of ls) if (!idx.has(l.s)) idx.set(l.s, sp.push(l.s) - 1);
               m.set(s.groupId, joinLines(sp, ls.map((l) => [idx.get(l.s), l.t])));
             }).catch((err) => {
-              if (!isMissing(err)) throw err;
+              if (!isMissingFile(err)) throw err;
             })
           )
         );
@@ -29658,7 +29677,7 @@ async function createApp(storage, options = {}) {
     const scripts = await Promise.all(
       ids.map(
         (g) => getScript(g).catch((e) => {
-          if (isMissing(e)) return [];
+          if (isMissingFile(e)) return [];
           throw e;
         })
       )
@@ -30072,8 +30091,8 @@ async function createApp(storage, options = {}) {
     }
     if (mode) list = list.filter((s) => norm(s.mode) === norm(mode));
     if (q) {
-      const nq = stageNorm(q);
-      list = list.filter((s) => stageNorm(s.name).includes(nq));
+      const nq = norm(q) && stageNorm(q);
+      list = list.filter((s) => nq && stageNorm(s.name).includes(nq));
     }
     const total = list.length;
     const pg = pageQuery(c, total);
@@ -31085,7 +31104,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "67b276b9d3b4";
+var BUILD_ID = false ? void 0 : "fa8258e3d1ba";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
