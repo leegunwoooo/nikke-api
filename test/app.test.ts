@@ -283,6 +283,22 @@ test("punctuation-only filters match literally instead of matching everything", 
   assert.equal((await json("/api/events?q=%20")).count, (await json("/api/events")).count); // blank = absent
 });
 
+test("decomposed (NFD) Hangul finds the same lines, names and families", async () => {
+  const same = async (path: string, value: string) => {
+    const [nfc, nfd] = await Promise.all(["NFC", "NFD"].map(async (form) => {
+      const { speaker: _, ...body } = await json(path + encodeURIComponent(value.normalize(form)));
+      return body;
+    }));
+    assert.ok((nfc.count ?? nfc.matchedLines) > 0, path);
+    assert.deepEqual(nfd, nfc, path);
+  };
+  await same("/api/lines?q=", "우산 가져왔어요");
+  await same("/api/lines?speaker=", "라피");
+  await same("/api/lines?family=1&speaker=", "라피");
+  await same("/api/character-voice?speaker=", "라피");
+  await same("/api/nikkes?q=", "라피");
+});
+
 test("/api/costumes/:id accepts names too (like /api/nikkes/:id)", async () => {
   const one = await json("/api/costumes/수영복");
   assert.equal(one.id, 20001);

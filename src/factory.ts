@@ -40,7 +40,9 @@ const memo = <T>(fn: () => Promise<T>) => {
     ]).catch((e) => ((p = undefined), Promise.reject(e))));
 };
 
-const norm = (s: string) => s.toLowerCase().replace(/[\s:_\-·]/g, "");
+// NFC first: text copied on macOS arrives as decomposed Hangul, which no NFC
+// name or line contains
+const norm = (s: string) => s.normalize("NFC").toLowerCase().replace(/[\s:_\-·]/g, "");
 const truthy = (v?: string) => v === "1" || v === "true";
 // partial match on any value. A query that normalizes to nothing (whitespace,
 // separators) matches no one — "".includes would otherwise match everything
@@ -52,7 +54,7 @@ const matchesAny = (values: unknown[], query: string) => {
 // event titles carry real punctuation ('A.C.P.U.! FREEZE!', 'CLAY, MORE'), so
 // title search keeps only letters/digits of any script (incl. Korean) —
 // everything else (whitespace, punctuation, symbols) is dropped on both sides
-const searchNorm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+const searchNorm = (s: string) => s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 // partial match under a normalizer. A query that normalizes to nothing ("!!!")
 // would match every value, so it is compared as typed instead

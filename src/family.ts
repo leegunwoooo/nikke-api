@@ -15,7 +15,7 @@ const SEPARATE: Record<number, string> = {
   583601: "스즈하라 사쿠라",
 };
 
-const key = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+const key = (s: string) => s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 const baseName = (name: string) => name.split(/\s*:\s*/)[0];
 
 export interface Family {
