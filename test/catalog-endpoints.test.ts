@@ -110,3 +110,13 @@ test("a failed detail read is a 503, not a cacheable character without details",
   // a character the data has no detail file for still answers with its list fields
   assert.equal((await json("/api/nikkes/2")).details, undefined);
 });
+
+test("favorites, cubes and tables answer 503 for a failed read and 404 only for missing files", async () => {
+  const { state, app: a } = await flaky(/^(favorites\/|cubes\/|tables\/)/);
+  const urls = ["/api/favorites/100", "/api/cubes/1", "/api/tables/tower_list.json", "/api/tables/tower_list.json?limit=1"];
+  for (const url of urls) assert.equal((await a.request(url)).status, 503, url);
+  state.down = false;
+  for (const url of urls) assert.equal((await a.request(url)).status, 200, url);
+  for (const url of ["/api/favorites/999", "/api/cubes/999", "/api/tables/nope.json"])
+    assert.equal((await a.request(url)).status, 404, url);
+});

@@ -2231,6 +2231,11 @@ app.get("/api/avatars/:iconId", async (c) => {
   return c.json(pickFields(avatarRow(Number(id), a), fieldsOf(c)));
 });
 
+// only a file the data doesn't have is a 404 — an id the lists hand out must
+// not look deleted because one read failed
+const readFailure = (c: Context, e: unknown) =>
+  isMissingFile(e) ? c.json({ error: "not found" }, 404) : c.json({ error: "data unavailable — retry shortly" }, 503);
+
 app.get("/api/favorites", async (c) => {
   const { q, rare, nikke } = c.req.query();
   let list = await getFavorites();
@@ -2261,8 +2266,8 @@ app.get("/api/favorites/:id", async (c) => {
   let body: string;
   try {
     body = await storage.readText(path.join("favorites", `${id}.json`));
-  } catch {
-    return c.json({ error: "not found" }, 404);
+  } catch (e) {
+    return readFailure(c, e);
   }
   const fields = fieldsOf(c);
   if (fields || wantsLang(c)) return c.json(pickFields(JSON.parse(body), fields));
@@ -2290,8 +2295,8 @@ app.get("/api/cubes/:id", async (c) => {
   let body: string;
   try {
     body = await storage.readText(path.join("cubes", `${id}.json`));
-  } catch {
-    return c.json({ error: "not found" }, 404);
+  } catch (e) {
+    return readFailure(c, e);
   }
   const fields = fieldsOf(c);
   if (fields || wantsLang(c)) return c.json(pickFields(JSON.parse(body), fields));
@@ -2332,8 +2337,8 @@ app.get("/api/tables/:file", async (c) => {
     }
     if (wantsLang(c)) return c.json(JSON.parse(body));
     return c.body(body, 200, { "Content-Type": "application/json" });
-  } catch {
-    return c.json({ error: "not found" }, 404);
+  } catch (e) {
+    return readFailure(c, e);
   }
 });
 
