@@ -135,11 +135,18 @@ test("a name two characters share offers both instead of silently picking one", 
     const body = await base.readText(rel);
     if (rel !== "characters.json") return body;
     const data = JSON.parse(body);
-    data.characters[2].name = { ...data.characters[2].name, en: "Anchor" };
+    data.characters[2].name = { ...data.characters[2].name, en: "Anchor", ja: "ラピ" };
+    data.characters[0].name.ja = "ラピ";
     return JSON.stringify(data);
   };
   const a = await createApp({ ...base, readText });
-  for (const route of ["appearances", "spine", "burst", "spine.gif", "burst.gif"]) {
+  // a gif url is an image source — it keeps redirecting to the first of them
+  for (const route of ["spine.gif", "burst.gif"]) {
+    const [byId, byName] = await Promise.all(["1", encodeURIComponent("ラピ")].map((k) => a.request(`/api/nikkes/${k}/${route}`)));
+    assert.equal(byName!.status, 302, route);
+    assert.equal(byName!.headers.get("location"), byId!.headers.get("location"), route);
+  }
+  for (const route of ["appearances", "spine", "burst"]) {
     const res = await a.request("/api/nikkes/anchor/" + route);
     assert.equal(res.status, 200, route);
     assert.deepEqual((await res.json() as any).characters.map((n: any) => n.id), [2, 3], route);

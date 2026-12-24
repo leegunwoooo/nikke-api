@@ -1656,11 +1656,18 @@ app.get("/api/nikkes/:id/spine", async (c) => {
   });
 });
 
+// gif urls sit in <img> tags, where a candidate list only breaks the picture:
+// when characters share the exact name, the first one stays the answer
+const resolveGifCharacter = (key: string) => {
+  const found = resolveCharacter(key);
+  return Array.isArray(found) && Object.values(found[0]!.name).some((n) => norm(n) === norm(key)) ? found[0] : found;
+};
+
 // Pre-rendered lobby idle gif — the bytes live on jsDelivr (nikke-api-media),
 // so this hands out a redirect rather than proxying them.
 app.get("/api/nikkes/:id/spine.gif", async (c) => {
   const key = c.req.param("id");
-  const found = resolveCharacter(key);
+  const found = resolveGifCharacter(key);
   if (Array.isArray(found)) return c.json(candidates(found));
   if (!found) return c.json({ error: "not found" }, 404);
   const skin = Number(c.req.query("skin") ?? "0");
@@ -1678,7 +1685,7 @@ app.get("/api/nikkes/:id/spine.gif", async (c) => {
 // jsDelivr (nikke-api-media/burst-gif), the API only redirects.
 app.get("/api/nikkes/:id/burst.gif", async (c) => {
   const key = c.req.param("id");
-  const found = resolveCharacter(key);
+  const found = resolveGifCharacter(key);
   if (Array.isArray(found)) return c.json(candidates(found));
   if (!found) return c.json({ error: "not found" }, 404);
   const skin = Number(c.req.query("skin") ?? "0");
