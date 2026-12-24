@@ -307,7 +307,7 @@ GET /api/nikkes?limit=20&offset=40
         "name": { "ko": "...", ... },
         "descriptionTemplate": { "ko": "{description_value_01} ... 원본 템플릿", ... },
         "descriptions": { "ko": "■ 40회 피격 시 자신에게\n[방어력 120% ▲] [10초 유지]", ... },
-        "values": [ ["1레벨 값", ...], ..., ["10레벨 값", ...] ]
+        "values": [ ["1레벨 값", ..., "10레벨 값"], ..., null ]
       }
     ],
     "statsPerLevel": {
@@ -380,7 +380,7 @@ GET /api/nikkes?limit=20&offset=40
 | `slot` | `skill1` / `skill2` / `burst` |
 | `descriptions` | **Lv10(최대 레벨) 기준 렌더링된 설명** — `{description_value_XX}` 플레이스홀더 치환 + 마크업 제거 완료 |
 | `descriptionTemplate` | 원본 템플릿 (플레이스홀더 포함) |
-| `values` | 레벨별 원본 수치 배열 (Lv1~Lv10) |
+| `values` | 원본 수치 — `[자리표시자 순서][레벨]`. `values[0]`은 `{description_value_01}`에 들어가는 Lv1~Lv10 값이며, 쓰지 않는 자리는 `null` |
 | `cooltime` | 버스트 쿨타임, 초 단위 |
 
 ### `attractiveScenarios[]` 필드
@@ -512,7 +512,7 @@ GET /api/nikkes/511/burst?lang=ko
 
 ```http
 GET /api/nikkes/라피/burst.gif          # → 302 …/burst-gif/10_0.gif
-GET /api/nikkes/라피/burst.gif?skin=1   # → 302 …/burst-gif/10_1.gif
+GET /api/nikkes/로산나/burst.gif?skin=2 # → 302 …/burst-gif/280_2.gif
 ```
 
 `scripts/render-burst-gifs.ts`가 뷰어와 같은 방식(레이어별 Skeleton·공통 타임라인)으로 렌더합니다 — 배경·메인·오버레이가 합성된 전체 컷신이며 캐릭터가 중간에 등장하는 컷신도 앞부분 배경 장면이 그대로 재생됩니다. 렌더가 없는 스킨이면 404, `skin`이 정수가 아니면 400, gif 매니페스트를 읽지 못하는 짧은 창에는 503입니다. MCP의 `api_get`으로 호출하면 `{ "redirect": "<url>" }`이 반환됩니다.
@@ -576,11 +576,11 @@ GET /api/nikkes/라피/spine.gif?skin=1&anim=action
   "rarities": ["SSR","SR","R"],
   "stageModes": ["Normal","Hard","Story"],
   "stageChapters": [0, 1, 2, ..., 50],
-  "costumeGrades": ["Special","Normal","Event"],
+  "costumeGrades": ["Event","Special","Unique"],
   "equipClasses": ["Attacker","Defender","Supporter","All"],
-  "equipRares": ["T7","T8","T9","T10"],
+  "equipRares": ["T1","T2", ..., "T10"],
   "equipSlots": ["head","body","arm","leg"],
-  "equipOptionRanks": [1, 2, 3]
+  "equipOptionRanks": [1, 2, ..., 15]
 }
 ```
 
@@ -605,7 +605,7 @@ GET /api/nikkes/라피/spine.gif?skin=1&anim=action
     "startDate": "2022-11-10T06:30:00", "endDate": "2022-11-23T19:59:59",
     "children": [{
       "id": 40001, "type": "StoryEvent", "order": 1,
-      "album": { "id": 10001, "name": "STORY", "categoryGroup": 1000 },
+      "album": { "id": 10001, "name": "STORY", "categoryGroup": null },
       "section": { "id": 1000101, "name": "이벤트 앨범", "thumbnail": "img_album_structure_toyshop" },
       "event": "event_nocallerid",
       "scenes": [{ "groupId": "event_nocallerid_prologue", "name": "소문" }]
@@ -617,6 +617,8 @@ GET /api/nikkes/라피/spine.gif?skin=1&anim=action
 ## GET /api/archives/:id
 
 아카이브 한 건을 반환합니다. `GET /api/archives/100`
+
+목록과 단건 모두 원본 파일을 일시적으로 읽지 못하면 빈 목록 대신 503을 반환합니다.
 
 ## GET /api/relics
 
@@ -651,7 +653,7 @@ GET /api/nikkes/라피/spine.gif?skin=1&anim=action
 
 ## GET /api/tables
 
-동기화된 원본 게임 테이블 JSON 파일 목록을 반환합니다 (레벨 테이블, 장비 옵션, 아카이브, 스토리 목록 등 30종).
+동기화된 원본 게임 테이블 JSON 파일 목록을 반환합니다 (레벨 테이블, 장비 옵션, 아카이브, 스토리 목록 등 37종).
 
 ```json
 { "files": ["CharacterLevelTable.json", "ItemEquipTable_ko.json", ...] }
@@ -673,7 +675,7 @@ GET /api/tables/tower_list.json?offset=0&limit=100&fields=stage_id,standard_batt
 
 ## GET /api/scenes
 
-스토리 씬 목록을 반환합니다 (한국어). 메인/이벤트/돌발 스토리 + **호감도(Attractive) 시나리오** + **애장품 스토리 21편** + **게임 데이터에 없는 스토리(`library`) 약 2000편** 포함 — 약 5300개 그룹.
+스토리 씬 목록을 반환합니다 (한국어). 메인/이벤트/돌발 스토리 + **호감도(Attractive) 시나리오** + **애장품 스토리 21편** + **게임 데이터에 없는 스토리(`library`) 약 2500편** 포함 — 약 5800개 그룹.
 
 ### 쿼리 파라미터
 
@@ -723,6 +725,8 @@ GET /api/scenes?category=main&limit=20&offset=0
 | `sourceVideo` | 대본을 옮긴 원본 영상 주소 (애장품만) |
 | `collection` | 묶음 이름, 예: `ARK RANGER` (`library`만) |
 | `libraryCategory` | `blabla`(메신저) / `lost_relics` / `event_lost_relics` / `side_stories` / `sub_quests` / `event_stories` / `special_stories` / `character_episodes` / `main_story` (`library`만) |
+| `section` | 묶음 안의 소제목, 예: `단체방` (`library` 일부) |
+| `source` | 씬을 찾은 원본 목록 — `scene_list` / `archive_list` / `scene_archive_list` / `sudden_list` (메인·이벤트·돌발만) |
 | `chapter` / `chapterStep` | 게임 챕터 번호와 챕터 안 순서 (메인만) |
 
 ## GET /api/scenes/:groupId
@@ -761,7 +765,7 @@ GET /api/scenes/d_main_01_01_s?fields=name,lines
 |------|------|
 | `lines[].speaker` | 화자 코드 (내부 식별자) |
 | `lines[].speakerName` | 화자 이름 (한국어, 내레이션 등은 코드 그대로일 수 있음) |
-| `lines[].text` | 대사 텍스트 — `window`가 `SubScenario`인 연출 마커에서는 `null`. `@UserName`은 지휘관 이름 자리표시자(전체 218줄)이며 `@UserName님`처럼 조사가 붙은 형태도 있음 |
+| `lines[].text` | 대사 텍스트 — `window`가 `SubScenario`인 연출 마커에서는 `null`. `@UserName`은 지휘관 이름 자리표시자(전체 219줄)이며 `@UserName님`처럼 조사가 붙은 형태도 있음 |
 | `lines[].window` | 말풍선 타입 (`Speech`, `Choice`, `Narration` 등) — `SubScenario`는 컷신·영상 등 서브씬 연출 마커 (대사 아님, `id`가 에셋 이름) |
 | `lines[].speakerIcon` | 화자 아이콘 이미지 URL (화자가 캐릭터로 매핑될 때 존재, NPC 포함) |
 | `lines[].voice` | 해당 대사의 한국어 보이스 mp3 URL. 보이스가 없는 씬에서는 `null` |
@@ -777,7 +781,7 @@ GET /api/scenes/d_main_01_01_s?fields=name,lines
 
 ## GET /api/events
 
-스토리 이벤트 카탈로그 — `event_*` 씬 그룹을 이벤트 단위로 묶은 목록입니다 (약 100개). groupId의 에피소드 접미사(`_01`/`_01_e`/`_prologue`/`_intermission` 등)를 제거해 이벤트 id를 만듭니다. 각 이벤트에는 `title`이 붙습니다 — 소스 데이터에 이벤트 이름이 없어 큐레이션 맵(`scripts/event-titles.json`)으로 제공합니다.
+스토리 이벤트 카탈로그 — `event_*` 씬 그룹을 이벤트 단위로 묶은 목록입니다 (약 140개). groupId의 에피소드 접미사(`_01`/`_01_e`/`_prologue`/`_intermission` 등)를 제거해 이벤트 id를 만듭니다. 각 이벤트에는 `title`이 붙습니다 — 소스 데이터에 이벤트 이름이 없어 큐레이션 맵(`scripts/event-titles.json`)으로 제공합니다.
 
 ### 쿼리 파라미터
 
@@ -887,7 +891,7 @@ GET /api/events/event_BunnyX777/script?limit=1
 
 한 줄에서 여러 번 일치해도 한 번만 셉니다. `speaker=라피&q=...`처럼 화자와 함께 문장부호만 검색할 수 있습니다. `…`와 `...`는 같습니다. `exactSpeaker=1`은 정규화한 화자 이름이 같은 줄만 찾으며 `family`보다 우선합니다. `withSpeaker=아니스`를 붙이면 아니스도 말하는 씬에서 다른 화자의 대사를 찾습니다.
 
-Spine·버스트·GIF·등장 씬 조회는 정확한 이름을 우선합니다. 부분 이름에 여러 후보가 있으면 HTTP 200과 `{count, characters}`를 반환하므로 원하는 ID로 다시 조회하세요.
+Spine·버스트·GIF·등장 씬 조회는 정확한 이름을 우선합니다. 부분 이름에 여러 후보가 있거나 이름이 같은 캐릭터가 둘 이상이면(`사쿠라`, `Rei`) HTTP 200과 `{count, characters}`를 반환하므로 원하는 ID로 다시 조회하세요. 단, GIF 주소는 이미지로 바로 쓰이므로 이름이 완전히 같으면 첫 캐릭터로 연결합니다.
 
 모든 씬(메인·이벤트·돌발·호감도·애장품·`library`)의 대사를 검색합니다. `q`와 `speaker` 중 하나는 필요하고, 둘 다 공백·구분자뿐이면 400입니다. `limit`이 없으면 50건씩 돌려주고 `count`는 전체 일치 수입니다. 처음 호출할 때 대본 전체를 한 번 읽어 메모리에 올립니다.
 
@@ -943,7 +947,7 @@ Spine·버스트·GIF·등장 씬 조회는 정확한 이름을 우선합니다.
 메인 챕터 사이에 이벤트·사이드 스토리·호감도 스토리를 끼워 넣은 감상 순서입니다. 순서와 필수/선택 구분은 아카라이브 니케 채널에서 쓰이는 커뮤니티 가이드([ssissun.github.io/nikke-storyline](https://ssissun.github.io/nikke-storyline/))를 따르고, 다른 가이드와 배치가 갈리는 곳은 `note`에 적었습니다. 큐레이션 데이터는 [`src/story-route.ts`](src/story-route.ts)에 있습니다.
 
 - 챕터 번호는 게임 기준(0부터)입니다. 씬은 게임의 씬 목록으로 챕터에 연결합니다. `d_main_NN`은 대체로 NN챕터이지만, 0·1챕터는 모두 `d_main_01_*`이고 24·26·28챕터의 후일담 일부는 다음 챕터에 속합니다. 메인 씬의 `chapter`·`chapterStep`이 그 결과입니다.
-- 항목 하나가 여러 이벤트 id를 묶을 수 있습니다 (예: `OVER ZONE` → `event_overzone1`, `event_overzone2`).
+- 항목 하나가 여러 이벤트 id를 묶을 수 있습니다 (예: `OVER ZONE` → 프롤로그 `event_overzone`, `event_overzone1`, `event_overzone2`).
 - `inData: false`인 항목은 이 API에 대본이 없습니다 (사이드 스토리, 아카이브에 없는 최신 이벤트).
 - `unplaced`는 가이드가 배치하지 않은 이벤트(주로 시즌 이벤트)입니다.
 - 게임 데이터에 없던 이벤트·사이드 스토리는 `library`에 같은 제목이 있으면 `ids`에 그 이벤트(`lib_*`)가 들어가고 `inData: true`입니다. 게임 데이터에 일부만 있는 이벤트(`LAST KINGDOM`)는 양쪽 id가 함께 들어갑니다.
@@ -956,7 +960,7 @@ Spine·버스트·GIF·등장 씬 조회는 정확한 이름을 우선합니다.
   "count": 87,
   "entries": [
     { "step": 0, "kind": "main", "key": "chapter:0", "chapter": 0, "title": "메인 0챕터", "required": true, "scenes": 12, "firstScene": "d_main_01_01_e", "inData": true },
-    { "step": 21, "kind": "event", "key": "event_overzone1", "ids": ["event_overzone1", "event_overzone2"], "title": "OVER ZONE", "required": true, "episodes": 27, "inData": true, "note": "0.5주년. ..." }
+    { "step": 21, "kind": "event", "key": "event_overzone", "ids": ["event_overzone", "event_overzone1", "event_overzone2"], "title": "OVER ZONE", "required": true, "episodes": 28, "inData": true, "note": "0.5주년. ..." }
   ],
   "unplaced": [{ "id": "event_BunnyX777", "title": "BUNNY X 777", "episodes": 15 }]
 }
@@ -978,7 +982,7 @@ Spine·버스트·GIF·등장 씬 조회는 정확한 이름을 우선합니다.
 
 ## GET /api/stages
 
-캠페인 스테이지 목록을 반환합니다 (약 4,400개 — 메인 Normal/Hard + Story 스테이지).
+캠페인 스테이지 목록을 반환합니다 (약 4,600개 — 메인 Normal/Hard + Story 스테이지).
 
 ### 쿼리 파라미터
 
@@ -1160,14 +1164,14 @@ GET /api/codes
 
 ## GET /api/costumes
 
-코스튬 목록을 반환합니다 (costume_map 기준 — 182종). 각 항목에 소유 니케 정보와 이미지가 붙습니다.
+코스튬 목록을 반환합니다 (costume_map 기준 — 191종). 각 항목에 소유 니케 정보와 이미지가 붙습니다.
 
 ### 쿼리 파라미터
 
 | 파라미터 | 설명 | 예시 |
 |----------|------|------|
 | `q` | 코스튬 이름 부분 일치 (전 언어) | `?q=ocean` |
-| `grade` | 등급 필터 | `Special` / `Event` / `Normal` 등 |
+| `grade` | 등급 필터 | `Special` / `Event` / `Unique` |
 | `nikke` | 소유 니케 필터 — 이름 부분 일치 또는 id/resourceId | `?nikke=라피`, `?nikke=80` |
 | `limit` | 반환 개수 제한 (최대 500) | `?limit=50` |
 | `page` | 페이지 번호 (1부터, `offset` 대신 사용 — page와 offset 동시 지정 시 page 우선) | `?page=2` |
@@ -1182,7 +1186,7 @@ GET /api/costumes?grade=Special&limit=20
 
 ```json
 {
-  "count": 182,
+  "count": 191,
   "offset": 0,
   "costumes": [
     {
@@ -1218,7 +1222,7 @@ GET /api/costumes?grade=Special&limit=20
 
 ```
 GET /api/costumes/10012
-GET /api/costumes/수영복
+GET /api/costumes/오션리페어
 GET /api/costumes/10012?lang=ko
 ```
 
@@ -1265,7 +1269,7 @@ GET /api/costumes/10012?lang=ko
 
 | 필드 | 설명 |
 |------|------|
-| `stats` | 장비 기본 스탯 (`Atk`/`Hp`/`Def` 등, 없으면 `null`) |
+| `stats` | 장비 기본 스탯 (`Atk`/`Hp`/`Defence`, 없으면 `null`) |
 | `optionSlots` | 옵션 슬롯별 부여 확률 — `success`는 0~1 (1=100%). 커스텀 모듈로 1슬롯은 100%, 2슬롯 50%, 3슬롯 30% |
 | `costs` | 재련 비용 — `open`(슬롯 개방), `change`(옵션 변경), `lock`(옵션 잠금) 커스텀 모듈 수 |
 | `description` | 장비 플레이버 텍스트 (ko/en/ja) |
@@ -1303,7 +1307,7 @@ GET /api/equips/options/7000501?lang=ko
 
 ## GET /api/avatars
 
-프로필 아바타 아이콘 목록을 반환합니다 (character_avatar_map 기준 — 388종). 유저 프로필의 `profile.icon.iconId`를 여기서 해석할 수 있습니다.
+프로필 아바타 아이콘 목록을 반환합니다 (character_avatar_map 기준 — 403종). 유저 프로필의 `profile.icon.iconId`를 여기서 해석할 수 있습니다.
 
 ### 쿼리 파라미터
 
@@ -1316,7 +1320,7 @@ GET /api/equips/options/7000501?lang=ko
 
 ```json
 {
-  "count": 388,
+  "count": 403,
   "offset": 0,
   "avatars": [
     {
@@ -1413,12 +1417,12 @@ GET /api/avatars/50100
 | `stats[]` | 레벨별 스탯 — `level`, `atk`, `def`, `hp`, `power`, `grade`, `collectionSkillLevel`(컬렉션 스킬 레벨), `itemSkillLevel`(소장품 스킬 레벨) |
 | `skills[].kind` | `collection` = 수집 효과 스킬, `item` = 소장품 전용 스킬 (`slot`/`unlocksAt` = 강화 단계 — SSR 전용품 1·2·3단계에서 각각 해금) |
 | `skills[].descriptions` | 최대 레벨 기준 렌더링된 설명 (언어별) |
-| `skills[].descriptionTemplate` / `skills[].values` | 원본 템플릿 + 레벨별 수치 배열 |
+| `skills[].descriptionTemplate` / `skills[].values` | 원본 템플릿 + 수치 (`[자리표시자 순서][레벨]`, 쓰지 않는 자리는 `null`) |
 | `skills[].infoLabel` | 연계 스킬 종류 표기 (예: "버스트 스킬", "스킬2") |
 
 ## GET /api/cubes
 
-하모니 큐브 목록을 반환합니다 — 17종 (전부 SSR).
+하모니 큐브 목록을 반환합니다 — 18종 (전부 SSR).
 
 | 파라미터 | 설명 | 예시 |
 |----------|------|------|
@@ -1456,11 +1460,11 @@ GET /api/avatars/50100
   "skills": [
     {
       "id": 40091,
-      "maxLevel": 7,
+      "maxLevel": 3,
       "icon": "https://...",
       "name": { "ko": "퀵 리로드 HC", ... },
       "descriptionTemplate": { "ko": "...{description_value_01}% ...", ... },
-      "descriptions": { "ko": "■ 전투 시작 시\n[재장전 속도 11.25% ▲]", ... },
+      "descriptions": { "ko": "■ 전투 시작 시\n[재장전 속도 29.69% ▲]", ... },
       "values": [ ... ]
     }
   ]
@@ -1470,7 +1474,7 @@ GET /api/avatars/50100
 | 필드 | 설명 |
 |------|------|
 | `stats[]` | 큐브 레벨별 스탯 — `atk`, `def`, `hp`, `power`, `skillLevels` (스킬 그룹별 레벨) |
-| `skills[]` | 큐브 스킬 — `descriptions`는 최대 레벨 기준 렌더링, `values`는 레벨별 수치 |
+| `skills[]` | 큐브 스킬 — `maxLevel`은 큐브 최대 레벨에서 도달하는 스킬 레벨, `descriptions`는 그 레벨 기준 렌더링, `values`는 수치 (`[자리표시자 순서][레벨]`, 쓰지 않는 자리는 `null`, 원본은 `maxLevel`보다 많은 10레벨까지 수록) |
 
 ## GET /api/user
 
@@ -1508,8 +1512,8 @@ GET /api/user/<blablaid>                          # 경로로도 가능
     "nikkeCount": 111,
     "costumeCount": 6,
     "campaign": {
-      "normal": { "stageId": 6040043, "chapter": 41, "mode": "Normal", "stage": "40-35 STAGE" },
-      "hard":   { "stageId": 7019014, "chapter": 20, "mode": "Hard", "stage": "19-14 STAGE" },
+      "normal": { "stageId": 6040043, "chapter": 40, "mode": "Normal", "stage": "40-35 STAGE" },
+      "hard":   { "stageId": 7019014, "chapter": 19, "mode": "Hard", "stage": "19-14 STAGE" },
       "easy":   { "stageId": 8048043, "...": "..." }
     },
     "towers": { "tribe": 289, "tetra": 168, "elysion": 168, "missilis": 146, "pilgrim": 111 },
@@ -1806,7 +1810,7 @@ Content-Type: application/json
 {"url": "https://www.blablalink.com/user?openid=<base64>"}
 ```
 
-응답: `{"key": "u_…", "url": "https://nikke-api.pages.dev/mcp/u_…"}` — 링크가 실제 프로필로 해석되는지 서버가 한 번 조회해 검증한 뒤 발급합니다. 등록 정보만 저장되며 게임 토큰은 받지 않습니다(조회는 서버 계정으로 수행). 본문에는 `url` 또는 `blablaid`(base64 공유 ID 또는 숫자 ID)를 넣습니다. 본문은 최대 4,096바이트(초과 시 413), 각 입력 문자열은 최대 1,024자(JS UTF-16 기준, 초과 시 400)입니다. 등록과 개인 커넥터 연결은 각각 접속 IP별 분당 60회 제한을 적용합니다(초과 시 429). Rate Limit 서비스에 연결할 수 없으면 503을 반환합니다. 발급 URL과 MCP/llms.txt 안내 링크는 배포 시 설정한 공개 HTTPS 주소(`PUBLIC_ORIGIN`, 기본 `https://nikke-api.pages.dev`)를 사용합니다.
+응답: `{"key": "u_…", "url": "https://nikke-api.pages.dev/mcp/u/u_…"}` — 링크가 실제 프로필로 해석되는지 서버가 한 번 조회해 검증한 뒤 발급합니다. 등록 정보만 저장되며 게임 토큰은 받지 않습니다(조회는 서버 계정으로 수행). 본문에는 `url` 또는 `blablaid`(base64 공유 ID 또는 숫자 ID)를 넣습니다. 본문은 최대 4,096바이트(초과 시 413), 각 입력 문자열은 최대 1,024자(JS UTF-16 기준, 초과 시 400)입니다. 등록과 개인 커넥터 연결은 각각 접속 IP별 분당 60회 제한을 적용합니다(초과 시 429). Rate Limit 서비스에 연결할 수 없으면 503을 반환합니다. 발급 URL과 MCP/llms.txt 안내 링크는 배포 시 설정한 공개 HTTPS 주소(`PUBLIC_ORIGIN`, 기본 `https://nikke-api.pages.dev`)를 사용합니다.
 
 ## 운영자 엔드포인트 `/admin/token`
 
@@ -1819,11 +1823,11 @@ Content-Type: application/json
 
 ## 이격 연결
 
-데이터에는 이격(같은 캐릭터의 다른 버전)과 원본을 잇는 필드가 없어서, 모든 언어에서 지키는 이름 규칙 `<원본> : <수식어>`(예: `라피 : 레드 후드`, `Rapi: Red Hood`)로 묶습니다. 규칙에서 벗어나는 경우는 [`src/family.ts`](src/family.ts)의 표에 둡니다 (현재 `모더니아` → `마리안`).
+데이터에는 이격(같은 캐릭터의 다른 버전)과 원본을 잇는 필드가 없어서, 모든 언어에서 지키는 이름 규칙 `<원본> : <수식어>`(예: `라피 : 레드 후드`, `Rapi: Red Hood`)로 묶습니다. 규칙에서 벗어나는 경우는 [`src/family.ts`](src/family.ts)의 표에 둡니다 (현재 `모더니아` → `마리안`, 이름이 같은 다른 캐릭터인 WILLE의 `사쿠라`(583601) 분리).
 
 - `/api/nikkes/:id` 상세에 `family`(`base`, `members[]`)가 붙습니다.
 - `/api/nikkes`·`/api/scenes`·`/api/lines`는 `family=1`일 때 이 묶음으로 검색합니다. 기본 동작은 그대로입니다.
-- `레드 후드`처럼 이름이 비슷해도 별개 캐릭터는 묶지 않습니다.
+- `레드 후드`처럼 이름이 비슷해도 별개 캐릭터는 묶지 않습니다. 다만 대본에는 화자 이름만 있어서, 이름이 같은 두 `사쿠라`의 등장 씬과 대사 검색은 구분되지 않습니다.
 
 ## 공통: 필드 선택 `?fields=`
 
@@ -1845,7 +1849,7 @@ Content-Type: application/json
 
 ```
 GET /api/nikkes?fields=id,name.ko,element
-GET /api/nikkes/라피?fields=id,details.skills
+GET /api/nikkes/201001?fields=id,details.skills
 GET /api/scenes/d_ex_armory_01?fields=groupId,lines
 GET /api/cubes?fields=id,name.ko
 GET /api/user/<blablaid>/nikke/라피?fields=character,level,equipment
@@ -1893,4 +1897,5 @@ GET /api/favorites/200101?lang=en
 |------|------|------|
 | 리소스 없음 | 404 | `{"error": "not found"}` |
 | 없는 경로 (라우트 미스매치) | 404 | `{"error": "not found"}` — 모든 404는 JSON |
+| 데이터 파일 일시 읽기 실패 (`/api/nikkes/:id`·`/api/costumes/:id`의 상세 데이터, `/api/favorites/:id`, `/api/cubes/:id`, `/api/tables/:file`, `/api/archives`) | 503 | `{"error": "character detail unavailable — retry shortly"}` 등 — 일부만 담은 200이나 404 대신 반환하며 캐시되지 않음 |
 | 잘못된 파일명/파라미터 | 400 | `{"error": "invalid file"}` / `{"error": "path required"}` |

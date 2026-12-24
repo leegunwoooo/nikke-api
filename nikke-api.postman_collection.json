@@ -501,6 +501,7 @@
           "name": "니케 등장 씬",
           "request": {
             "method": "GET",
+            "description": "이름이 같은 캐릭터가 둘 이상이면(사쿠라, Rei) {count, characters} 후보 목록 — 원하는 ID로 다시 조회",
             "url": {
               "raw": "{{baseUrl}}/api/nikkes/라피/appearances?limit=20",
               "host": [
@@ -612,6 +613,40 @@
             }
           },
           "response": []
+        },
+        {
+          "name": "버스트 컷신 리소스",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/nikkes/라피/burst",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "nikkes",
+                "라피",
+                "burst"
+              ],
+              "query": [
+                {
+                  "key": "lang",
+                  "value": "ko",
+                  "description": "다국어 필드 평탄화",
+                  "disabled": true
+                },
+                {
+                  "key": "fields",
+                  "value": "id,burstCutscene.gif",
+                  "description": "응답 필드 선택",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "기본 외형과 코스튬별 컷신 리소스·뷰어·GIF 링크. 미수록이면 burstCutscene: null"
+          }
         }
       ]
     },
@@ -716,7 +751,7 @@
                   "key": "q",
                   "value": "",
                   "disabled": true,
-                  "description": "이벤트 id 부분 일치"
+                  "description": "이벤트 id·제목 부분 일치"
                 },
                 {
                   "key": "limit",
@@ -806,12 +841,6 @@
                   "key": "category",
                   "value": "",
                   "description": "main|event|sudden|attractive|favorite|library",
-                  "disabled": true
-                },
-                {
-                  "key": "nikke",
-                  "value": "",
-                  "description": "해당 니케가 나오는 씬으로 제한",
                   "disabled": true
                 },
                 {
@@ -989,6 +1018,62 @@
           "request": {
             "method": "GET",
             "url": "{{baseUrl}}/api/lines?speaker=라피&withSpeaker=아니스&exactSpeaker=1&maxChapter=10"
+          }
+        },
+        {
+          "name": "기록실 목록",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/archives?limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "archives"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "type",
+                  "value": "StoryEvent",
+                  "description": "event_system_type 필터",
+                  "disabled": true
+                },
+                {
+                  "key": "lang",
+                  "value": "ko",
+                  "description": "ko(기본)·en·ja·zh-TW",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "인게임 기록실 앨범 계층. 이벤트 기간과 씬 목록 포함"
+          }
+        },
+        {
+          "name": "기록실 상세",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/archives/100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "archives",
+                "100"
+              ],
+              "query": []
+            },
+            "description": "기록실 항목 하나"
           }
         },
         {
@@ -1208,7 +1293,7 @@
                   "key": "grade",
                   "value": "",
                   "disabled": true,
-                  "description": "Special|Event|Normal 등"
+                  "description": "Special|Event|Unique"
                 },
                 {
                   "key": "nikke",
@@ -1316,7 +1401,7 @@
                   "key": "slot",
                   "value": "",
                   "disabled": true,
-                  "description": "head|arm|leg"
+                  "description": "head|body|arm|leg"
                 },
                 {
                   "key": "limit",
@@ -1894,6 +1979,51 @@
                 }
               ]
             }
+          }
+        },
+        {
+          "name": "보유 니케 여러 명 상세",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/user/{{blablaid}}/nikke-builds?names=라피,앵커",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "user",
+                "{{blablaid}}",
+                "nikke-builds"
+              ],
+              "query": [
+                {
+                  "key": "names",
+                  "value": "라피,앵커",
+                  "description": "쉼표로 구분한 이름이나 id, 최대 50개. all과 함께 쓸 수 없음"
+                },
+                {
+                  "key": "all",
+                  "value": "1",
+                  "description": "보유 전원을 전투력순으로 조회",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "50",
+                  "description": "최대 500",
+                  "disabled": true
+                },
+                {
+                  "key": "offset",
+                  "value": "0",
+                  "description": "시작 위치",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "여러 니케의 상세를 한 번에 조회. 찾지 못한 이름은 notFound, 후보가 여럿이면 ambiguous"
           }
         },
         {

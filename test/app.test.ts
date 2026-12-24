@@ -278,6 +278,67 @@ test("/api/story/next: done takes titles that contain commas", async () => {
   assert.ok((await titles("NEW SWORD,NEW YEAR")).includes("NEW YEAR, NEW SWORD"));
 });
 
+test("/api/story/next: the story just finished is not missed", async () => {
+  const next = (qs: string) => json(`/api/story/next?${qs}`);
+  assert.deepEqual((await next("after=ARK RANGER&done=0")).missed, []);
+  // still reported once the reader is past it, and nothing precedes the start
+  assert.deepEqual((await next("after=PROJECT MATIS&done=0")).missed.map((e: any) => e.title), ["ARK RANGER"]);
+  assert.deepEqual((await next("chapter=-1&done=0")).missed, []);
+});
+
+test("/api/story/route: OVER ZONE starts with its prologue event", async () => {
+  const event = (id: string) => ({ id, title: id, episodes: 1, totalLines: 1, scenes: [`${id}_01`] });
+  const ids = ["event_overzone", "event_overzone1", "event_overzone2"];
+  const story = await appWith({ "events.json": ids.map(event) });
+  const route = (await (await story.request("/api/story/route")).json()) as any;
+  const entry = route.entries.find((e: any) => e.title === "OVER ZONE");
+  assert.deepEqual([entry.ids, entry.episodes, route.unplaced], [ids, 3, []]);
+  // the part ids still name the entry
+  assert.equal((await story.request("/api/story/next?after=event_overzone1")).status, 200);
+});
+
+test("punctuation-only filters match literally instead of matching everything", async () => {
+  assert.deepEqual((await json("/api/events?q=!")).events.map((e: any) => e.id), ["event_freezeacpu"]);
+  assert.equal((await json("/api/events?q=%23%23")).count, 0);
+  assert.equal((await json("/api/scenes?q=::")).count, 0);
+  assert.equal((await json("/api/scenes?nikke=--")).count, 0);
+  assert.equal((await json("/api/scenes?q=_")).count, (await json("/api/scenes")).count); // every groupId has one
+  assert.equal((await json("/api/events?q=%20")).count, (await json("/api/events")).count); // blank = absent
+});
+
+test("decomposed (NFD) Hangul finds the same lines, names and families", async () => {
+  const same = async (path: string, value: string) => {
+    const [nfc, nfd] = await Promise.all(["NFC", "NFD"].map(async (form) => {
+      const { speaker: _, ...body } = await json(path + encodeURIComponent(value.normalize(form)));
+      return body;
+    }));
+    assert.ok((nfc.count ?? nfc.matchedLines) > 0, path);
+    assert.deepEqual(nfd, nfc, path);
+  };
+  await same("/api/lines?q=", "우산 가져왔어요");
+  await same("/api/lines?speaker=", "라피");
+  await same("/api/lines?family=1&speaker=", "라피");
+  await same("/api/character-voice?speaker=", "라피");
+  await same("/api/nikkes?q=", "라피");
+});
+
+test("a failed line shard read is an error, not an empty result cached for good", async () => {
+  const files: Record<string, unknown> = { "lines/event.json": new Error("lines/event.json: HTTP 503") };
+  for (const rel of ["event_firstaffection_01", "event_firstaffection_02"])
+    files[`scenes/${rel}.json`] = new Error("HTTP 503");
+  const flaky = await appWith(files);
+  const urls = ["/api/lines?q=우산 가져왔어요", "/api/lines?category=event&q=우산 가져왔어요"];
+  for (const url of urls) assert.equal((await flaky.request(url)).status, 500, url);
+  for (const rel of Object.keys(files)) delete files[rel];
+  for (const url of urls) assert.equal(((await (await flaky.request(url)).json()) as any).count, 1, url);
+});
+
+test("a scene that fails to load is a 500, not a 404", async () => {
+  const flaky = await appWith({ "scenes/d_main_01_01.json": new Error("scenes/d_main_01_01.json: HTTP 503") });
+  assert.equal((await flaky.request("/api/scenes/d_main_01_01")).status, 500);
+  assert.equal((await flaky.request("/api/scenes/nope")).status, 404);
+});
+
 test("/api/costumes/:id accepts names too (like /api/nikkes/:id)", async () => {
   const one = await json("/api/costumes/수영복");
   assert.equal(one.id, 20001);

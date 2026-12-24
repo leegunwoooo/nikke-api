@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { createApp } from "../src/factory.js";
@@ -65,4 +66,96 @@ test("error statuses the routes send are documented", async () => {
   for (const status of ["400", "404", "409", "502", "503"])
     for (const url of ["/api/user/{blablaid}/nikke", "/api/user/{blablaid}/nikke-builds", "/api/user/{blablaid}/nikke/{nameOrId}"])
       assert.ok(spec.paths[url].get.responses[status], `${url} ${status}`);
+});
+
+// lists properties a response carries that its schema never mentions, and type mismatches
+const typeOf = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "array" : Number.isInteger(v) ? "integer" : typeof v);
+function mismatches(schema: any, value: any, at = "$"): string[] {
+  const variants = schema.oneOf ?? schema.anyOf;
+  if (variants) {
+    const results = variants.map((s: any) => mismatches(s, value, at));
+    return results.sort((a: string[], b: string[]) => a.length - b.length)[0];
+  }
+  const type = typeOf(value);
+  const allowed = schema.type === undefined ? [] : [schema.type].flat();
+  if (allowed.length && !allowed.includes(type) && !(type === "integer" && allowed.includes("number"))) return [`${at}: ${type}`];
+  if (type === "array") return value.flatMap((v: unknown, i: number) => mismatches(schema.items ?? {}, v, `${at}[${i}]`));
+  if (type !== "object" || !schema.properties) return [];
+  return [
+    ...(schema.required ?? []).filter((k: string) => !(k in value)).map((k: string) => `${at}.${k}: missing`),
+    ...Object.entries(value).flatMap(([k, v]) =>
+      schema.properties[k] ? mismatches(schema.properties[k], v, `${at}.${k}`) : [`${at}.${k}: undocumented`]),
+  ];
+}
+const schemaOf = (url: string) => spec.paths[url].get.responses["200"].content["application/json"].schema;
+
+test("burst responses match their documented schema", async () => {
+  for (const url of ["/api/nikkes/1/burst", "/api/nikkes/1/burst?lang=en", "/api/nikkes/anch/burst"]) {
+    const body = await (await app.request(url)).json();
+    assert.deepEqual(mismatches(schemaOf("/api/nikkes/{id}/burst"), body), [], url);
+  }
+  const [detail] = schemaOf("/api/nikkes/{id}/burst").oneOf;
+  const { burstsById } = await import("../src/burst.js");
+  for (const burst of burstsById.values()) assert.deepEqual(mismatches(detail.properties.burstCutscene, burst), [], burst.id);
+});
+
+test("owned nikke responses match their documented schema", async t => {
+  const env = { BLA_OPEN_ID: process.env.BLA_OPEN_ID, BLA_TOKEN: process.env.BLA_TOKEN };
+  Object.assign(process.env, { BLA_OPEN_ID: "test-openid", BLA_TOKEN: "test-token" });
+  t.after(() => {
+    for (const [k, v] of Object.entries(env)) v === undefined ? delete process.env[k] : (process.env[k] = v);
+  });
+  const costume = (await (await app.request("/api/nikkes/1")).json() as any).costumes[0].id;
+  const detail = {
+    costume_tid: costume, favorite_item_tid: 100, favorite_item_lv: 1, harmony_cube_tid: 1, arena_harmony_cube_tid: 999,
+    head_equip_tid: 3110101, head_equip_option1_id: 7000501, torso_equip_tid: 1, torso_equip_option1_id: 9,
+  };
+  t.mock.method(globalThis, "fetch", async (input: any, init?: any) => {
+    const url = String(input?.url ?? input);
+    if (url.endsWith("/api/user/Login")) return new Response('{"code":0}', { headers: { "set-cookie": "game_token=t; Path=/" } });
+    if (url.includes("GetUserCharacterDetails")) {
+      const { name_codes } = JSON.parse(init.body);
+      return Response.json({ code: 0, data: {
+        character_details: name_codes.map((name_code: number) => ({ name_code, ...detail })),
+        state_effects: [{ id: 9, function_details: [{ function_value: 1050, function_value_type: "Percent" }] }],
+      } });
+    }
+    return Response.json({ code: 0, data: { characters: [3001, 3003, 5016].map(name_code => ({ name_code, lv: 1 })) } });
+  });
+  for (const lang of ["", "&lang=ko"]) {
+    const list = "/api/user/{blablaid}/nikke", one = list + "/{nameOrId}", builds = "/api/user/{blablaid}/nikke-builds";
+    const names = encodeURIComponent("라피,앵커,앵,없는이름"), anchor = encodeURIComponent("앵커");
+    for (const [template, url] of [
+      [list, "/api/user/12345/nikke?area=83"],
+      [one, "/api/user/12345/nikke/1?area=83"],
+      [one, `/api/user/12345/nikke/${anchor}?area=83`],
+      [one, `/api/user/12345/nikke/${anchor}?area=83&exact=1`],
+      [builds, `/api/user/12345/nikke-builds?area=83&names=${names}`],
+    ]) {
+      const res = await app.request(url + lang);
+      assert.equal(res.status, 200, url);
+      assert.deepEqual(mismatches(schemaOf(template), await res.json()), [], url + lang);
+    }
+  }
+});
+
+test("Postman requests use routes and query parameters the spec documents", () => {
+  const { item } = JSON.parse(readFileSync(new URL("../nikke-api.postman_collection.json", import.meta.url), "utf8"));
+  const requests: any[] = [];
+  const walk = (items: any[]) => items.forEach(i => (i.item ? walk(i.item) : requests.push(i.request)));
+  walk(item);
+  const routes = operations.map(({ url, op }) => ({ url, op, match: new RegExp("^" + url.replace(/\{\w+\}/g, "[^/]+") + "$"), depth: (url.match(/\{/g) ?? []).length }))
+    .sort((a, b) => a.depth - b.depth);
+  const used = new Set<string>();
+  for (const { url } of requests) {
+    const [pathname, search] = String(url.raw ?? url).replace("{{baseUrl}}", "").split("?");
+    if (!pathname.startsWith("/api/")) continue;
+    const route = routes.find(r => r.match.test(pathname));
+    if (!route && /^\/api\/user\/(\{\{blablaid\}\}|nikke\b)/.test(pathname)) continue; // aliases described in API.md
+    assert.ok(route, pathname);
+    used.add(route.url);
+    const keys = [...new URLSearchParams(search).keys(), ...(url.query ?? []).map((q: any) => q.key)];
+    for (const key of keys) assert.ok(query(route.op).includes(key), `${pathname} ?${key}`);
+  }
+  assert.deepEqual(operations.map(o => o.url).filter(url => !used.has(url)), []);
 });

@@ -24,7 +24,7 @@ import { llmsTxt, mcpGuide, type ToolInfo } from "./llms.js";
 import { buildOpenapi } from "./openapi.js";
 import { favLevelBase } from "./favorite-level.js";
 import type { BurstCutscene, Nikke } from "./types.js";
-import type { Storage } from "./storage.js";
+import { isMissingFile, type Storage } from "./storage.js";
 
 // share one in-flight load across concurrent callers; failures evict
 // themselves so a transient error never becomes a permanent cache entry
@@ -40,7 +40,9 @@ const memo = <T>(fn: () => Promise<T>) => {
     ]).catch((e) => ((p = undefined), Promise.reject(e))));
 };
 
-const norm = (s: string) => s.toLowerCase().replace(/[\s:_\-·]/g, "");
+// NFC first: text copied on macOS arrives as decomposed Hangul, which no NFC
+// name or line contains
+const norm = (s: string) => s.normalize("NFC").toLowerCase().replace(/[\s:_\-·]/g, "");
 const truthy = (v?: string) => v === "1" || v === "true";
 // partial match on any value. A query that normalizes to nothing (whitespace,
 // separators) matches no one — "".includes would otherwise match everything
@@ -52,7 +54,14 @@ const matchesAny = (values: unknown[], query: string) => {
 // event titles carry real punctuation ('A.C.P.U.! FREEZE!', 'CLAY, MORE'), so
 // title search keeps only letters/digits of any script (incl. Korean) —
 // everything else (whitespace, punctuation, symbols) is dropped on both sides
-const searchNorm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+const searchNorm = (s: string) => s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+// partial match under a normalizer. A query that normalizes to nothing ("!!!")
+// would match every value, so it is compared as typed instead
+const partial = (q: string, by: (s: string) => string) => {
+  const nq = by(q), raw = q.trim();
+  return (v: string) => (nq ? by(v).includes(nq) : v.includes(raw));
+};
 
 // ?page=N (1-based) or ?offset=N paging — page wins when both are given.
 // page without limit defaults to a 50-item page size; the 500 cap applies
@@ -150,20 +159,28 @@ for (const n of characters) {
 const families = buildFamilies(characters);
 const detailCache = new Map<number, Promise<unknown>>();
 
-async function getDetail(id: number): Promise<unknown | null> {
+// null when the data has no detail file; a failed read rejects, so a response
+// that is about the detail never goes out (and gets edge-cached) without it
+async function readDetail(id: number): Promise<unknown | null> {
   let p = detailCache.get(id);
   if (!p) {
     p = storage
       .readText(path.join("details", `${id}.json`))
       .then((raw) => JSON.parse(raw) as unknown)
-      .catch(() => (detailCache.delete(id), null));
+      .catch((e) => {
+        detailCache.delete(id);
+        if (isMissingFile(e)) return null;
+        throw e;
+      });
     detailCache.set(id, p);
   }
   return p;
 }
+const getDetail = (id: number) => readDetail(id).catch(() => null);
+const DETAIL_DOWN = { error: "character detail unavailable — retry shortly" };
 
 async function withDetail(n: Nikke): Promise<unknown> {
-  const details = await getDetail(n.id);
+  const details = await readDetail(n.id);
   return details ? { ...withBurstVoices(n, details as { voices?: DetailVoice[] }), details } : n;
 }
 
@@ -277,7 +294,7 @@ const burstFields = (burst: object | null, m: GifManifest, resourceId: number, s
 // every burstCutscene a character-shaped object would serialize gets its gif —
 // keeps /api/nikkes and /api/nikkes/:id consistent with the /burst route
 const wantsBurstGif = (fields: string[] | undefined) =>
-  !fields || fields.some((f) => f === "burstCutscene" || f === "burstViewerUrl" || f === "costumes" || f.startsWith("costumes."));
+  !fields || fields.some((f) => f === "burstCutscene" || f.startsWith("burstCutscene.") || f === "burstViewerUrl" || f === "costumes" || f.startsWith("costumes."));
 const withBurstGifs = <T extends { burstCutscene?: any; costumes?: any[] }>(
   o: T, m: GifManifest, resourceId: number,
 ): T => ({
@@ -293,6 +310,14 @@ const withBurstGifs = <T extends { burstCutscene?: any; costumes?: any[] }>(
     : {}),
 });
 
+// costume rows are standalone here, so the owner comes from the costume tid
+const withCostumeGifs = async <T extends { id: number; burstCutscene?: any }>(rows: T[], fields: string[] | undefined) => {
+  const m = wantsBurstGif(fields) ? await getBurstGifManifest().catch(() => null) : null;
+  return !m ? rows : rows.map((row) => {
+    const owner = costumeOwner.get(row.id);
+    return owner ? { ...row, ...burstFields(row.burstCutscene ?? null, m, owner.nikke.resourceId, owner.costume.skinIndex) } : row;
+  });
+};
 
 // --- profile normalization helpers ---
 let nameCodeMap: Record<string, number> | null = null;
@@ -646,10 +671,11 @@ function resolveCharacter(key: string): Nikke | Nikke[] | undefined {
   if (hits.length === 0) return undefined;
 
   const nq = norm(key);
-  const exact = hits.find((n) =>
+  const exact = hits.filter((n) =>
     Object.values(n.name).some((name) => norm(name) === nq)
   );
-  if (exact) return exact;
+  // different characters can share a name ("사쿠라", "Rei") — offer them all
+  if (exact.length) return exact.length === 1 ? exact[0] : exact;
 
   return hits.length === 1 ? hits[0] : hits;
 }
@@ -1031,7 +1057,8 @@ app.get("/api/nikkes/:id", async (c) => {
   // started up front so the manifest and detail reads overlap
   const bgmP = wantsBurstGif(fields) ? getBurstGifManifest().catch(() => null) : Promise.resolve(null);
   const one = async (n: Nikke) => {
-    const [d, bgm] = await Promise.all([needDetail ? (withDetail(n) as Promise<object>) : (n as object), bgmP]);
+    const [d, bgm] = await Promise.all([needDetail ? (withDetail(n) as Promise<object>).catch(() => null) : (n as object), bgmP]);
+    if (!d) return c.json(DETAIL_DOWN, 503);
     const out = bgm ? withBurstGifs(d as { burstCutscene?: any; costumes?: any[] }, bgm, n.resourceId) : d;
     return c.json(pickFields({ ...out, family: families.view(families.of(n)) }, fields));
   };
@@ -1091,12 +1118,12 @@ app.get("/api/scenes", async (c) => {
     const names = new Set(families.names(fam).map(norm));
     list = list.filter((s) => s.nikke != null && names.has(norm(s.nikke)));
   } else if (nikke) {
-    const nn = norm(nikke);
-    list = list.filter((s) => s.nikke != null && norm(s.nikke).includes(nn));
+    const hit = partial(nikke, norm);
+    list = list.filter((s) => s.nikke != null && hit(s.nikke));
   }
   if (q) {
-    const nq = norm(q);
-    list = list.filter((s) => [s.groupId, s.name, s.collection, s.libraryCategory].some((v) => norm(v ?? "").includes(nq)));
+    const hit = partial(q, norm);
+    list = list.filter((s) => [s.groupId, s.name, s.collection, s.libraryCategory].some((v) => hit(v ?? "")));
   }
   const total = list.length;
   const pg = pageQuery(c, total);
@@ -1136,10 +1163,8 @@ app.get("/api/events", async (c) => {
   const { q } = c.req.query();
   let list = [...(await eventGroups()).values()];
   if (q) {
-    const nq = searchNorm(q);
-    list = list.filter(
-      (e) => searchNorm(e.id).includes(nq) || searchNorm(e.title).includes(nq),
-    );
+    const hit = partial(q, searchNorm);
+    list = list.filter((e) => hit(e.id) || hit(e.title));
   }
   const total = list.length;
   const pg = pageQuery(c, total);
@@ -1179,6 +1204,7 @@ app.get("/api/events/:id", async (c) => {
   );
 });
 
+
 app.get("/api/scenes/:groupId", async (c) => {
   const gid = c.req.param("groupId");
   if (!/^[\w-]+$/.test(gid)) return c.json({ error: "invalid groupId" }, 400);
@@ -1191,7 +1217,8 @@ app.get("/api/scenes/:groupId", async (c) => {
   let body: string;
   try {
     body = await storage.readText(path.join("scenes", `${gid}.json`));
-  } catch {
+  } catch (e) {
+    if (!isMissingFile(e)) throw e;
     return c.json({ error: "not found" }, 404);
   }
   const fields = fieldsOf(c);
@@ -1292,7 +1319,10 @@ const getShard = (cat: string): Promise<Map<string, SceneLines>> => {
         for (const [g, scene] of Object.entries(shard)) m.set(g, joinLines(scene.sp, scene.l));
         return m;
       })
-      .catch(async () => {
+      .catch(async (e) => {
+        // a failed read is not a missing shard: falling through would cache a
+        // partial corpus and answer searches with too few lines
+        if (!isMissingFile(e)) throw e;
         // dists predating lines/ shards — read that category's scene files
         // directly (slower, same result). Re-dedupe speaker strings like
         // the shard format so speaker checks stay index-based
@@ -1307,11 +1337,14 @@ const getShard = (cat: string): Promise<Map<string, SceneLines>> => {
                 for (const l of ls) if (!idx.has(l.s)) idx.set(l.s, sp.push(l.s) - 1);
                 m.set(s.groupId, joinLines(sp, ls.map((l) => [idx.get(l.s)!, l.t])));
               })
-              .catch(() => {}),
+              .catch((err) => {
+                if (!isMissingFile(err)) throw err;
+              }),
           ),
         );
         return m;
-      });
+      })
+      .catch((e) => (shardCache.delete(cat), Promise.reject(e)));
     shardCache.set(cat, p);
   }
   return p;
@@ -1326,7 +1359,7 @@ const getScripts = (category?: string): Promise<Map<string, SceneLines>> =>
         const all = new Map<string, SceneLines>();
         for (const m of maps) for (const [g, s] of m) all.set(g, s);
         return all;
-      }));
+      }).catch((e) => ((mergedLines = undefined), Promise.reject(e))));
 
 // scene → story event, for labelling hits
 const eventOfScene = memo(async () => {
@@ -1360,7 +1393,7 @@ app.get("/api/events/:id/script", async (c) => {
   const scripts = await Promise.all(
     ids.map((g) =>
       getScript(g).catch((e) => {
-        if (/HTTP 404|not found|ENOENT/.test(String(e?.message ?? e))) return [] as ScriptLine[];
+        if (isMissingFile(e)) return [] as ScriptLine[];
         throw e;
       }),
     ),
@@ -1623,11 +1656,18 @@ app.get("/api/nikkes/:id/spine", async (c) => {
   });
 });
 
+// gif urls sit in <img> tags, where a candidate list only breaks the picture:
+// when characters share the exact name, the first one stays the answer
+const resolveGifCharacter = (key: string) => {
+  const found = resolveCharacter(key);
+  return Array.isArray(found) && Object.values(found[0]!.name).some((n) => norm(n) === norm(key)) ? found[0] : found;
+};
+
 // Pre-rendered lobby idle gif — the bytes live on jsDelivr (nikke-api-media),
 // so this hands out a redirect rather than proxying them.
 app.get("/api/nikkes/:id/spine.gif", async (c) => {
   const key = c.req.param("id");
-  const found = resolveCharacter(key);
+  const found = resolveGifCharacter(key);
   if (Array.isArray(found)) return c.json(candidates(found));
   if (!found) return c.json({ error: "not found" }, 404);
   const skin = Number(c.req.query("skin") ?? "0");
@@ -1645,7 +1685,7 @@ app.get("/api/nikkes/:id/spine.gif", async (c) => {
 // jsDelivr (nikke-api-media/burst-gif), the API only redirects.
 app.get("/api/nikkes/:id/burst.gif", async (c) => {
   const key = c.req.param("id");
-  const found = resolveCharacter(key);
+  const found = resolveGifCharacter(key);
   if (Array.isArray(found)) return c.json(candidates(found));
   if (!found) return c.json({ error: "not found" }, 404);
   const skin = Number(c.req.query("skin") ?? "0");
@@ -1821,7 +1861,7 @@ app.get("/api/story/next", async (c) => {
   const isDone = (e: Entry) => names(e).some((n) => done.has(n)) || spells(e.title) || spells(e.key);
   const next = entries.slice(pos + 1).filter((e) => !isDone(e) && (!requiredOnly || e.required)).slice(0, limit);
   // only meaningful when the reader says what they've read
-  const missed = done.size ? entries.slice(0, pos + 1).filter((e) => e.kind !== "main" && e.required && e.inData && !isDone(e)) : [];
+  const missed = done.size ? entries.slice(0, Math.max(pos, 0)).filter((e) => e.kind !== "main" && e.required && e.inData && !isDone(e)) : [];
   return c.json({ position: pos >= 0 ? entries[pos] : null, next, missed, sources: ROUTE_SOURCES });
 });
 
@@ -1993,20 +2033,21 @@ app.get("/api/costumes", async (c) => {
   const total = list.length;
   const pg = pageQuery(c, total);
   if ("error" in pg) return c.json({ error: pg.error }, 400);
+  const fields = fieldsOf(c);
   return c.json({
     count: total,
     offset: pg.off,
     ...(pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {}),
-    costumes: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c)),
+    costumes: pickFields(await withCostumeGifs(list.slice(pg.off, pg.off + pg.lim), fields), fields),
   });
 });
 
 // single-costume rows carry that costume's own voice set — voice lines
 // tagged costumeIndex == the costume's skinIndex, from the owner's detail
 // file. Costumes without unique lines get voices: [].
-const costumeWithVoices = async (tid: number, row: object) => {
+const costumeWithVoices = async <T extends object>(tid: number, row: T) => {
   const owner = costumeOwner.get(tid);
-  const detail = owner ? ((await getDetail(owner.nikke.id)) as { voices?: DetailVoice[] } | null) : null;
+  const detail = owner ? ((await readDetail(owner.nikke.id)) as { voices?: DetailVoice[] } | null) : null;
   const voices = (detail?.voices ?? []).filter((v) => v.costumeIndex === owner?.costume.skinIndex);
   const burst = (row as { burstCutscene?: BurstCutscene | null }).burstCutscene;
   const own = burstVoiceFor(detail?.voices, owner?.costume.skinIndex ?? 0);
@@ -2019,21 +2060,24 @@ app.get("/api/costumes/:id", async (c) => {
   const id = c.req.param("id");
   const fields = fieldsOf(c);
   const scenes = await getScenes();
+  const one = async (row: ReturnType<typeof costumeRow>) => {
+    // only these come from the owner's detail file; other fields don't wait on it
+    const needDetail = !fields || fields.some((f) => /^(voices|burstCutscene)(\.|$)/.test(f));
+    const full = needDetail ? await costumeWithVoices(row.id, row).catch(() => null) : row;
+    return full ? c.json(pickFields((await withCostumeGifs([full], fields))[0], fields)) : c.json(DETAIL_DOWN, 503);
+  };
   // numeric: costume tid lookup; otherwise name match like /api/nikkes/:id
   if (/^\d+$/.test(id)) {
     const co = (await getCostumeMap())[id];
     if (!co) return c.json({ error: "not found" }, 404);
-    return c.json(pickFields(await costumeWithVoices(Number(id), costumeRow(Number(id), co, scenes)), fields));
+    return one(costumeRow(Number(id), co, scenes));
   }
   const hits = matchName(
     Object.entries(await getCostumeMap()).map(([tid, co]) => costumeRow(Number(tid), co, scenes)),
     id,
   );
-  if (hits.length === 1) {
-    const row = hits[0] as { id: number };
-    return c.json(pickFields(await costumeWithVoices(row.id, row), fields));
-  }
-  if (hits.length > 1) return c.json({ count: hits.length, costumes: pickFields(hits, fields) });
+  if (hits.length === 1) return one(hits[0]);
+  if (hits.length > 1) return c.json({ count: hits.length, costumes: pickFields(await withCostumeGifs(hits, fields), fields) });
   return c.json({ error: "not found" }, 404);
 });
 
@@ -2225,6 +2269,11 @@ app.get("/api/avatars/:iconId", async (c) => {
   return c.json(pickFields(avatarRow(Number(id), a), fieldsOf(c)));
 });
 
+// only a file the data doesn't have is a 404 — an id the lists hand out must
+// not look deleted because one read failed
+const readFailure = (c: Context, e: unknown) =>
+  isMissingFile(e) ? c.json({ error: "not found" }, 404) : c.json({ error: "data unavailable — retry shortly" }, 503);
+
 app.get("/api/favorites", async (c) => {
   const { q, rare, nikke } = c.req.query();
   let list = await getFavorites();
@@ -2255,8 +2304,8 @@ app.get("/api/favorites/:id", async (c) => {
   let body: string;
   try {
     body = await storage.readText(path.join("favorites", `${id}.json`));
-  } catch {
-    return c.json({ error: "not found" }, 404);
+  } catch (e) {
+    return readFailure(c, e);
   }
   const fields = fieldsOf(c);
   if (fields || wantsLang(c)) return c.json(pickFields(JSON.parse(body), fields));
@@ -2284,8 +2333,8 @@ app.get("/api/cubes/:id", async (c) => {
   let body: string;
   try {
     body = await storage.readText(path.join("cubes", `${id}.json`));
-  } catch {
-    return c.json({ error: "not found" }, 404);
+  } catch (e) {
+    return readFailure(c, e);
   }
   const fields = fieldsOf(c);
   if (fields || wantsLang(c)) return c.json(pickFields(JSON.parse(body), fields));
@@ -2326,8 +2375,8 @@ app.get("/api/tables/:file", async (c) => {
     }
     if (wantsLang(c)) return c.json(JSON.parse(body));
     return c.body(body, 200, { "Content-Type": "application/json" });
-  } catch {
-    return c.json({ error: "not found" }, 404);
+  } catch (e) {
+    return readFailure(c, e);
   }
 });
 
@@ -2345,13 +2394,18 @@ type ArchiveSection = {
   uiPrefab: string | null;
 };
 const archiveCache = new Map<string, Promise<unknown[]>>();
+const emptyIfMissing = (e: unknown) => {
+  if (isMissingFile(e)) return [];
+  throw e;
+};
 const getArchives = (lang: string) => {
   let p = archiveCache.get(lang);
   if (!p) {
     p = (async () => {
       const [archives, sceneArchives] = await Promise.all([
-        storage.readText(path.join("tables", `archive_list_${lang}.json`)).then(JSON.parse).catch(() => []),
-        storage.readText(path.join("tables", `scene_archive_list_${lang}.json`)).then(JSON.parse).catch(() => []),
+        // a locale the data doesn't ship is empty; a failed read is not
+        storage.readText(path.join("tables", `archive_list_${lang}.json`)).then(JSON.parse).catch(emptyIfMissing),
+        storage.readText(path.join("tables", `scene_archive_list_${lang}.json`)).then(JSON.parse).catch(emptyIfMissing),
       ]);
       const dateById = new Map<number, { start: string | null; end: string | null }>();
       const dateByEvent = new Map<number, { start: string | null; end: string | null }>();
@@ -2415,7 +2469,7 @@ const getArchives = (lang: string) => {
           }),
         };
       });
-    })();
+    })().catch((e) => (archiveCache.delete(lang), Promise.reject(e)));
     archiveCache.set(lang, p);
   }
   return p;
@@ -2424,7 +2478,8 @@ const getArchives = (lang: string) => {
 app.get("/api/archives", async (c) => {
   const lang = c.req.query("lang") ?? "ko";
   if (!LOCALES.has(lang)) return c.json({ error: "invalid lang" }, 400);
-  let list = await getArchives(lang);
+  let list = await getArchives(lang).catch(() => null);
+  if (!list) return c.json({ error: "archives unavailable — retry shortly" }, 503);
   const type = c.req.query("type");
   if (type) list = list.filter((a: any) => a.type && norm(a.type) === norm(type));
   const total = list.length;
@@ -2443,7 +2498,9 @@ app.get("/api/archives/:id", async (c) => {
   if (!LOCALES.has(lang)) return c.json({ error: "invalid lang" }, 400);
   const id = c.req.param("id");
   if (!/^\d+$/.test(id)) return c.json({ error: "invalid id" }, 400);
-  const a = (await getArchives(lang)).find((x: any) => x.id === Number(id));
+  const list = await getArchives(lang).catch(() => null);
+  if (!list) return c.json({ error: "archives unavailable — retry shortly" }, 503);
+  const a = list.find((x: any) => x.id === Number(id));
   if (!a) return c.json({ error: "not found" }, 404);
   return c.json(pickFields(a, fieldsOf(c)));
 });

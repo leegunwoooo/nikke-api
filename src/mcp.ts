@@ -1,5 +1,5 @@
 import { catalogRoutes } from "./catalog.js";
-import { createMcpHandler, McpServer, ResourceTemplate } from "@modelcontextprotocol/server";
+import { createMcpHandler, McpServer, ResourceNotFoundError, ResourceTemplate } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import { SCENE_CATEGORIES } from "./scene-categories.js";
 
@@ -18,6 +18,9 @@ const MAX_CHARS = 60_000;
 // under a model's context budget — the other tools can't continue, so a
 // lower cap would lose data instead
 const EVENT_PAGE_CHARS = 20_000;
+// two details with statsPerLevel, which compare_nikkes promises to fit, are
+// ~65,000 characters — under MAX_CHARS the second one was dropped
+const COMPARE_CHARS = 70_000;
 // full builds overflow MAX_CHARS past roughly 35 nikkes — no point paying for
 // more details upstream than one page can return
 const BUILDS_PAGE = 50;
@@ -107,6 +110,7 @@ const NIKKE_EXTRA = {
   teammateList: "details.teammateList",
   costumes: "costumes",
   images: "images",
+  icons: "icons,skillIcons",
   spine: "spine",
   burstCutscene: "burstCutscene,burstViewerUrl",
   // pseudo-include — no extra API field, it only keeps the raw per-skill
@@ -182,20 +186,25 @@ export function fitJson(body: string, max = MAX_CHARS, rawRows?: number[]): { te
     };
   }
   const items = obj[key] as unknown[];
-  const offset = typeof obj.offset === "number" ? obj.offset : 0;
+  // paged routes always echo their offset; without one there is no next page to
+  // ask for (name candidates, compare_nikkes, stage lineups)
+  const pageable = typeof obj.offset === "number";
+  const offset = pageable ? (obj.offset as number) : 0;
   // The lean scene view can hide cutscene rows. Continue at the first omitted raw row.
   const resume = (n: number) => offset + (key === "lines" ? rawRows?.[n] ?? n : n);
   const render = (n: number) =>
     JSON.stringify({
       ...obj,
       [key]: items.slice(0, n),
-      ...(key === "lines" && typeof obj.count === "number" ? { nextOffset: resume(n) } : {}),
+      ...(key === "lines" && pageable ? { nextOffset: resume(n) } : {}),
       truncated: {
         field: key,
         returned: n,
         omitted: items.length - n,
-        ...(typeof obj.count === "number" ? { nextOffset: resume(n) } : {}),
-        hint: "response was too large — page with offset/limit or request fewer fields",
+        ...(pageable ? { nextOffset: resume(n) } : {}),
+        hint: pageable
+          ? "response was too large — page with offset/limit or request fewer fields"
+          : "response was too large — narrow the query or request fewer fields",
       },
     });
   // largest item count that still fits
@@ -452,7 +461,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         include: z
           .array(z.enum(Object.keys(NIKKE_EXTRA) as [keyof typeof NIKKE_EXTRA]))
           .optional()
-          .describe("Extra sections added to the default: statsPerLevel (~30KB), voices (~80KB, voice lines incl. costumeIndex), shot (weapon mechanics — damage/charge/rate-of-fire/burst-gauge units), statEnhance (limit-break & core bonus), skillCosts (per-level skill/burst upgrade materials — manuals, code manual; ~4KB), teammateList, costumes, images, spine (Spine asset URLs for stand/aim/cover), burstCutscene (base burst visual assets and viewer link; use get_nikke_burst for costumes too), skillLevels (raw skill icon/descriptionTemplate/values)"),
+          .describe("Extra sections added to the default: statsPerLevel (~30KB), voices (~80KB, voice lines incl. costumeIndex), shot (weapon mechanics — damage/charge/rate-of-fire/burst-gauge units), statEnhance (limit-break & core bonus), skillCosts (per-level skill/burst upgrade materials — manuals, code manual; ~4KB), teammateList, costumes, images, icons (grade/class/element and skill icon URLs), spine (Spine asset URLs for stand/aim/cover), burstCutscene (base burst visual assets and viewer link; use get_nikke_burst for costumes too), skillLevels (raw skill icon/descriptionTemplate/values)"),
         lang: LANG,
       }),
       annotations: READ_ONLY,
@@ -782,7 +791,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
           return shape(d);
         }),
       );
-      const out = fitJson(JSON.stringify({ count: rows.length, nikkes: rows }));
+      const out = fitJson(JSON.stringify({ count: rows.length, nikkes: rows }), COMPARE_CHARS);
       logCall("compare_nikkes", 200, started, out.text.length);
       return result(out.text, out.isError);
     },
@@ -855,13 +864,18 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       // list paths return the whole table without a limit — a bare
       // /api/stages is ~60k chars, so apply paging defaults when the
       // caller didn't set any (detail/meta/cdn paths are exempt)
-      if (/^\/api\/(stages(?!\/[^/]*\/)|costumes|equips|cubes|avatars)\/?$/.test(u.pathname) || u.pathname === "/api/equips/options") {
+      if (/^\/api\/(stages|costumes|equips|cubes|avatars)\/?$/.test(u.pathname) || u.pathname === "/api/equips/options") {
         if (!u.searchParams.has("limit")) u.searchParams.set("limit", "20");
         if (!u.searchParams.has("lang")) u.searchParams.set("lang", "ko");
       }
       // raw tables are whole files — default to paged reads too
-      if (/^\/api\/tables\/.+/.test(u.pathname) && !u.searchParams.has("limit"))
+      if (/^\/api\/tables\/.+/.test(u.pathname) && !u.searchParams.has("limit")) {
+        const whole = u.pathname + u.search;
         u.searchParams.set("limit", "100");
+        const page = await call(api, "api_get", u.pathname + u.search);
+        // favorite_rare_map.json is an object — it has no rows to page
+        return "isError" in page && page.content[0].text.includes("not a list table") ? call(api, "api_get", whole) : page;
+      }
       return call(api, "api_get", u.pathname + u.search);
     },
   );
@@ -888,13 +902,14 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
     {
       title: "List a player's NIKKEs",
       description:
-        "Characters a player owns with level, combat power, limit break (grade) and core, sorted by combat power (highest first) — enough for names and power rankings. Filters work like search_nikkes. Use get_user_nikke for one character's full build, get_user_nikke_builds for several, get_user_roster to cover every server. Live and rate limited.",
+        "Characters a player owns with level, combat power, limit break (grade) and core, sorted by combat power (highest first) — enough for names and power rankings. Filters work like search_nikkes. A full roster can take more than one page — continue from truncated.nextOffset. Use get_user_nikke for one character's full build, get_user_nikke_builds for several, get_user_roster to cover every server. Live and rate limited.",
       inputSchema: z.object({
         blablaid: BLABLAID.optional(),
         area: AREA,
         name: z.string().optional().describe("Name substring, any language"),
         ...FILTERS,
         fields: z.string().optional().describe("Comma-separated dot paths kept per entry, e.g. 'character.name,level'"),
+        offset: OFFSET,
         lang: LANG,
       }),
       annotations: LIVE,
@@ -918,6 +933,8 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
           fields: a.fields,
           lang: a.lang,
         })}`,
+        // the route has no paging, so a roster past MAX_CHARS is cut here
+        (d) => ({ ...d, offset: Number(a.offset ?? 0), nikkes: (d.nikkes ?? []).slice(Number(a.offset ?? 0)) }),
       );
     }),
   );
@@ -1044,7 +1061,8 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
           clearedAt: e.clearedAt,
           squad: (e.squad ?? []).map((s: any) => ({
             slot: s.slot,
-            name: s.character?.name,
+            // a character newer than the data resolves to {id} only
+            ...(s.character?.name ? { name: s.character.name } : { id: s.character?.id }),
             level: s.level,
             combat: s.combat,
           })),
@@ -1085,8 +1103,10 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
     },
     async ({ query }) => {
       const started = Date.now();
+      let failed = false;
       const get = async (p: string) => {
         const r = await api(p);
+        if (!r.ok) failed = true;
         return r.ok ? ((await r.json()) as any) : {};
       };
       const q = enc(query);
@@ -1102,6 +1122,10 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         ...(scenes.scenes ?? []).map((s: any) => ({ id: `scene:${s.groupId}`, title: [s.collection, s.name ?? s.groupId].filter(Boolean).join(" · "), url: link(`/api/scenes/${s.groupId}`) })),
         ...(favorites.favorites ?? []).map((f: any) => ({ id: `favorite:${f.id}`, title: String(f.name), url: link(`/api/favorites/${f.id}`) })),
       ];
+      if (failed && !results.length) {
+        logCall("search", 503, started, 0);
+        return text(JSON.stringify({ error: "search is unavailable — retry shortly" }), true);
+      }
       const out = JSON.stringify({ results });
       logCall("search", 200, started, out.length);
       return result(out);
@@ -1153,13 +1177,22 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
     },
   );
 
+  // a failed read must be a protocol error — an {"error"} body returned as
+  // contents would be attached to the chat as if it were the document
+  const readResource = async (uri: URL, path: string) => {
+    const res = await api(path);
+    if (res.status === 404) throw new ResourceNotFoundError(uri.href);
+    if (!res.ok) throw new Error(`resource unavailable (${res.status})`);
+    return { contents: [{ uri: uri.href, mimeType: "application/json", text: fitJson(await res.text()).text }] };
+  };
+
   // resources: the filter vocabulary and per-character docs, for clients that
   // attach context instead of calling tools (Claude's @-mentions)
   server.registerResource(
     "filters",
     "nikke://filters",
     { title: "Filter values", description: "Every element/class/burst/corporation/weapon/rarity and other filter value", mimeType: "application/json" },
-    async (uri) => ({ contents: [{ uri: uri.href, mimeType: "application/json", text: await (await api("/api/meta/filters")).text() }] }),
+    (uri) => readResource(uri, "/api/meta/filters"),
   );
 
   server.registerResource(
@@ -1175,10 +1208,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       },
     }),
     { title: "Character detail", description: "One character's profile and skills (Korean)", mimeType: "application/json" },
-    async (uri, vars) => {
-      const res = await api(`/api/nikkes/${enc(String(vars.id))}?lang=ko&fields=${NIKKE_DEFAULT_FIELDS.join(",")}`);
-      return { contents: [{ uri: uri.href, mimeType: "application/json", text: fitJson(await res.text()).text }] };
-    },
+    (uri, vars) => readResource(uri, `/api/nikkes/${enc(String(vars.id))}?lang=ko&fields=${NIKKE_DEFAULT_FIELDS.join(",")}`),
   );
 
   return server;

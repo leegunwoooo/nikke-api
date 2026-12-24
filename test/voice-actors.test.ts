@@ -17,3 +17,8 @@ test("voice tracks remain separate, source spellings match and role IDs accumula
     assert.deepEqual(filterActors(all, query, "ja")[0].characterIds, [201001, 201601]);
   assert.equal(filterActors(all, "石川", "ko").length, 0);
 });
+
+test("decomposed (NFD) Hangul finds the same voice actor", () => {
+  const actors: VoiceActor[] = [{ id: "ko-김하나", voiceLang: "ko", name: { ko: "김하나" }, characterIds: [1] }];
+  assert.equal(filterActors(actors, "김하나".normalize("NFD")).length, 1);
+});

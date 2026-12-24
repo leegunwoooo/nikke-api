@@ -10,6 +10,10 @@ export interface Storage {
   list(dir: string): Promise<string[]>;
 }
 
+/** the file doesn't exist, as opposed to a read that failed and may work on retry */
+export const isMissingFile = (e: unknown) =>
+  (e as { code?: string } | null)?.code === "ENOENT" || (e instanceof Error && /: HTTP 404$/.test(e.message));
+
 export function fsStorage(root: string): Storage {
   return {
     async readText(rel) {

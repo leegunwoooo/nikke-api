@@ -89,6 +89,8 @@ test("burst gif links attach to burstCutscene and redirect by skin", async () =>
   // none rendered for 10_1, so it is simply omitted
   const bySkin = Object.fromEntries((r.costumes ?? []).map((c: any) => [c.skinIndex, c]));
   if (bySkin[1]?.burstCutscene) assert.equal(bySkin[1].burstCutscene.gif, undefined);
+  // asking for the gif alone still loads the manifest
+  assert.deepEqual(await json("/api/nikkes/1?fields=id,burstCutscene.gif"), { id: 1, burstCutscene: { gif: r.burstCutscene.gif } });
   const redir = await get("/api/nikkes/rapi/burst.gif");
   assert.equal(redir.status, 302);
   assert.equal(redir.headers.get("location"), `${BURST_GIF_BASE}/10_0.gif`);

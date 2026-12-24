@@ -17,6 +17,12 @@ on:
 permissions:
   contents: write # data-latest 릴리즈 artifact 업로드용
 
+# two runs at once would both start from the same previous release, and the later
+# upload would drop the snapshot and catalog history the other one had added
+concurrency:
+  group: refresh-data
+  cancel-in-progress: false
+
 jobs:
   redeploy:
     runs-on: ubuntu-latest

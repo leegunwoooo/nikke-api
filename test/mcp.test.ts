@@ -796,3 +796,140 @@ test("next_story takes read titles that contain a comma", async () => {
   assert.deepEqual(await titles(["event_newyearnewsword", "SECOND AFFECTION"]), ["FIRST AFFECTION", "킬로 호감도 스토리"]);
   assert.deepEqual(await titles(["NEW YEAR, NEW SWORD, SECOND AFFECTION"]), ["FIRST AFFECTION", "킬로 호감도 스토리"]);
 });
+
+// run fn against a logged-in lookup account whose upstream answers come from `reply`
+const withUpstream = async (reply: (url: string, body: any) => unknown, fn: () => Promise<void>) => {
+  resetUserRateLimit();
+  resetBlaSession();
+  resetTargetAreaMemo();
+  const orig = globalThis.fetch;
+  const env = { ...process.env };
+  process.env.BLA_OPEN_ID ??= "test-openid";
+  process.env.BLA_TOKEN ??= "test-token";
+  globalThis.fetch = (async (input: any, init?: any) => {
+    const url = String(input?.url ?? input);
+    if (url.endsWith("/api/user/Login"))
+      return new Response(JSON.stringify({ code: 0 }), { headers: { "set-cookie": "game_token=t; Path=/" } });
+    if (url.includes("GetUserGamePlayerInfo")) return Response.json({ code: 0, data: { area_id: 83 } });
+    if (url.includes("GetUserProfileBasicInfo")) return basicInfoStub(init);
+    return Response.json(reply(url, init?.body ? JSON.parse(init.body) : {}) ?? { code: -1, msg: "unmocked" });
+  }) as typeof fetch;
+  try {
+    await fn();
+  } finally {
+    globalThis.fetch = orig;
+    process.env = env;
+    resetUserRateLimit();
+  }
+};
+
+test("get_user_nikkes reaches every owned nikke past the size cap", async () => {
+  const characters = Array.from({ length: 1000 }, (_, i) => ({ name_code: 9000 + i, lv: 1, combat: i }));
+  await withUpstream((url) => (url.includes("GetUserCharacters") ? { code: 0, data: { characters } } : undefined), async () => {
+    const seen: number[] = [];
+    let offset: number | undefined = 0;
+    for (let page = 0; offset !== undefined && page < 5; page++) {
+      const r: any = (await tool("get_user_nikkes", { blablaid: "12345", offset })).json;
+      assert.equal(r.count, 1000);
+      seen.push(...r.nikkes.map((n: any) => n.character.nameCode));
+      offset = r.truncated?.nextOffset;
+    }
+    assert.deepEqual(seen, characters.map((c) => c.name_code).reverse()); // strongest first, none twice
+  });
+});
+
+test("truncated offers nextOffset only for responses that can be paged", () => {
+  const rows = Array.from({ length: 50 }, (_, i) => ({ i, pad: "x".repeat(100) }));
+  // a list of name candidates or compared characters takes no offset
+  const fixed = JSON.parse(fitJson(JSON.stringify({ count: 50, characters: rows }), 2_000).text);
+  assert.ok(fixed.truncated.omitted > 0);
+  assert.equal(fixed.truncated.nextOffset, undefined);
+  assert.doesNotMatch(fixed.truncated.hint, /offset/);
+  const paged = JSON.parse(fitJson(JSON.stringify({ count: 50, offset: 0, characters: rows }), 2_000).text);
+  assert.equal(paged.truncated.nextOffset, paged.truncated.returned);
+});
+
+// an app over the fixtures with some files replaced (null = the read fails)
+const appWith = async (files: Record<string, unknown>) => {
+  const { createApp } = await import("../src/factory.js");
+  const { fsStorage } = await import("../src/storage.js");
+  const base = fsStorage(path.join(import.meta.dirname, "fixtures/dist"));
+  const readText = async (rel: string) => {
+    if (!(rel in files)) return base.readText(rel);
+    if (files[rel] === null) throw new Error("HTTP 503");
+    return JSON.stringify(files[rel]);
+  };
+  const hosted = await createApp({ ...base, readText, readJson: async <T>(rel: string) => JSON.parse(await readText(rel)) as T });
+  return async (method: string, params: unknown) => {
+    const res = await hosted.request("/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    });
+    return JSON.parse((await res.text()).split("\n").find((l) => l.startsWith("data: "))!.slice(6));
+  };
+};
+
+test("compare_nikkes fits two characters with statsPerLevel", async () => {
+  // the largest real detail with statsPerLevel is ~32,400 characters
+  const detail = { skills: [], statsPerLevel: { attack: "9".repeat(31_800) } };
+  const call = await appWith({ "details/1.json": detail, "details/2.json": detail });
+  const { result } = await call("tools/call", { name: "compare_nikkes", arguments: { nikkes: ["1", "2"], include: ["statsPerLevel"] } });
+  const j = JSON.parse(result.content[0].text);
+  assert.deepEqual(j.nikkes.map((n: any) => n.id), [1, 2]);
+  assert.equal(j.truncated, undefined);
+});
+
+test("api_get reads tables that are objects, not lists", async () => {
+  const table = { R: [100101], SSR: [200101] };
+  const call = await appWith({ "tables/favorite_rare_map.json": table });
+  const get = async (p: string) => (await call("tools/call", { name: "api_get", arguments: { path: p } })).result;
+  const r = await get("/api/tables/favorite_rare_map.json");
+  assert.notEqual(r.isError, true);
+  assert.deepEqual(JSON.parse(r.content[0].text), table);
+  // paging asked for by the caller is still an error, and so is a missing table
+  assert.equal((await get("/api/tables/favorite_rare_map.json?limit=5")).isError, true);
+  assert.equal((await get("/api/tables/nope.json")).isError, true);
+});
+
+test("reading a resource that fails is an error, not a document", async () => {
+  const missing = await rpc("resources/read", { uri: "nikke://nikke/999999" });
+  assert.equal(missing.result, undefined);
+  assert.equal(missing.error.code, -32602);
+  assert.match(missing.error.message, /not found/i);
+  const call = await appWith({ "costume_map.json": null });
+  assert.ok((await call("resources/read", { uri: "nikke://filters" })).error);
+});
+
+test("get_stage_lineups still identifies a character missing from the data", async () => {
+  const squad = [{ slot: 1, tid: 1, lv: 200, combat: 8000 }, { slot: 2, tid: 999901, lv: 1, combat: 5 }];
+  await withUpstream((url) => (url.includes("GetMainQuestClearRankList") ? { code: 0, data: { list: [{ rank: 1, squad }] } } : undefined), async () => {
+    const d = (await tool("get_stage_lineups", { stageId: 6000001 })).json;
+    assert.deepEqual(d.lineups[0].squad, [
+      { slot: 1, name: "라피", level: 200, combat: 8000 },
+      { slot: 2, id: 999901, level: 1, combat: 5 },
+    ]);
+  });
+});
+
+test("search doesn't report a failed lookup as no results", async () => {
+  const call = await appWith({ "scenes.json": null });
+  const search = async (query: string) => (await call("tools/call", { name: "search", arguments: { query } })).result;
+  const failed = await search("d_main_01_01"); // only the scene index could match this
+  assert.equal(failed.isError, true);
+  assert.match(failed.content[0].text, /retry/);
+  // hits from the lists that did load are still worth returning
+  assert.equal((await search("라피")).structuredContent.results[0].id, "nikke:1");
+  // a query nothing matches is a normal empty result
+  assert.deepEqual((await tool("search", { query: "없는검색어" })).json, { results: [] });
+});
+
+test("get_nikke include reaches every section of the REST detail", async () => {
+  const include = (await rpc("tools/list")).result.tools.find((t: any) => t.name === "get_nikke").inputSchema.properties.include.items.enum;
+  const icons = { grade: "g.webp" }, skillIcons = { skill1: "s.webp" };
+  const { characters, ...rest } = await (await app.request("/api/nikkes")).json() as any;
+  const call = await appWith({ "characters.json": { ...rest, syncedAt: "t", characters: [{ ...characters[0], icons, skillIcons }] } });
+  const { result } = await call("tools/call", { name: "get_nikke", arguments: { nameOrId: "1", include } });
+  const j = JSON.parse(result.content[0].text);
+  assert.deepEqual([j.icons, j.skillIcons], [icons, skillIcons]);
+});

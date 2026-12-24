@@ -22,6 +22,11 @@ on:
 permissions:
   contents: read
 
+# without this, two quick pushes deploy in parallel and the older one can finish last
+concurrency:
+  group: worker-deploy
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest

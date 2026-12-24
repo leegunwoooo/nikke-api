@@ -11,3 +11,19 @@ export function mainChaptersFromList(list: any[]) {
   }
   return out;
 }
+
+// Scene ids in the order each archive list has them, which is the game's album order.
+// Ids alone don't give it: an intermission plays between episodes (usually after 03),
+// and event_ce006 alternates between its parts 2 and 3.
+export function albumOrder(listBodies: string[]) {
+  const lists = listBodies.map((body) => {
+    const order = new Map<string, number>();
+    for (const m of body.matchAll(/"scenario_group_id"\s*:\s*"([^"]+)"/g)) if (!order.has(m[1])) order.set(m[1], order.size);
+    return order;
+  });
+  // one list has to know every scene of the event, or positions can't be compared
+  return (scenes: string[], fallback: (a: string, b: string) => number) => {
+    const order = lists.find((l) => scenes.every((s) => l.has(s)));
+    return [...scenes].sort(order ? (a, b) => order.get(a)! - order.get(b)! : fallback);
+  };
+}

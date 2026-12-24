@@ -4,6 +4,7 @@
 import { existsSync, mkdirSync, writeFileSync, copyFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { addExample } from "./openapi-example.js";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const SITE = path.resolve(import.meta.dirname, "..");
@@ -58,6 +59,7 @@ const QUERY_OVERRIDES: Record<string, () => Promise<string> | string> = {
   "/api/catalog/changes": () => "table=arena&limit=1",
   "/api/catalog/history": () => "table=skills&key=1010301&field=/skill_value_data/0/skill_value&limit=1",
   "/api/story/next": () => "chapter=-1",
+  "/api/character-voice": () => `speaker=${encodeURIComponent("라피")}&limit=2`,
 };
 
 const resolvePathParam = async (tpl: string, param: string, example?: unknown) => {
@@ -116,9 +118,7 @@ for (const [tpl, pathItem] of Object.entries(spec.paths) as [string, any][]) {
       continue;
     }
     const body = await res.json();
-    op.responses["200"].content = {
-      "application/json": { example: trim(body) },
-    };
+    addExample(op, trim(body));
     ok++;
   } catch (e) {
     skipped.push(`${tpl} (${(e as Error).message})`);

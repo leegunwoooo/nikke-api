@@ -33,7 +33,7 @@ BlablaLink(공식 위키 도구)의 CDN 데이터를 매일 동기화합니다. 
 
 ## 제공 데이터
 
-### 캐릭터 — 206종
+### 캐릭터 — 209종
 
 | 항목 | 내용 |
 |------|------|
@@ -48,9 +48,9 @@ BlablaLink(공식 위키 도구)의 CDN 데이터를 매일 동기화합니다. 
 | 돌파·코어 보너스 | 한계돌파 1단계당 + 코어 강화 1단계당 스탯 보너스 (`details.statEnhance`) — 레어도별 공통 테이블 |
 | 스킬 강화 비용 | 스킬1·스킬2·버스트의 레벨별(2~10) 재료 — 스킬/버스트 매뉴얼 I~III, 기업별 코드 매뉴얼 (`details.skillCosts`) |
 | 스토리 정보 | 배경 스토리(4개 언어), 소속 스쿼드, 성우(CV), 호감도 씬 연결(`details.attractiveScenarios[].sceneGroupId` → `/api/scenes/:groupId`), 애장품 스토리 연결(`details.favoriteStory`), 팀원 목록(캐릭터 이름·이미지로 해석) |
-| **보이스** | 캐릭터 대사 목록 (`details.voices`) — 로비 터치, 전투 진입·승리, 호감도 대사 등. 대사별 `label`(종류)·`text`(대사) 4개 언어 + `voice` 음성 mp3 **ko/en/ja 3종**. `conditionAttractiveLevel`로 해금 조건, `costumeIndex`로 코스튬별 대사 구분 (66명이 코스튬 전용 대사 보유) |
+| **보이스** | 캐릭터 대사 목록 (`details.voices`) — 로비 터치, 전투 진입·승리, 호감도 대사 등. 대사별 `label`(종류)·`text`(대사) 4개 언어 + `voice` 음성 mp3 **ko/en/ja 3종**. `conditionAttractiveLevel`로 해금 조건, `costumeIndex`로 코스튬별 대사 구분 (68명이 코스튬 전용 대사 보유) |
 
-### 스토리 씬 — 5,342개 (한국어)
+### 스토리 씬 — 5,847개 (한국어)
 
 메인/이벤트/돌발 스토리 + 호감도(Attractive) 시나리오의 전체 대본. 애장품 스토리 21편도 영상에서 옮긴 대본으로 함께 제공합니다. 게임 데이터에 없는 메신저·유실물·사이드 스토리·서브 퀘스트·이벤트(MARIA-n, SKY ON THE ROCK 포함) 약 2000편은 `library` 카테고리에 있습니다. 출처는 [Nikke Forbidden Library](https://github.com/VoMiRin/Nikke-Forbidden-Library)입니다. 기록에도 없는 A.C.P.U.! HO HO HOLD IT!(1부)는 영상에서 옮긴 대본으로 넣었습니다.
 
@@ -215,7 +215,7 @@ GET /api/patches?from=20261030080410319&to=20261221002730256
 
 ## 공통 기능
 
-목록의 이름·검색어 필터는 빈 값(`?q=`)이면 필터 없음, 공백·구분자뿐이면(`?q=%20`) 결과 없음입니다.
+목록의 이름·검색어 필터는 빈 값(`?q=`)이면 필터 없음, 공백·구분자뿐이면(`?q=%20`) 결과 없음입니다. 씬·이벤트 목록은 예외로, 공백은 필터 없음이고 문장부호는 그 글자가 든 항목을 찾습니다.
 
 ### 필드 선택 — `?fields=`
 
@@ -226,7 +226,7 @@ GET /api/patches?from=20261030080410319&to=20261221002730256
 ```
 GET /api/nikkes?fields=id,name.ko,images.icon
 GET /api/nikkes/201601?fields=name,details.skills,details.squad.name
-GET /api/favorites?fields=id,name.ko,images.icon
+GET /api/favorites?fields=id,name.ko,character.name.ko
 GET /api/scenes?category=attractive&fields=groupId,name,nikke
 GET /api/scenes/d_ex_armory_01?fields=groupId,lines
 GET /api/cubes/1000301?fields=id,name,stats

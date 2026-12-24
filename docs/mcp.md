@@ -151,7 +151,7 @@ curl -X POST https://nikke-api.pages.dev/mcp \
 | `list_events` / `get_event` | 스토리 이벤트 목록 / 에피소드 씬 목록 |
 | `search_favorites` / `get_favorite` | 애장품·소장품 목록(애장품 주인 포함, 니케 이름으로 필터) / 레벨별 스탯·스킬 |
 | `get_user_profile` | 유저 프로필 (BlablaLink 공유 링크로 조회) |
-| `get_user_nikkes` / `get_user_nikke` | 유저 보유 니케 목록(레벨·전투력·돌파·코어, 전투력순) / 한 캐릭터의 육성 상태. 이름이 정확히 일치하면 그 니케를 반환하고 나머지 버전은 `alsoMatched`로 알려줍니다 |
+| `get_user_nikkes` / `get_user_nikke` | 유저 보유 니케 목록(레벨·전투력·돌파·코어, 전투력순. 길면 `offset`으로 이어 받기) / 한 캐릭터의 육성 상태. 이름이 정확히 일치하면 그 니케를 반환하고 나머지 버전은 `alsoMatched`로 알려줍니다 |
 | `get_user_nikke_builds` | 유저 보유 니케 여러 명의 육성 상태를 한 번에. `nikkes`를 생략하면 보유 전원을 전투력순으로 줍니다. 1명씩 여러 번 호출하면 조회 제한에 걸리므로 이쪽을 씁니다. 찾지 못한 이름은 `notFound`, 후보가 여럿이면 `ambiguous`로 알려줍니다. 일부 항목만 필요하면 `fields`(예: `character.name,favoriteItem`)로 응답을 줄일 수 있습니다 |
 | `get_user_roster` | 유저 보유 니케 **전원** (서버별 name_code·레벨·전투력·돌파·코어로 축약 — 5개 서버 순회, `area`로 한 곳만 지정 가능). 장비·옵션 등 원시 필드 전체는 REST `/api/user/:id/roster`에서 |
 | `get_stage_lineups` | 스테이지 클리어 라인업 랭킹 — 공개(opt-in)된 플레이어들의 클리어 스쿼드 (크로스서버, 라이브). `sort` low(기본)/high, `nikke`로 특정 캐릭터 포함 라인업만 필터. 스테이지는 id 또는 `'44-36'` 번호로 지정 (`api_get /api/stages`로 조회). `area` 생략 시 조회 계정 서버 |
@@ -175,8 +175,8 @@ curl -X POST https://nikke-api.pages.dev/mcp \
 - 리소스도 제공합니다: `nikke://filters`(필터 값 전체), `nikke://nikke/{id}`(캐릭터 상세, id 자동완성 지원). Claude에서 컨텍스트로 첨부할 때 씁니다.
 - 이격은 원본과 묶여서 검색됩니다. `홍련`을 찾으면 `홍련 : 흑영`·`홍련 : 신살`도 나오고, 호감도 씬·대사 검색·등장 씬도 같은 묶음으로 찾습니다. 끄려면 `family: false`.
 - 필터는 영문 값만 받습니다. 한글 대응은 각 파라미터 설명에 있습니다 (예: 철갑 = `Iron`, 화력형 = `Attacker`).
-- 응답이 60,000자(`read_event`는 페이지당 20,000자)를 넘으면 목록 뒤쪽을 덜어내고 `truncated`(`returned`·`omitted`·`nextOffset`)를 붙여 돌려줍니다. 나머지는 `offset`으로 이어서 받습니다.
-- 유저 도구는 공유 계정으로 게임 API를 실시간 호출하므로 서버 인스턴스당 분당 30회로 제한됩니다. 전체 로스터 조회(`/api/user/:blablaid/roster`)는 너무 무거워 MCP 도구로 제공하지 않습니다.
+- 응답이 60,000자(`read_event`는 페이지당 20,000자, `compare_nikkes`는 70,000자)를 넘으면 목록 뒤쪽을 덜어내고 `truncated`(`returned`·`omitted`·`nextOffset`)를 붙여 돌려줍니다. 나머지는 `offset`으로 이어서 받습니다. `nextOffset`이 없으면 이어 받을 수 없는 응답이니 조건이나 필드를 줄입니다.
+- 유저 도구는 공유 계정으로 게임 API를 실시간 호출하므로 서버 인스턴스당 분당 30회로 제한됩니다. 장비·옵션까지 담긴 전체 로스터 원본(`/api/user/:blablaid/roster`)은 너무 무거워 REST로만 제공하고, `get_user_roster`는 축약본을 돌려줍니다.
 - 유저 도구에는 BlablaLink 공유 ID나 공유 URL 전체(`https://www.blablalink.com/user?openid=...`)를 넣습니다.
 - `get_user_profile`·`get_user_nikkes`·`get_user_nikke`·`get_user_nikke_builds`는 대상의 서버를 자동 감지합니다. 같은 openid가 여러 서버에 실제 계정으로 존재하면 후보 `areas`와 함께 오류가 오니 `area`(83 KR · 81 JP · 84 Global · 82 NA · 85 SEA)로 지정하세요.
 
@@ -196,7 +196,7 @@ curl -X POST https://nikke-api.pages.dev/mcp \
 | 증상 | 원인과 해결 |
 |------|-------------|
 | 연결 실패 | URL 끝이 `/mcp`인지, 끝에 `/`가 붙지 않았는지 확인합니다. |
-| 브라우저로 열면 405 | 정상입니다. 세션을 저장하지 않는 방식이라 `GET`을 받지 않습니다. |
+| 브라우저로 열면 연결 안내문이 표시됨 | 정상입니다. MCP 클라이언트의 `GET`(SSE)에는 405로 응답합니다. 세션을 저장하지 않는 방식이라 `POST`만 씁니다. |
 | 유저 도구가 503 `blabla credentials not configured` | 서버에 BlablaLink 조회 계정이 설정돼 있지 않습니다. 직접 배포했다면 `BLA_*` 환경변수를 설정합니다. |
 | 유저 도구가 502 | 업스트림(BlablaLink) 오류이거나 조회 계정의 토큰이 만료된 경우입니다. |
 | 응답에 `truncated`가 있음 | 목록이 커서 일부만 왔습니다. `truncated.nextOffset`을 `offset`으로 넣어 이어서 받습니다. |

@@ -30,13 +30,17 @@ const localized = {
   },
 };
 
+// ?lang= turns every localized object into one string
+const localName = { oneOf: [localized, { type: "string" }] };
+const nullableName = { oneOf: [localized, { type: "string" }, { type: "null" }] };
+
 const charRef = {
   type: "object",
   properties: {
     nameCode: { type: "integer" },
     id: { type: "integer" },
     resourceId: { type: "integer" },
-    name: localized,
+    name: localName,
     rarity: { type: "string", enum: ["R", "SR", "SSR"] },
     class: { type: "string" },
     burst: { type: "string" },
@@ -66,13 +70,15 @@ const burstCutscene = {
     animations: { type: "array", items: { type: "object", properties: { name: { type: "string" }, duration: { type: "number", description: "초" } } } },
     playback: { type: "object", description: "배경을 포함하는 하나의 컷신. layers 순서로 공통 좌표계에 렌더링하며, 독립 Skeleton을 같은 시간으로 재생합니다.", required: ["mode", "duration", "layers"], properties: {
       mode: { type: "string", enum: ["single", "composite"] }, duration: { type: "number" },
-      layers: { type: "array", items: { type: "object", required: ["role", "animation"], properties: { role: { type: "string", enum: ["background", "main", "overlay"] }, animation: { type: "string" } } } },
+      layers: { type: "array", items: { type: "object", required: ["role", "animation"], properties: { role: { type: "string", enum: ["background", "main", "overlay"] }, animation: { type: "string" },
+        transform: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3, description: "[x, y, scale] 스켈레톤 공간 오프셋. 없으면 원래 위치" } } } },
     } },
     atlas: { type: "string", format: "uri" },
     skeleton: { type: "string", format: "uri" },
     textures: { type: "array", items: { type: "object", required: ["name", "url"], properties: { name: { type: "string" }, url: { type: "string", format: "uri" } } } },
     viewerUrl: { type: "string", format: "uri", description: "배경·캐릭터를 함께 재생하는 니케 API 뷰어" },
     source: { type: "object", properties: { name: { type: "string" }, url: { type: "string", format: "uri" }, revision: { type: "string" }, viewerUrl: { type: "string", format: "uri", description: "원본 ArtHub 뷰어" } } },
+    gif: { type: "object", description: "미리 렌더된 컷신 GIF. 렌더가 없는 외형은 생략", required: ["url", "bytes"], properties: { url: { type: "string", format: "uri" }, bytes: { type: "integer" } } },
     voice: { type: "object", description: "외형별 버스트 관련 대사·음성. burst는 컷신 대사, ready는 준비 대사, full은 풀버스트 대사. 상세 파일을 읽지 않는 목록 응답에는 없습니다.", properties: {
       burst: { oneOf: [voiceRef, { type: "null" }] },
       ready: { oneOf: [voiceRef, { type: "null" }] },
@@ -85,15 +91,15 @@ const burstResult = {
   type: "object",
   required: ["id", "resourceId", "name", "burstCutscene", "costumes"],
   properties: {
-    id: { type: "integer" }, resourceId: { type: "integer" }, name: { oneOf: [localized, { type: "string" }] },
+    id: { type: "integer" }, resourceId: { type: "integer" }, name: localName,
     burstCutscene, burstViewerUrl,
-    costumes: { type: "array", items: { type: "object", properties: { id: { type: "integer" }, skinIndex: { type: "integer" }, name: { oneOf: [localized, { type: "string" }] }, burstCutscene, burstViewerUrl } } },
+    costumes: { type: "array", items: { type: "object", properties: { id: { type: "integer" }, skinIndex: { type: "integer" }, name: localName, burstCutscene, burstViewerUrl } } },
   },
 };
 
 const ownedNikkeSummary = {
   type: "object",
-  description: "목록 모드(q 없음) 항목 — 경량",
+  description: "보유 니케 목록 항목 — 경량",
   properties: {
     character: charRef,
     level: { type: "integer" },
@@ -107,12 +113,12 @@ const equipOption = {
   type: "object",
   properties: {
     id: { type: "integer" },
-    name: localized,
+    name: localName,
     rank: { type: "integer", description: "같은 옵션 종류 내 등급 (1~15)" },
     value: {
       type: ["object", "null"],
       properties: {
-        type: { type: "string" },
+        type: { type: ["string", "null"], example: "StatAtk" },
         value: { type: "number" },
         unit: { type: ["string", "null"], example: "%" },
       },
@@ -124,7 +130,7 @@ const equipSlot = {
   type: ["object", "null"],
   properties: {
     tid: { type: "integer" },
-    name: localized,
+    name: nullableName,
     class: { type: ["string", "null"] },
     rare: { type: ["string", "null"], example: "T10" },
     icon: { type: ["string", "null"], format: "uri" },
@@ -135,15 +141,17 @@ const equipSlot = {
   },
 };
 
+const nikkeRef = { type: "object", properties: { id: { type: "integer" }, name: localName } };
+
 const ownedNikkeDetail = {
   type: "object",
-  description: "상세 모드(q 지정) 항목",
+  description: "보유 니케 상세 항목",
   properties: {
     ...ownedNikkeSummary.properties,
     arenaCombat: { type: "integer" },
     costume: {
       type: ["object", "null"],
-      properties: { id: { type: "integer" }, skinIndex: { type: "integer" }, character: charRef },
+      properties: { id: { type: "integer" }, skinIndex: { type: "integer" }, name: nullableName, character: charRef },
     },
     skills: {
       type: "object",
@@ -159,26 +167,31 @@ const ownedNikkeDetail = {
       properties: {
         id: { type: "integer" },
         level: { type: "integer" },
-        name: localized,
+        name: nullableName,
         type: { type: "string", enum: ["Favorite", "Collection"], description: "Favorite = 애장품, Collection = 지휘관 인형" },
       },
     },
     ownFavoriteItem: {
       type: ["object", "null"],
       description: "그 니케의 애장품. 게임에 아직 없으면 null",
-      properties: { id: { type: "integer" }, name: localized },
+      properties: { id: { type: "integer" }, name: localName },
     },
     cube: {
       type: ["object", "null"],
-      properties: { id: { type: "integer" }, level: { type: "integer" }, name: localized },
+      properties: { id: { type: "integer" }, level: { type: "integer" }, name: nullableName },
     },
     arenaCube: {
       type: ["object", "null"],
-      properties: { id: { type: "integer" }, level: { type: "integer" }, name: localized },
+      properties: { id: { type: "integer" }, level: { type: "integer" }, name: nullableName },
     },
     equipment: {
       type: "object",
       properties: { head: equipSlot, body: equipSlot, arm: equipSlot, leg: equipSlot },
+    },
+    alsoMatched: {
+      type: "array",
+      description: "정확한 이름을 우선했을 때 함께 일치한 다른 니케. 있을 때만 붙음",
+      items: nikkeRef,
     },
   },
 };
@@ -316,7 +329,7 @@ const openapi = {
         tags: ["scenes"],
         summary: "스토리 이벤트 목록 — event_* 씬 그룹을 이벤트 단위로 묶은 카탈로그",
         parameters: [
-          { name: "q", in: "query", schema: { type: "string" }, description: "이벤트 id 검색 (부분 일치)" },
+          { name: "q", in: "query", schema: { type: "string" }, description: "이벤트 id·제목 검색 (부분 일치, 공백·문장부호 무시)" },
           { name: "page", in: "query", schema: { type: "integer", minimum: 1 }, description: "페이지 번호 (1부터 — offset 대신 사용, 미지정 limit 시 페이지 크기 50)" },
           { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 500 }, description: "최대 500, 미지정 시 전체" },
           { name: "offset", in: "query", schema: { type: "integer", default: 0 } },
@@ -530,7 +543,7 @@ const openapi = {
         ],
         responses: {
           "200": { description: "클리어 랭킹 — rank·nickname·areaId·totalCombat·squad(캐릭터·스킨·레벨·전투력)·clearedAt" },
-          "400": { description: "sort 값 오류" },
+          "400": { description: "sort 값 오류 / 숫자가 아닌 area" },
           "404": { description: "스테이지 없음" },
           "502": { description: "업스트림 오류" },
           "503": { description: "조회 계정 미설정" },
@@ -553,7 +566,7 @@ const openapi = {
         summary: "코스튬 목록",
         parameters: [
           { name: "q", in: "query", schema: { type: "string" }, description: "코스튬 이름 검색 (전 언어 부분 일치)" },
-          { name: "grade", in: "query", schema: { type: "string" }, description: "코스튬 등급 (Special/Event/Normal 등)" },
+          { name: "grade", in: "query", schema: { type: "string" }, description: "코스튬 등급 (Special/Event/Unique)" },
           { name: "nikke", in: "query", schema: { type: "string" }, description: "소유 니케 — 이름 부분 일치 또는 id/resourceId" },
           { name: "page", in: "query", schema: { type: "integer", minimum: 1 }, description: "페이지 번호 (1부터 — offset 대신 사용, 미지정 limit 시 페이지 크기 50)" },
           { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 500 }, description: "최대 500, 미지정 시 전체" },
@@ -566,7 +579,7 @@ const openapi = {
       get: {
         tags: ["costumes"],
         summary: "코스튬 상세 — 이름·설명·등급·소유 니케·이미지·storyScenes(사이드 스토리 씬 groupId)",
-        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" }, example: 10012, description: "코스튬 tid 또는 이름 (부분 일치 — 복수 매칭 시 목록 반환)" }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" }, example: "10012", description: "코스튬 tid 또는 이름 (부분 일치 — 복수 매칭 시 목록 반환)" }],
         responses: { "200": { description: "코스튬 상세 (이름 복수 매칭 시 목록)" }, "404": { description: "없음" } },
       },
     },
@@ -819,7 +832,10 @@ const openapi = {
                     offset: { type: "integer" },
                     nikkes: { type: "array", items: ownedNikkeDetail },
                     notFound: { type: "array", items: { type: "string" } },
-                    ambiguous: { type: "array", items: { type: "object" } },
+                    ambiguous: {
+                      type: "array",
+                      items: { type: "object", properties: { query: { type: "string" }, candidates: { type: "array", items: nikkeRef } } },
+                    },
                   },
                 },
               },
@@ -863,8 +879,17 @@ const openapi = {
         ],
         responses: {
           "200": {
-            description: "보유 니케 상세",
-            content: { "application/json": { schema: ownedNikkeDetail } },
+            description: "보유 니케 상세, 이름이 여러 명과 일치하면 경량 목록",
+            content: {
+              "application/json": {
+                schema: {
+                  anyOf: [
+                    ownedNikkeDetail,
+                    { type: "object", required: ["count", "nikkes"], properties: { count: { type: "integer" }, nikkes: { type: "array", items: ownedNikkeSummary } } },
+                  ],
+                },
+              },
+            },
           },
           "404": { description: "해당 니케 미보유 또는 없음, 보유 니케 비공개 (reason=private)" },
           "400": { description: "blablaid 형식 오류" },
