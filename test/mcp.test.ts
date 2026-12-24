@@ -922,3 +922,13 @@ test("search doesn't report a failed lookup as no results", async () => {
   // a query nothing matches is a normal empty result
   assert.deepEqual((await tool("search", { query: "없는검색어" })).json, { results: [] });
 });
+
+test("get_nikke include reaches every section of the REST detail", async () => {
+  const include = (await rpc("tools/list")).result.tools.find((t: any) => t.name === "get_nikke").inputSchema.properties.include.items.enum;
+  const icons = { grade: "g.webp" }, skillIcons = { skill1: "s.webp" };
+  const { characters, ...rest } = await (await app.request("/api/nikkes")).json() as any;
+  const call = await appWith({ "characters.json": { ...rest, syncedAt: "t", characters: [{ ...characters[0], icons, skillIcons }] } });
+  const { result } = await call("tools/call", { name: "get_nikke", arguments: { nameOrId: "1", include } });
+  const j = JSON.parse(result.content[0].text);
+  assert.deepEqual([j.icons, j.skillIcons], [icons, skillIcons]);
+});
