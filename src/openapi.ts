@@ -30,13 +30,17 @@ const localized = {
   },
 };
 
+// ?lang= turns every localized object into one string
+const localName = { oneOf: [localized, { type: "string" }] };
+const nullableName = { oneOf: [localized, { type: "string" }, { type: "null" }] };
+
 const charRef = {
   type: "object",
   properties: {
     nameCode: { type: "integer" },
     id: { type: "integer" },
     resourceId: { type: "integer" },
-    name: localized,
+    name: localName,
     rarity: { type: "string", enum: ["R", "SR", "SSR"] },
     class: { type: "string" },
     burst: { type: "string" },
@@ -87,15 +91,15 @@ const burstResult = {
   type: "object",
   required: ["id", "resourceId", "name", "burstCutscene", "costumes"],
   properties: {
-    id: { type: "integer" }, resourceId: { type: "integer" }, name: { oneOf: [localized, { type: "string" }] },
+    id: { type: "integer" }, resourceId: { type: "integer" }, name: localName,
     burstCutscene, burstViewerUrl,
-    costumes: { type: "array", items: { type: "object", properties: { id: { type: "integer" }, skinIndex: { type: "integer" }, name: { oneOf: [localized, { type: "string" }] }, burstCutscene, burstViewerUrl } } },
+    costumes: { type: "array", items: { type: "object", properties: { id: { type: "integer" }, skinIndex: { type: "integer" }, name: localName, burstCutscene, burstViewerUrl } } },
   },
 };
 
 const ownedNikkeSummary = {
   type: "object",
-  description: "목록 모드(q 없음) 항목 — 경량",
+  description: "보유 니케 목록 항목 — 경량",
   properties: {
     character: charRef,
     level: { type: "integer" },
@@ -109,12 +113,12 @@ const equipOption = {
   type: "object",
   properties: {
     id: { type: "integer" },
-    name: localized,
+    name: localName,
     rank: { type: "integer", description: "같은 옵션 종류 내 등급 (1~15)" },
     value: {
       type: ["object", "null"],
       properties: {
-        type: { type: "string" },
+        type: { type: ["string", "null"], example: "StatAtk" },
         value: { type: "number" },
         unit: { type: ["string", "null"], example: "%" },
       },
@@ -126,7 +130,7 @@ const equipSlot = {
   type: ["object", "null"],
   properties: {
     tid: { type: "integer" },
-    name: localized,
+    name: nullableName,
     class: { type: ["string", "null"] },
     rare: { type: ["string", "null"], example: "T10" },
     icon: { type: ["string", "null"], format: "uri" },
@@ -137,15 +141,17 @@ const equipSlot = {
   },
 };
 
+const nikkeRef = { type: "object", properties: { id: { type: "integer" }, name: localName } };
+
 const ownedNikkeDetail = {
   type: "object",
-  description: "상세 모드(q 지정) 항목",
+  description: "보유 니케 상세 항목",
   properties: {
     ...ownedNikkeSummary.properties,
     arenaCombat: { type: "integer" },
     costume: {
       type: ["object", "null"],
-      properties: { id: { type: "integer" }, skinIndex: { type: "integer" }, character: charRef },
+      properties: { id: { type: "integer" }, skinIndex: { type: "integer" }, name: nullableName, character: charRef },
     },
     skills: {
       type: "object",
@@ -161,26 +167,31 @@ const ownedNikkeDetail = {
       properties: {
         id: { type: "integer" },
         level: { type: "integer" },
-        name: localized,
+        name: nullableName,
         type: { type: "string", enum: ["Favorite", "Collection"], description: "Favorite = 애장품, Collection = 지휘관 인형" },
       },
     },
     ownFavoriteItem: {
       type: ["object", "null"],
       description: "그 니케의 애장품. 게임에 아직 없으면 null",
-      properties: { id: { type: "integer" }, name: localized },
+      properties: { id: { type: "integer" }, name: localName },
     },
     cube: {
       type: ["object", "null"],
-      properties: { id: { type: "integer" }, level: { type: "integer" }, name: localized },
+      properties: { id: { type: "integer" }, level: { type: "integer" }, name: nullableName },
     },
     arenaCube: {
       type: ["object", "null"],
-      properties: { id: { type: "integer" }, level: { type: "integer" }, name: localized },
+      properties: { id: { type: "integer" }, level: { type: "integer" }, name: nullableName },
     },
     equipment: {
       type: "object",
       properties: { head: equipSlot, body: equipSlot, arm: equipSlot, leg: equipSlot },
+    },
+    alsoMatched: {
+      type: "array",
+      description: "정확한 이름을 우선했을 때 함께 일치한 다른 니케. 있을 때만 붙음",
+      items: nikkeRef,
     },
   },
 };
@@ -821,7 +832,10 @@ const openapi = {
                     offset: { type: "integer" },
                     nikkes: { type: "array", items: ownedNikkeDetail },
                     notFound: { type: "array", items: { type: "string" } },
-                    ambiguous: { type: "array", items: { type: "object" } },
+                    ambiguous: {
+                      type: "array",
+                      items: { type: "object", properties: { query: { type: "string" }, candidates: { type: "array", items: nikkeRef } } },
+                    },
                   },
                 },
               },
@@ -865,8 +879,17 @@ const openapi = {
         ],
         responses: {
           "200": {
-            description: "보유 니케 상세",
-            content: { "application/json": { schema: ownedNikkeDetail } },
+            description: "보유 니케 상세, 이름이 여러 명과 일치하면 경량 목록",
+            content: {
+              "application/json": {
+                schema: {
+                  anyOf: [
+                    ownedNikkeDetail,
+                    { type: "object", required: ["count", "nikkes"], properties: { count: { type: "integer" }, nikkes: { type: "array", items: ownedNikkeSummary } } },
+                  ],
+                },
+              },
+            },
           },
           "404": { description: "해당 니케 미보유 또는 없음, 보유 니케 비공개 (reason=private)" },
           "400": { description: "blablaid 형식 오류" },

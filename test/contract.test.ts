@@ -97,3 +97,43 @@ test("burst responses match their documented schema", async () => {
   const { burstsById } = await import("../src/burst.js");
   for (const burst of burstsById.values()) assert.deepEqual(mismatches(detail.properties.burstCutscene, burst), [], burst.id);
 });
+
+test("owned nikke responses match their documented schema", async t => {
+  const env = { BLA_OPEN_ID: process.env.BLA_OPEN_ID, BLA_TOKEN: process.env.BLA_TOKEN };
+  Object.assign(process.env, { BLA_OPEN_ID: "test-openid", BLA_TOKEN: "test-token" });
+  t.after(() => {
+    for (const [k, v] of Object.entries(env)) v === undefined ? delete process.env[k] : (process.env[k] = v);
+  });
+  const costume = (await (await app.request("/api/nikkes/1")).json() as any).costumes[0].id;
+  const detail = {
+    costume_tid: costume, favorite_item_tid: 100, favorite_item_lv: 1, harmony_cube_tid: 1, arena_harmony_cube_tid: 999,
+    head_equip_tid: 3110101, head_equip_option1_id: 7000501, torso_equip_tid: 1, torso_equip_option1_id: 9,
+  };
+  t.mock.method(globalThis, "fetch", async (input: any, init?: any) => {
+    const url = String(input?.url ?? input);
+    if (url.endsWith("/api/user/Login")) return new Response('{"code":0}', { headers: { "set-cookie": "game_token=t; Path=/" } });
+    if (url.includes("GetUserCharacterDetails")) {
+      const { name_codes } = JSON.parse(init.body);
+      return Response.json({ code: 0, data: {
+        character_details: name_codes.map((name_code: number) => ({ name_code, ...detail })),
+        state_effects: [{ id: 9, function_details: [{ function_value: 1050, function_value_type: "Percent" }] }],
+      } });
+    }
+    return Response.json({ code: 0, data: { characters: [3001, 3003, 5016].map(name_code => ({ name_code, lv: 1 })) } });
+  });
+  for (const lang of ["", "&lang=ko"]) {
+    const list = "/api/user/{blablaid}/nikke", one = list + "/{nameOrId}", builds = "/api/user/{blablaid}/nikke-builds";
+    const names = encodeURIComponent("라피,앵커,앵,없는이름"), anchor = encodeURIComponent("앵커");
+    for (const [template, url] of [
+      [list, "/api/user/12345/nikke?area=83"],
+      [one, "/api/user/12345/nikke/1?area=83"],
+      [one, `/api/user/12345/nikke/${anchor}?area=83`],
+      [one, `/api/user/12345/nikke/${anchor}?area=83&exact=1`],
+      [builds, `/api/user/12345/nikke-builds?area=83&names=${names}`],
+    ]) {
+      const res = await app.request(url + lang);
+      assert.equal(res.status, 200, url);
+      assert.deepEqual(mismatches(schemaOf(template), await res.json()), [], url + lang);
+    }
+  }
+});
