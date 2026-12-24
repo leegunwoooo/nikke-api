@@ -1,5 +1,6 @@
 import { defineConfig, type HeadConfig } from "vitepress";
 import { FAQ } from "./faq";
+import { slugify } from "./slugify";
 
 // absolute site root for canonical/OG/sitemap — the Cloudflare Pages URL unless
 // a build points it elsewhere (VITE_SITE_URL; CI passes the repo's DOCS_SITE_URL)
@@ -31,6 +32,7 @@ export default defineConfig({
   cleanUrls: true,
   // generated raw markdown (scripts/build-llms.ts) is served as-is, not built as pages
   srcExclude: ["public/**"],
+  markdown: { anchor: { slugify } },
   lastUpdated: true,
   sitemap: { hostname: SITE_URL },
   head: [
