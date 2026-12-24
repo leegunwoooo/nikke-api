@@ -2657,6 +2657,10 @@ const pickProbeArea = (results: AreaProbe[]): AreaResolution => {
   const candidates = hits.some((h) => h.populated) ? hits.filter((h) => h.populated) : hits;
   if (candidates.length > 1)
     return { error: true, areas: candidates.map((h) => h.area) };
+  // an empty account is only the answer once every other server has said "no
+  // such player" — one that kept failing may hold the played account
+  const failed = results.find((r): r is AreaProbeMiss => !r.ok && !AREA_PROBE_NOT_FOUND.has(r.code));
+  if (failed && !candidates[0]?.populated) return { error: true, code: failed.code };
   if (candidates.length === 1) return { areaId: candidates[0]!.area };
   const codes = results.map((r) => (r.ok ? 0 : r.code));
   // prefer a real failure code over the param-invalid noise wrong servers give

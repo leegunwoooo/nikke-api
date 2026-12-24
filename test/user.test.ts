@@ -167,3 +167,21 @@ test("an account that owns nothing has an empty roster, not an upstream failure"
   owned({});
   assert.equal((await get("/api/user/12345/roster")).status, 502);
 });
+
+test("an empty same-id account is not served while the played account's server is failing", async () => {
+  const get = await client();
+  let down = true;
+  stubUpstream({
+    GetUserProfileBasicInfo: (b) =>
+      b.nikke_area_id === 83 && down
+        ? { code: 500, data: {} }
+        : b.nikke_area_id === 83
+          ? { code: 0, data: { basic_info: { nickname: "real", lv: 200, character_count: 50 } } }
+          : b.nikke_area_id === 85
+            ? { code: 0, data: { basic_info: { nickname: "empty", lv: 1, character_count: 0 } } }
+            : { code: 1303001, data: {} },
+  });
+  assert.deepEqual(await get("/api/user/12345"), { status: 502, body: { error: "upstream lookup failed", code: 500 } });
+  down = false; // nothing wrong was remembered
+  assert.equal((await get("/api/user/12345")).body.profile.nickname, "real");
+});
