@@ -151,7 +151,7 @@ curl -X POST https://nikke-api.pages.dev/mcp \
 | `list_events` / `get_event` | 스토리 이벤트 목록 / 에피소드 씬 목록 |
 | `search_favorites` / `get_favorite` | 애장품·소장품 목록(애장품 주인 포함, 니케 이름으로 필터) / 레벨별 스탯·스킬 |
 | `get_user_profile` | 유저 프로필 (BlablaLink 공유 링크로 조회) |
-| `get_user_nikkes` / `get_user_nikke` | 유저 보유 니케 목록(레벨·전투력·돌파·코어, 전투력순) / 한 캐릭터의 육성 상태. 이름이 정확히 일치하면 그 니케를 반환하고 나머지 버전은 `alsoMatched`로 알려줍니다 |
+| `get_user_nikkes` / `get_user_nikke` | 유저 보유 니케 목록(레벨·전투력·돌파·코어, 전투력순. 길면 `offset`으로 이어 받기) / 한 캐릭터의 육성 상태. 이름이 정확히 일치하면 그 니케를 반환하고 나머지 버전은 `alsoMatched`로 알려줍니다 |
 | `get_user_nikke_builds` | 유저 보유 니케 여러 명의 육성 상태를 한 번에. `nikkes`를 생략하면 보유 전원을 전투력순으로 줍니다. 1명씩 여러 번 호출하면 조회 제한에 걸리므로 이쪽을 씁니다. 찾지 못한 이름은 `notFound`, 후보가 여럿이면 `ambiguous`로 알려줍니다. 일부 항목만 필요하면 `fields`(예: `character.name,favoriteItem`)로 응답을 줄일 수 있습니다 |
 | `get_user_roster` | 유저 보유 니케 **전원** (서버별 name_code·레벨·전투력·돌파·코어로 축약 — 5개 서버 순회, `area`로 한 곳만 지정 가능). 장비·옵션 등 원시 필드 전체는 REST `/api/user/:id/roster`에서 |
 | `get_stage_lineups` | 스테이지 클리어 라인업 랭킹 — 공개(opt-in)된 플레이어들의 클리어 스쿼드 (크로스서버, 라이브). `sort` low(기본)/high, `nikke`로 특정 캐릭터 포함 라인업만 필터. 스테이지는 id 또는 `'44-36'` 번호로 지정 (`api_get /api/stages`로 조회). `area` 생략 시 조회 계정 서버 |

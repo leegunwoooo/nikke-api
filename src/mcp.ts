@@ -888,13 +888,14 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
     {
       title: "List a player's NIKKEs",
       description:
-        "Characters a player owns with level, combat power, limit break (grade) and core, sorted by combat power (highest first) — enough for names and power rankings. Filters work like search_nikkes. Use get_user_nikke for one character's full build, get_user_nikke_builds for several, get_user_roster to cover every server. Live and rate limited.",
+        "Characters a player owns with level, combat power, limit break (grade) and core, sorted by combat power (highest first) — enough for names and power rankings. Filters work like search_nikkes. A full roster can take more than one page — continue from truncated.nextOffset. Use get_user_nikke for one character's full build, get_user_nikke_builds for several, get_user_roster to cover every server. Live and rate limited.",
       inputSchema: z.object({
         blablaid: BLABLAID.optional(),
         area: AREA,
         name: z.string().optional().describe("Name substring, any language"),
         ...FILTERS,
         fields: z.string().optional().describe("Comma-separated dot paths kept per entry, e.g. 'character.name,level'"),
+        offset: OFFSET,
         lang: LANG,
       }),
       annotations: LIVE,
@@ -918,6 +919,8 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
           fields: a.fields,
           lang: a.lang,
         })}`,
+        // the route has no paging, so a roster past MAX_CHARS is cut here
+        (d) => ({ ...d, offset: Number(a.offset ?? 0), nikkes: (d.nikkes ?? []).slice(Number(a.offset ?? 0)) }),
       );
     }),
   );

@@ -795,3 +795,44 @@ test("next_story takes read titles that contain a comma", async () => {
   assert.deepEqual(await titles(["NEW YEAR, NEW SWORD"]), ["SECOND AFFECTION", "FIRST AFFECTION"]);
   assert.deepEqual(await titles(["event_newyearnewsword", "SECOND AFFECTION"]), ["FIRST AFFECTION", "킬로 호감도 스토리"]);
 });
+
+// run fn against a logged-in lookup account whose upstream answers come from `reply`
+const withUpstream = async (reply: (url: string, body: any) => unknown, fn: () => Promise<void>) => {
+  resetUserRateLimit();
+  resetBlaSession();
+  resetTargetAreaMemo();
+  const orig = globalThis.fetch;
+  const env = { ...process.env };
+  process.env.BLA_OPEN_ID ??= "test-openid";
+  process.env.BLA_TOKEN ??= "test-token";
+  globalThis.fetch = (async (input: any, init?: any) => {
+    const url = String(input?.url ?? input);
+    if (url.endsWith("/api/user/Login"))
+      return new Response(JSON.stringify({ code: 0 }), { headers: { "set-cookie": "game_token=t; Path=/" } });
+    if (url.includes("GetUserGamePlayerInfo")) return Response.json({ code: 0, data: { area_id: 83 } });
+    if (url.includes("GetUserProfileBasicInfo")) return basicInfoStub(init);
+    return Response.json(reply(url, init?.body ? JSON.parse(init.body) : {}) ?? { code: -1, msg: "unmocked" });
+  }) as typeof fetch;
+  try {
+    await fn();
+  } finally {
+    globalThis.fetch = orig;
+    process.env = env;
+    resetUserRateLimit();
+  }
+};
+
+test("get_user_nikkes reaches every owned nikke past the size cap", async () => {
+  const characters = Array.from({ length: 1000 }, (_, i) => ({ name_code: 9000 + i, lv: 1, combat: i }));
+  await withUpstream((url) => (url.includes("GetUserCharacters") ? { code: 0, data: { characters } } : undefined), async () => {
+    const seen: number[] = [];
+    let offset: number | undefined = 0;
+    for (let page = 0; offset !== undefined && page < 5; page++) {
+      const r: any = (await tool("get_user_nikkes", { blablaid: "12345", offset })).json;
+      assert.equal(r.count, 1000);
+      seen.push(...r.nikkes.map((n: any) => n.character.nameCode));
+      offset = r.truncated?.nextOffset;
+    }
+    assert.deepEqual(seen, characters.map((c) => c.name_code).reverse()); // strongest first, none twice
+  });
+});
