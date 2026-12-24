@@ -94,3 +94,19 @@ test("a failed archive read is a retryable 503, not a cached empty list", async 
   // a locale the data never had stays an empty list
   assert.equal((await json("/api/archives?lang=ja")).count, 0);
 });
+
+test("a failed detail read is a 503, not a cacheable character without details", async () => {
+  const { state, app: a } = await flaky(/^details\//);
+  const urls = ["/api/nikkes/1", "/api/nikkes/1?fields=id,details.background", "/api/costumes/10012", "/api/costumes/testcostume"];
+  for (const url of urls) {
+    const res = await a.request(url);
+    assert.equal(res.status, 503, url);
+    assert.equal(res.headers.get("cache-control"), null, url);
+  }
+  // nothing here needs the detail file
+  assert.equal((await a.request("/api/nikkes/1?fields=id")).status, 200);
+  state.down = false;
+  for (const url of urls) assert.deepEqual(await (await a.request(url)).json(), await json(url), url);
+  // a character the data has no detail file for still answers with its list fields
+  assert.equal((await json("/api/nikkes/2")).details, undefined);
+});

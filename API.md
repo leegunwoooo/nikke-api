@@ -1895,4 +1895,5 @@ GET /api/favorites/200101?lang=en
 |------|------|------|
 | 리소스 없음 | 404 | `{"error": "not found"}` |
 | 없는 경로 (라우트 미스매치) | 404 | `{"error": "not found"}` — 모든 404는 JSON |
+| 데이터 파일 일시 읽기 실패 (`/api/nikkes/:id`·`/api/costumes/:id`의 상세 데이터 등) | 503 | `{"error": "character detail unavailable — retry shortly"}` — 일부만 담은 200 대신 반환하며 캐시되지 않음 |
 | 잘못된 파일명/파라미터 | 400 | `{"error": "invalid file"}` / `{"error": "path required"}` |

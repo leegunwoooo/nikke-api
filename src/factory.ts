@@ -150,20 +150,28 @@ for (const n of characters) {
 const families = buildFamilies(characters);
 const detailCache = new Map<number, Promise<unknown>>();
 
-async function getDetail(id: number): Promise<unknown | null> {
+// null when the data has no detail file; a failed read rejects, so a response
+// that is about the detail never goes out (and gets edge-cached) without it
+async function readDetail(id: number): Promise<unknown | null> {
   let p = detailCache.get(id);
   if (!p) {
     p = storage
       .readText(path.join("details", `${id}.json`))
       .then((raw) => JSON.parse(raw) as unknown)
-      .catch(() => (detailCache.delete(id), null));
+      .catch((e) => {
+        detailCache.delete(id);
+        if (isMissingFile(e)) return null;
+        throw e;
+      });
     detailCache.set(id, p);
   }
   return p;
 }
+const getDetail = (id: number) => readDetail(id).catch(() => null);
+const DETAIL_DOWN = { error: "character detail unavailable — retry shortly" };
 
 async function withDetail(n: Nikke): Promise<unknown> {
-  const details = await getDetail(n.id);
+  const details = await readDetail(n.id);
   return details ? { ...withBurstVoices(n, details as { voices?: DetailVoice[] }), details } : n;
 }
 
@@ -1026,7 +1034,8 @@ app.get("/api/nikkes/:id", async (c) => {
   // started up front so the manifest and detail reads overlap
   const bgmP = wantsBurstGif(fields) ? getBurstGifManifest().catch(() => null) : Promise.resolve(null);
   const one = async (n: Nikke) => {
-    const [d, bgm] = await Promise.all([needDetail ? (withDetail(n) as Promise<object>) : (n as object), bgmP]);
+    const [d, bgm] = await Promise.all([needDetail ? (withDetail(n) as Promise<object>).catch(() => null) : (n as object), bgmP]);
+    if (!d) return c.json(DETAIL_DOWN, 503);
     const out = bgm ? withBurstGifs(d as { burstCutscene?: any; costumes?: any[] }, bgm, n.resourceId) : d;
     return c.json(pickFields({ ...out, family: families.view(families.of(n)) }, fields));
   };
@@ -2001,7 +2010,7 @@ app.get("/api/costumes", async (c) => {
 // file. Costumes without unique lines get voices: [].
 const costumeWithVoices = async (tid: number, row: object) => {
   const owner = costumeOwner.get(tid);
-  const detail = owner ? ((await getDetail(owner.nikke.id)) as { voices?: DetailVoice[] } | null) : null;
+  const detail = owner ? ((await readDetail(owner.nikke.id)) as { voices?: DetailVoice[] } | null) : null;
   const voices = (detail?.voices ?? []).filter((v) => v.costumeIndex === owner?.costume.skinIndex);
   const burst = (row as { burstCutscene?: BurstCutscene | null }).burstCutscene;
   const own = burstVoiceFor(detail?.voices, owner?.costume.skinIndex ?? 0);
@@ -2018,7 +2027,8 @@ app.get("/api/costumes/:id", async (c) => {
   if (/^\d+$/.test(id)) {
     const co = (await getCostumeMap())[id];
     if (!co) return c.json({ error: "not found" }, 404);
-    return c.json(pickFields(await costumeWithVoices(Number(id), costumeRow(Number(id), co, scenes)), fields));
+    const full = await costumeWithVoices(Number(id), costumeRow(Number(id), co, scenes)).catch(() => null);
+    return full ? c.json(pickFields(full, fields)) : c.json(DETAIL_DOWN, 503);
   }
   const hits = matchName(
     Object.entries(await getCostumeMap()).map(([tid, co]) => costumeRow(Number(tid), co, scenes)),
@@ -2026,7 +2036,8 @@ app.get("/api/costumes/:id", async (c) => {
   );
   if (hits.length === 1) {
     const row = hits[0] as { id: number };
-    return c.json(pickFields(await costumeWithVoices(row.id, row), fields));
+    const full = await costumeWithVoices(row.id, row).catch(() => null);
+    return full ? c.json(pickFields(full, fields)) : c.json(DETAIL_DOWN, 503);
   }
   if (hits.length > 1) return c.json({ count: hits.length, costumes: pickFields(hits, fields) });
   return c.json({ error: "not found" }, 404);
