@@ -29909,9 +29909,13 @@ async function createApp(storage, options = {}) {
       }))
     });
   });
+  const resolveGifCharacter = (key2) => {
+    const found = resolveCharacter(key2);
+    return Array.isArray(found) && Object.values(found[0].name).some((n) => norm(n) === norm(key2)) ? found[0] : found;
+  };
   app.get("/api/nikkes/:id/spine.gif", async (c) => {
     const key2 = c.req.param("id");
-    const found = resolveCharacter(key2);
+    const found = resolveGifCharacter(key2);
     if (Array.isArray(found)) return c.json(candidates(found));
     if (!found) return c.json({ error: "not found" }, 404);
     const skin = Number(c.req.query("skin") ?? "0");
@@ -29926,7 +29930,7 @@ async function createApp(storage, options = {}) {
   });
   app.get("/api/nikkes/:id/burst.gif", async (c) => {
     const key2 = c.req.param("id");
-    const found = resolveCharacter(key2);
+    const found = resolveGifCharacter(key2);
     if (Array.isArray(found)) return c.json(candidates(found));
     if (!found) return c.json({ error: "not found" }, 404);
     const skin = Number(c.req.query("skin") ?? "0");
@@ -31105,7 +31109,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "1df7542457f1";
+var BUILD_ID = false ? void 0 : "5b6d82e5c945";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
