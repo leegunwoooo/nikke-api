@@ -751,7 +751,7 @@
                   "key": "q",
                   "value": "",
                   "disabled": true,
-                  "description": "이벤트 id 부분 일치"
+                  "description": "이벤트 id·제목 부분 일치"
                 },
                 {
                   "key": "limit",
@@ -1401,7 +1401,7 @@
                   "key": "slot",
                   "value": "",
                   "disabled": true,
-                  "description": "head|arm|leg"
+                  "description": "head|body|arm|leg"
                 },
                 {
                   "key": "limit",

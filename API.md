@@ -725,6 +725,8 @@ GET /api/scenes?category=main&limit=20&offset=0
 | `sourceVideo` | 대본을 옮긴 원본 영상 주소 (애장품만) |
 | `collection` | 묶음 이름, 예: `ARK RANGER` (`library`만) |
 | `libraryCategory` | `blabla`(메신저) / `lost_relics` / `event_lost_relics` / `side_stories` / `sub_quests` / `event_stories` / `special_stories` / `character_episodes` / `main_story` (`library`만) |
+| `section` | 묶음 안의 소제목, 예: `단체방` (`library` 일부) |
+| `source` | 씬을 찾은 원본 목록 — `scene_list` / `archive_list` / `scene_archive_list` / `sudden_list` (메인·이벤트·돌발만) |
 | `chapter` / `chapterStep` | 게임 챕터 번호와 챕터 안 순서 (메인만) |
 
 ## GET /api/scenes/:groupId
@@ -1267,7 +1269,7 @@ GET /api/costumes/10012?lang=ko
 
 | 필드 | 설명 |
 |------|------|
-| `stats` | 장비 기본 스탯 (`Atk`/`Hp`/`Def` 등, 없으면 `null`) |
+| `stats` | 장비 기본 스탯 (`Atk`/`Hp`/`Defence`, 없으면 `null`) |
 | `optionSlots` | 옵션 슬롯별 부여 확률 — `success`는 0~1 (1=100%). 커스텀 모듈로 1슬롯은 100%, 2슬롯 50%, 3슬롯 30% |
 | `costs` | 재련 비용 — `open`(슬롯 개방), `change`(옵션 변경), `lock`(옵션 잠금) 커스텀 모듈 수 |
 | `description` | 장비 플레이버 텍스트 (ko/en/ja) |

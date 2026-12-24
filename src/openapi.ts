@@ -329,7 +329,7 @@ const openapi = {
         tags: ["scenes"],
         summary: "스토리 이벤트 목록 — event_* 씬 그룹을 이벤트 단위로 묶은 카탈로그",
         parameters: [
-          { name: "q", in: "query", schema: { type: "string" }, description: "이벤트 id 검색 (부분 일치)" },
+          { name: "q", in: "query", schema: { type: "string" }, description: "이벤트 id·제목 검색 (부분 일치, 공백·문장부호 무시)" },
           { name: "page", in: "query", schema: { type: "integer", minimum: 1 }, description: "페이지 번호 (1부터 — offset 대신 사용, 미지정 limit 시 페이지 크기 50)" },
           { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 500 }, description: "최대 500, 미지정 시 전체" },
           { name: "offset", in: "query", schema: { type: "integer", default: 0 } },
