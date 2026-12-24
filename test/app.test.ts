@@ -244,6 +244,24 @@ test("stage numbers keep their hyphen — 21-1 is not 2-11", async () => {
   assert.deepEqual(found.stages.map((s: any) => s.id), [4, 5]);
 });
 
+test("a stage number may use another separator", async () => {
+  const stage = (id: number, name: string, mode = "Normal") =>
+    ({ id, chapter_id: 1, chapter_mod: mode, name_localkey: { name } });
+  const stages = await appWith({ "tables/stage_list.json": [
+    stage(1, "4-436 STAGE"), stage(2, "44-36 BOSS"), stage(3, "44-36 HARD BOSS", "Hard"),
+    stage(4, "SUB 2-1 STAGE"), stage(5, "6-6A-1 STAGE"), stage(6, "EX STAGE"),
+  ] });
+  for (const [typed, id] of [
+    ["44_36", 2], ["44:36", 2], ["44·36", 2], ["44 36", 2], ["44 - 36", 2], ["44-36-boss", 2], ["44-36_HARD", 3],
+    ["SUB-2-1", 4], ["6-6a1", 5], ["6-6A 1", 5], ["ex-stage", 6],
+  ] as const) {
+    const q = encodeURIComponent(typed);
+    assert.equal(((await (await stages.request(`/api/stages/${q}`)).json()) as any).id, id, typed);
+    const found = (await (await stages.request(`/api/stages?q=${q}`)).json()) as any;
+    assert.ok(found.stages.some((s: any) => s.id === id) && !found.stages.some((s: any) => s.id === 1), typed);
+  }
+});
+
 test("/api/story/next: done takes titles that contain commas", async () => {
   const titles = async (done: string) =>
     (await json(`/api/story/next?chapter=26&limit=20&done=${encodeURIComponent(done)}`)).next.map((e: any) => e.title);

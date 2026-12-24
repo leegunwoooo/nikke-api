@@ -412,8 +412,13 @@ async function getStageRows() {
   return stageRowsNorm;
 }
 
-// norm() drops the hyphen, which would make "21-1" and "2-11" the same stage
-const stageNorm = (s: string) => s.toLowerCase().replace(/\s/g, "");
+// norm() drops the hyphen, which would make "21-1" and "2-11" the same stage.
+// A separator beside a digit is that hyphen however it was typed ("44_36",
+// "44 36"); any other one carries nothing ("44-36-boss", "EX-STAGE")
+const stageNorm = (s: string) =>
+  s.trim().toLowerCase()
+    .replace(/(^|\d)[\s:_\-·]+(?=\d|$)/g, "$1-")
+    .replace(/[\s:_·]|(?<!\d|^)-|-(?!\d|$)/g, "");
 
 // a stage can be addressed by numeric id or by its display number — "44-36"
 // finds "44-36 BOSS" (Normal wins when Hard shares the same number)
