@@ -176,7 +176,7 @@ curl -X POST https://nikke-api.pages.dev/mcp \
 - 이격은 원본과 묶여서 검색됩니다. `홍련`을 찾으면 `홍련 : 흑영`·`홍련 : 신살`도 나오고, 호감도 씬·대사 검색·등장 씬도 같은 묶음으로 찾습니다. 끄려면 `family: false`.
 - 필터는 영문 값만 받습니다. 한글 대응은 각 파라미터 설명에 있습니다 (예: 철갑 = `Iron`, 화력형 = `Attacker`).
 - 응답이 60,000자(`read_event`는 페이지당 20,000자)를 넘으면 목록 뒤쪽을 덜어내고 `truncated`(`returned`·`omitted`·`nextOffset`)를 붙여 돌려줍니다. 나머지는 `offset`으로 이어서 받습니다.
-- 유저 도구는 공유 계정으로 게임 API를 실시간 호출하므로 서버 인스턴스당 분당 30회로 제한됩니다. 전체 로스터 조회(`/api/user/:blablaid/roster`)는 너무 무거워 MCP 도구로 제공하지 않습니다.
+- 유저 도구는 공유 계정으로 게임 API를 실시간 호출하므로 서버 인스턴스당 분당 30회로 제한됩니다. 장비·옵션까지 담긴 전체 로스터 원본(`/api/user/:blablaid/roster`)은 너무 무거워 REST로만 제공하고, `get_user_roster`는 축약본을 돌려줍니다.
 - 유저 도구에는 BlablaLink 공유 ID나 공유 URL 전체(`https://www.blablalink.com/user?openid=...`)를 넣습니다.
 - `get_user_profile`·`get_user_nikkes`·`get_user_nikke`·`get_user_nikke_builds`는 대상의 서버를 자동 감지합니다. 같은 openid가 여러 서버에 실제 계정으로 존재하면 후보 `areas`와 함께 오류가 오니 `area`(83 KR · 81 JP · 84 Global · 82 NA · 85 SEA)로 지정하세요.
 
@@ -196,7 +196,7 @@ curl -X POST https://nikke-api.pages.dev/mcp \
 | 증상 | 원인과 해결 |
 |------|-------------|
 | 연결 실패 | URL 끝이 `/mcp`인지, 끝에 `/`가 붙지 않았는지 확인합니다. |
-| 브라우저로 열면 405 | 정상입니다. 세션을 저장하지 않는 방식이라 `GET`을 받지 않습니다. |
+| 브라우저로 열면 연결 안내문이 표시됨 | 정상입니다. MCP 클라이언트의 `GET`(SSE)에는 405로 응답합니다. 세션을 저장하지 않는 방식이라 `POST`만 씁니다. |
 | 유저 도구가 503 `blabla credentials not configured` | 서버에 BlablaLink 조회 계정이 설정돼 있지 않습니다. 직접 배포했다면 `BLA_*` 환경변수를 설정합니다. |
 | 유저 도구가 502 | 업스트림(BlablaLink) 오류이거나 조회 계정의 토큰이 만료된 경우입니다. |
 | 응답에 `truncated`가 있음 | 목록이 커서 일부만 왔습니다. `truncated.nextOffset`을 `offset`으로 넣어 이어서 받습니다. |
