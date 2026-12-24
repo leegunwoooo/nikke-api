@@ -1293,7 +1293,7 @@
                   "key": "grade",
                   "value": "",
                   "disabled": true,
-                  "description": "Special|Event|Normal 등"
+                  "description": "Special|Event|Unique"
                 },
                 {
                   "key": "nikke",

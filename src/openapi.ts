@@ -566,7 +566,7 @@ const openapi = {
         summary: "코스튬 목록",
         parameters: [
           { name: "q", in: "query", schema: { type: "string" }, description: "코스튬 이름 검색 (전 언어 부분 일치)" },
-          { name: "grade", in: "query", schema: { type: "string" }, description: "코스튬 등급 (Special/Event/Normal 등)" },
+          { name: "grade", in: "query", schema: { type: "string" }, description: "코스튬 등급 (Special/Event/Unique)" },
           { name: "nikke", in: "query", schema: { type: "string" }, description: "소유 니케 — 이름 부분 일치 또는 id/resourceId" },
           { name: "page", in: "query", schema: { type: "integer", minimum: 1 }, description: "페이지 번호 (1부터 — offset 대신 사용, 미지정 limit 시 페이지 크기 50)" },
           { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 500 }, description: "최대 500, 미지정 시 전체" },

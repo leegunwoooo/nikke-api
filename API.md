@@ -576,11 +576,11 @@ GET /api/nikkes/라피/spine.gif?skin=1&anim=action
   "rarities": ["SSR","SR","R"],
   "stageModes": ["Normal","Hard","Story"],
   "stageChapters": [0, 1, 2, ..., 50],
-  "costumeGrades": ["Special","Normal","Event"],
+  "costumeGrades": ["Event","Special","Unique"],
   "equipClasses": ["Attacker","Defender","Supporter","All"],
-  "equipRares": ["T7","T8","T9","T10"],
+  "equipRares": ["T1","T2", ..., "T10"],
   "equipSlots": ["head","body","arm","leg"],
-  "equipOptionRanks": [1, 2, 3]
+  "equipOptionRanks": [1, 2, ..., 15]
 }
 ```
 
@@ -605,7 +605,7 @@ GET /api/nikkes/라피/spine.gif?skin=1&anim=action
     "startDate": "2022-11-10T06:30:00", "endDate": "2022-11-23T19:59:59",
     "children": [{
       "id": 40001, "type": "StoryEvent", "order": 1,
-      "album": { "id": 10001, "name": "STORY", "categoryGroup": 1000 },
+      "album": { "id": 10001, "name": "STORY", "categoryGroup": null },
       "section": { "id": 1000101, "name": "이벤트 앨범", "thumbnail": "img_album_structure_toyshop" },
       "event": "event_nocallerid",
       "scenes": [{ "groupId": "event_nocallerid_prologue", "name": "소문" }]
@@ -653,7 +653,7 @@ GET /api/nikkes/라피/spine.gif?skin=1&anim=action
 
 ## GET /api/tables
 
-동기화된 원본 게임 테이블 JSON 파일 목록을 반환합니다 (레벨 테이블, 장비 옵션, 아카이브, 스토리 목록 등 30종).
+동기화된 원본 게임 테이블 JSON 파일 목록을 반환합니다 (레벨 테이블, 장비 옵션, 아카이브, 스토리 목록 등 37종).
 
 ```json
 { "files": ["CharacterLevelTable.json", "ItemEquipTable_ko.json", ...] }
@@ -675,7 +675,7 @@ GET /api/tables/tower_list.json?offset=0&limit=100&fields=stage_id,standard_batt
 
 ## GET /api/scenes
 
-스토리 씬 목록을 반환합니다 (한국어). 메인/이벤트/돌발 스토리 + **호감도(Attractive) 시나리오** + **애장품 스토리 21편** + **게임 데이터에 없는 스토리(`library`) 약 2000편** 포함 — 약 5300개 그룹.
+스토리 씬 목록을 반환합니다 (한국어). 메인/이벤트/돌발 스토리 + **호감도(Attractive) 시나리오** + **애장품 스토리 21편** + **게임 데이터에 없는 스토리(`library`) 약 2500편** 포함 — 약 5800개 그룹.
 
 ### 쿼리 파라미터
 
@@ -763,7 +763,7 @@ GET /api/scenes/d_main_01_01_s?fields=name,lines
 |------|------|
 | `lines[].speaker` | 화자 코드 (내부 식별자) |
 | `lines[].speakerName` | 화자 이름 (한국어, 내레이션 등은 코드 그대로일 수 있음) |
-| `lines[].text` | 대사 텍스트 — `window`가 `SubScenario`인 연출 마커에서는 `null`. `@UserName`은 지휘관 이름 자리표시자(전체 218줄)이며 `@UserName님`처럼 조사가 붙은 형태도 있음 |
+| `lines[].text` | 대사 텍스트 — `window`가 `SubScenario`인 연출 마커에서는 `null`. `@UserName`은 지휘관 이름 자리표시자(전체 219줄)이며 `@UserName님`처럼 조사가 붙은 형태도 있음 |
 | `lines[].window` | 말풍선 타입 (`Speech`, `Choice`, `Narration` 등) — `SubScenario`는 컷신·영상 등 서브씬 연출 마커 (대사 아님, `id`가 에셋 이름) |
 | `lines[].speakerIcon` | 화자 아이콘 이미지 URL (화자가 캐릭터로 매핑될 때 존재, NPC 포함) |
 | `lines[].voice` | 해당 대사의 한국어 보이스 mp3 URL. 보이스가 없는 씬에서는 `null` |
@@ -779,7 +779,7 @@ GET /api/scenes/d_main_01_01_s?fields=name,lines
 
 ## GET /api/events
 
-스토리 이벤트 카탈로그 — `event_*` 씬 그룹을 이벤트 단위로 묶은 목록입니다 (약 100개). groupId의 에피소드 접미사(`_01`/`_01_e`/`_prologue`/`_intermission` 등)를 제거해 이벤트 id를 만듭니다. 각 이벤트에는 `title`이 붙습니다 — 소스 데이터에 이벤트 이름이 없어 큐레이션 맵(`scripts/event-titles.json`)으로 제공합니다.
+스토리 이벤트 카탈로그 — `event_*` 씬 그룹을 이벤트 단위로 묶은 목록입니다 (약 140개). groupId의 에피소드 접미사(`_01`/`_01_e`/`_prologue`/`_intermission` 등)를 제거해 이벤트 id를 만듭니다. 각 이벤트에는 `title`이 붙습니다 — 소스 데이터에 이벤트 이름이 없어 큐레이션 맵(`scripts/event-titles.json`)으로 제공합니다.
 
 ### 쿼리 파라미터
 
@@ -980,7 +980,7 @@ Spine·버스트·GIF·등장 씬 조회는 정확한 이름을 우선합니다.
 
 ## GET /api/stages
 
-캠페인 스테이지 목록을 반환합니다 (약 4,400개 — 메인 Normal/Hard + Story 스테이지).
+캠페인 스테이지 목록을 반환합니다 (약 4,600개 — 메인 Normal/Hard + Story 스테이지).
 
 ### 쿼리 파라미터
 
@@ -1162,14 +1162,14 @@ GET /api/codes
 
 ## GET /api/costumes
 
-코스튬 목록을 반환합니다 (costume_map 기준 — 182종). 각 항목에 소유 니케 정보와 이미지가 붙습니다.
+코스튬 목록을 반환합니다 (costume_map 기준 — 191종). 각 항목에 소유 니케 정보와 이미지가 붙습니다.
 
 ### 쿼리 파라미터
 
 | 파라미터 | 설명 | 예시 |
 |----------|------|------|
 | `q` | 코스튬 이름 부분 일치 (전 언어) | `?q=ocean` |
-| `grade` | 등급 필터 | `Special` / `Event` / `Normal` 등 |
+| `grade` | 등급 필터 | `Special` / `Event` / `Unique` |
 | `nikke` | 소유 니케 필터 — 이름 부분 일치 또는 id/resourceId | `?nikke=라피`, `?nikke=80` |
 | `limit` | 반환 개수 제한 (최대 500) | `?limit=50` |
 | `page` | 페이지 번호 (1부터, `offset` 대신 사용 — page와 offset 동시 지정 시 page 우선) | `?page=2` |
@@ -1184,7 +1184,7 @@ GET /api/costumes?grade=Special&limit=20
 
 ```json
 {
-  "count": 182,
+  "count": 191,
   "offset": 0,
   "costumes": [
     {
@@ -1305,7 +1305,7 @@ GET /api/equips/options/7000501?lang=ko
 
 ## GET /api/avatars
 
-프로필 아바타 아이콘 목록을 반환합니다 (character_avatar_map 기준 — 388종). 유저 프로필의 `profile.icon.iconId`를 여기서 해석할 수 있습니다.
+프로필 아바타 아이콘 목록을 반환합니다 (character_avatar_map 기준 — 403종). 유저 프로필의 `profile.icon.iconId`를 여기서 해석할 수 있습니다.
 
 ### 쿼리 파라미터
 
@@ -1318,7 +1318,7 @@ GET /api/equips/options/7000501?lang=ko
 
 ```json
 {
-  "count": 388,
+  "count": 403,
   "offset": 0,
   "avatars": [
     {
@@ -1420,7 +1420,7 @@ GET /api/avatars/50100
 
 ## GET /api/cubes
 
-하모니 큐브 목록을 반환합니다 — 17종 (전부 SSR).
+하모니 큐브 목록을 반환합니다 — 18종 (전부 SSR).
 
 | 파라미터 | 설명 | 예시 |
 |----------|------|------|
@@ -1510,8 +1510,8 @@ GET /api/user/<blablaid>                          # 경로로도 가능
     "nikkeCount": 111,
     "costumeCount": 6,
     "campaign": {
-      "normal": { "stageId": 6040043, "chapter": 41, "mode": "Normal", "stage": "40-35 STAGE" },
-      "hard":   { "stageId": 7019014, "chapter": 20, "mode": "Hard", "stage": "19-14 STAGE" },
+      "normal": { "stageId": 6040043, "chapter": 40, "mode": "Normal", "stage": "40-35 STAGE" },
+      "hard":   { "stageId": 7019014, "chapter": 19, "mode": "Hard", "stage": "19-14 STAGE" },
       "easy":   { "stageId": 8048043, "...": "..." }
     },
     "towers": { "tribe": 289, "tetra": 168, "elysion": 168, "missilis": 146, "pilgrim": 111 },
