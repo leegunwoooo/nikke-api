@@ -1826,7 +1826,7 @@ app.get("/api/story/next", async (c) => {
   const isDone = (e: Entry) => names(e).some((n) => done.has(n)) || spells(e.title) || spells(e.key);
   const next = entries.slice(pos + 1).filter((e) => !isDone(e) && (!requiredOnly || e.required)).slice(0, limit);
   // only meaningful when the reader says what they've read
-  const missed = done.size ? entries.slice(0, pos + 1).filter((e) => e.kind !== "main" && e.required && e.inData && !isDone(e)) : [];
+  const missed = done.size ? entries.slice(0, Math.max(pos, 0)).filter((e) => e.kind !== "main" && e.required && e.inData && !isDone(e)) : [];
   return c.json({ position: pos >= 0 ? entries[pos] : null, next, missed, sources: ROUTE_SOURCES });
 });
 

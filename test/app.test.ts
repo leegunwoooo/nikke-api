@@ -255,6 +255,14 @@ test("/api/story/next: done takes titles that contain commas", async () => {
   assert.ok((await titles("NEW SWORD,NEW YEAR")).includes("NEW YEAR, NEW SWORD"));
 });
 
+test("/api/story/next: the story just finished is not missed", async () => {
+  const next = (qs: string) => json(`/api/story/next?${qs}`);
+  assert.deepEqual((await next("after=ARK RANGER&done=0")).missed, []);
+  // still reported once the reader is past it, and nothing precedes the start
+  assert.deepEqual((await next("after=PROJECT MATIS&done=0")).missed.map((e: any) => e.title), ["ARK RANGER"]);
+  assert.deepEqual((await next("chapter=-1&done=0")).missed, []);
+});
+
 test("/api/costumes/:id accepts names too (like /api/nikkes/:id)", async () => {
   const one = await json("/api/costumes/수영복");
   assert.equal(one.id, 20001);
