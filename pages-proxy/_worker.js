@@ -9433,10 +9433,9 @@ function decodeOpenid(input) {
   } catch {
     return null;
   }
-  oid = oid.replace(/\s+/g, "");
-  if (!/^[\w+/-]+={0,2}$/.test(oid)) return null;
-  const decoded = Buffer.from(oid, "base64").toString("utf8");
-  const parts = decoded.split("-");
+  const [, body = "", pad = "", tail = ""] = oid.match(/^[^\w+/-]*([\w+/\s-]+)(=*)(.*)$/s) ?? [];
+  if (!body || (pad ? /^[\w+-]/ : /[\w+/-]/).test(tail)) return null;
+  const parts = Buffer.from(body, "base64").toString("utf8").split("-");
   const id = parts.length === 2 ? parts[1] : oid;
   return /^\d+$/.test(id) ? { intlOpenId: id } : null;
 }
@@ -27078,7 +27077,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     },
     async (a) => {
       if (a.chapter === void 0 && !a.after) return text(JSON.stringify({ error: "give chapter or after" }), true);
-      const done = a.done?.map((d) => d.replaceAll(",", " ")).join(",");
+      const done = a.done?.join(",");
       return call(
         api,
         "next_story",
@@ -28778,7 +28777,7 @@ async function createApp(storage, options = {}) {
     stageRowsNorm ??= (await getStages()).map(stageRow);
     return stageRowsNorm;
   }
-  const stageNorm = (s) => s.toLowerCase().replace(/\s/g, "");
+  const stageNorm = (s) => s.trim().toLowerCase().replace(/(^|\d)[\s:_\-·]+(?=\d|$)/g, "$1-").replace(/[\s:_·]|(?<!\d|^)-|-(?!\d|$)/g, "");
   const stageIdFromParam = async (param) => {
     if (/^\d+$/.test(param)) return Number(param);
     const nq = stageNorm(param);
@@ -29997,8 +29996,8 @@ async function createApp(storage, options = {}) {
     }
     if (mode) list = list.filter((s) => norm(s.mode) === norm(mode));
     if (q) {
-      const nq = stageNorm(q);
-      list = list.filter((s) => stageNorm(s.name).includes(nq));
+      const nq = norm(q) && stageNorm(q);
+      list = list.filter((s) => nq && stageNorm(s.name).includes(nq));
     }
     const total = list.length;
     const pg = pageQuery(c, total);
@@ -31024,7 +31023,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "d4ed73faa1d9";
+var BUILD_ID = false ? void 0 : "49b100083307";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
