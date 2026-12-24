@@ -9,7 +9,7 @@ import { compareEventScenes, eventIdOf } from "../src/events.js";
 import { cubeSkillMaxLevel } from "./cubes.js";
 import { readFavoriteStories } from "./favorite-stories.js";
 import { assertDistinctIds, dedupKeys, LIBRARY_EVENT_CATEGORIES, libraryEventId, readLibraryStories, readTranscribedStories, selectLibraryScenes } from "./library-stories.js";
-import { mainChaptersFromList } from "./main-chapters.js";
+import { albumOrder, mainChaptersFromList } from "./main-chapters.js";
 import { favLevelBase } from "../src/favorite-level.js";
 import type {
   Burst,
@@ -666,9 +666,12 @@ async function main() {
     e.scenes.push(s.groupId);
     if (s.source) e.source = s.source;
   }
+  const inAlbumOrder = albumOrder(await Promise.all(
+    ["archive_list_ko.json", "scene_archive_list_ko.json"].map((f) => readFile(path.join(RAW, f), "utf8")),
+  ));
   const events = [...eventMap.values()].map((e) => ({
     ...e,
-    scenes: e.scenes.sort(compareEventScenes),
+    scenes: inAlbumOrder(e.scenes, compareEventScenes),
   }));
   const libraryEvents = new Map<string, (typeof events)[number]>();
   for (const s of libraryScenes) {

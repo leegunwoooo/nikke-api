@@ -90,6 +90,7 @@ async function main() {
   for (const f of [
     "scripts/build.ts",
     "scripts/cubes.ts",
+    "scripts/main-chapters.ts",
     "scripts/effects.ts",
     "scripts/catalog.ts",
     "scripts/growth.ts",
