@@ -18,3 +18,12 @@ test("every operation declares each parameter once", async () => {
   }
   assert.equal((await app.request("/api/archives?lang=fr")).status, 400);
 });
+
+test("every paged route documents page, limit and offset", async () => {
+  for (const url of ["/api/scenes/{groupId}", "/api/changes", "/api/user/{blablaid}/nikke-builds"]) {
+    const params = query(spec.paths[url].get);
+    for (const name of ["page", "limit", "offset"]) assert.ok(params.includes(name), `${url} ${name}`);
+  }
+  const page: any = await (await app.request("/api/scenes/d_main_01_01?page=1&limit=1")).json();
+  assert.equal(page.lines.length, 1);
+});

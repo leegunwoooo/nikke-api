@@ -421,10 +421,7 @@ const openapi = {
       get: {
         tags: ["scenes"],
         summary: "직전 데이터 배포 이후 추가된 캐릭터·씬·대사 수",
-        parameters: [
-          { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 500, default: 50 } },
-          { name: "offset", in: "query", schema: { type: "integer", minimum: 0 } },
-        ],
+        parameters: historyParams.slice(),
         responses: { "200": { description: "변경 목록" }, "503": { description: "이 버전에 비교 자료 없음" } },
       },
     },
@@ -491,6 +488,7 @@ const openapi = {
           maxChapter,
           { name: "around", in: "query", schema: { type: "integer", minimum: 0 }, description: "원본 줄 번호. 페이지와 함께 쓸 수 없음" },
           { name: "radius", in: "query", schema: { type: "integer", minimum: 0, maximum: 25, default: 5 } },
+          { name: "page", in: "query", schema: { type: "integer", minimum: 1 }, description: "페이지 번호 (1부터, 미지정 limit 시 50줄)" },
           { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 500 } },
           { name: "offset", in: "query", schema: { type: "integer", minimum: 0 } },
           { name: "groupId", in: "path", required: true, schema: { type: "string" }, example: "d_ex_armory_01" }],
@@ -805,6 +803,9 @@ const openapi = {
             description: "값이 있으면 보유 전원을 전투력순으로 조회",
             example: "1",
           },
+          { name: "page", in: "query", schema: { type: "integer", minimum: 1 }, description: "페이지 번호 (1부터, 미지정 limit 시 50명)" },
+          { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 500 }, description: "최대 500, 미지정 시 찾은 니케 전체" },
+          { name: "offset", in: "query", schema: { type: "integer", minimum: 0, default: 0 } },
         ],
         responses: {
           "200": {
