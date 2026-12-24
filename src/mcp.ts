@@ -855,7 +855,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       // list paths return the whole table without a limit — a bare
       // /api/stages is ~60k chars, so apply paging defaults when the
       // caller didn't set any (detail/meta/cdn paths are exempt)
-      if (/^\/api\/(stages(?!\/[^/]*\/)|costumes|equips|cubes|avatars)\/?$/.test(u.pathname) || u.pathname === "/api/equips/options") {
+      if (/^\/api\/(stages|costumes|equips|cubes|avatars)\/?$/.test(u.pathname) || u.pathname === "/api/equips/options") {
         if (!u.searchParams.has("limit")) u.searchParams.set("limit", "20");
         if (!u.searchParams.has("lang")) u.searchParams.set("lang", "ko");
       }
