@@ -1,6 +1,6 @@
 {
-  "source": "https://raw.githubusercontent.com/Talors1225/arthub-viewer-web/47893f32524c2c14d3d311beb4752da5319db557/nikki/nikki_chars.json",
-  "commit": "47893f32524c2c14d3d311beb4752da5319db557",
+  "source": "https://raw.githubusercontent.com/Talors1225/arthub-viewer-web/5dc2fc55df91b5ffacec10e98c64a4b029da0a6c/nikki/nikki_chars.json",
+  "commit": "5dc2fc55df91b5ffacec10e98c64a4b029da0a6c",
   "assetBase": "https://pub-bdd986c6ec274f53b01df62ac49e02e2.r2.dev/nikki/spine_carved/",
   "viewer": "https://talors1225.github.io/arthub-viewer-web/nikki/viewer/cutscene.html",
   "entries": [
@@ -4701,6 +4701,13 @@
       "directory": "c513_01_skillcut",
       "skeleton": "c513_01_skillcut.skel",
       "atlas": "c513_01_skillcut.atlas",
+      "composite": [
+        {
+          "animation": "skill_cut_bg",
+          "role": "background"
+        }
+      ],
+      "compositeMain": "skill_cut",
       "textures": [
         "c513_01_skillcut.png"
       ],

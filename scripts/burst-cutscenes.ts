@@ -1,7 +1,7 @@
 /** ArtHub's reviewed catalog is an index, not a filename template. */
 export { burstAnimation } from "../src/burst-playback.js";
 export const BURST_REPO = "Talors1225/arthub-viewer-web";
-export const BURST_COMMIT = "dba1ebc764ffd74722afe6ef2acf411931abf47c";
+export const BURST_COMMIT = "5dc2fc55df91b5ffacec10e98c64a4b029da0a6c";
 export const BURST_ASSET_BASE = "https://pub-bdd986c6ec274f53b01df62ac49e02e2.r2.dev/nikki/spine_carved/";
 // newer catalog entries point at content-hashed objects under nikki/bursts/
 export const BURST_ORIGIN = "https://pub-bdd986c6ec274f53b01df62ac49e02e2.r2.dev/";
