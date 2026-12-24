@@ -86,3 +86,16 @@ npm run emit:pages-worker
 | `c871_00_skillcut` | `_1`이 전반 빈 후반 날개/이펙트 레이어 | `_0` + `_1` |
 
 슬롯이 15% 이상 겹치는 복수 트랙(`c353`의 `_1`~`_8`, `c094`의 `_OFF` 계열 등)은 대체 변형으로 판정해 단일 트랙을 유지했습니다. 또한 일부 스켈레톤(`c102`·`c210`·`c231`)은 attachment가 `default`가 아닌 명명 스킨(`00` 등)에 있어 `setSkin` 없이는 모든 슬롯이 비어 있습니다. 뷰어와 동기화 검증은 attachment가 없으면 스킨을 적용합니다.
+
+## 공식 시연 영상에서 버스트 GIF 등록
+
+API 저장소 루트에서 로컬 MP4·MOV·WebM·MKV 파일과 FFmpeg를 사용합니다. 아래 예시의 키, 초 단위 시작·종료 시각, 영상 제목, 공개 출처 URL, 게시 공식 채널을 실제 값으로 바꾸세요. 키가 같으면 기존 GIF와 출처 행을 교체합니다.
+
+```sh
+npx tsx scripts/import-burst-video.ts --media ../nikke-api-media --key 999_0 --input ./demo.mp4 --start 12.25 --end 15.75 --title "영상 제목" --url "https://example.org/demo" --channel "YouTube · 공식 채널명"
+```
+
+- FFmpeg가 PATH에 없으면 `--ffmpeg <실행 파일 경로>`를 추가합니다. URL은 출처 표기에만 씁니다. 첫 영상 스트림만 20fps로 변환하고 화면 전체를 512×512에 맞춰 검정 여백을 넣습니다. 결과에서 로고와 안내 문구를 확인하세요.
+- 미디어의 `burst-gif/`와 README 공식 시연 영상 표, API의 `video-gifs.json`과 `manifests/burst-gif-manifest.json`을 함께 갱신합니다. 권리자 표기는 미디어 README의 공통 표기를 따릅니다. 중단되면 같은 인자로 다시 실행하세요. 가져오기와 렌더링은 동시에 실행하지 마세요.
+- `video-gifs.json`에 등록한 키는 전체·개별·샤드 렌더와 병합에서 우선 보존합니다. 나머지만 ArtHub Spine으로 렌더합니다. 카탈로그에 없는 옛 키는 자동 등록하지 않습니다.
+- 가져오기는 기존 `version.ref`를 유지합니다. 미디어 GIF와 README를 먼저 게시한 뒤 해당 커밋의 깨끗한 미디어 작업트리에서 모든 GIF가 있는지 확인합니다. API 루트에서 `npx tsx scripts/render-burst-gifs.ts --out ../nikke-api-media/burst-gif --resync`로 크기와 미디어 HEAD를 반영하고, 등록 목록과 manifest를 함께 게시합니다.

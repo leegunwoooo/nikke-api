@@ -15,8 +15,8 @@
 // manifests/burst-gif-manifest.json (sizes + media repo commit for pinning —
 // build.ts copies it into data/dist for serving).
 
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { execSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import * as spine from "@esotericsoftware/spine-canvas";
@@ -68,34 +68,39 @@ const fetchBuf = async (url: string): Promise<ArrayBuffer> => {
 // renders long after a fix is pushed
 const mediaRef = () => {
   try {
-    return execSync(`git -C "${join(OUT_DIR, "..")}" rev-parse HEAD`, { stdio: ["ignore", "pipe", "ignore"] })
+    if (!existsSync(join(OUT_DIR, "..", ".git"))) return undefined;
+    return execFileSync("git", ["-C", join(OUT_DIR, ".."), "rev-parse", "HEAD"], { stdio: ["ignore", "pipe", "ignore"] })
       .toString().trim();
   } catch { return undefined; }
 };
 const stampVersion = (m: GifManifest) => {
   const ref = mediaRef();
   if (ref) m["version"] = { bytes: 0, ref };
+  else if (previous.version) m.version = previous.version;
   return m;
 };
 
-const loadManifest = (): GifManifest => {
-  try { return JSON.parse(readFileSync(MANIFEST, "utf8")); }
-  catch { return {}; }
-};
-// Imported GIFs have no Spine render job. Keep them across full rebuilds and
-// shard merges, but never carry forward stale results for failed Spine jobs.
-const importedGifs = (): GifManifest => {
-  const jobs = new Set(catalog.entries.map(e => `${e.resourceId}_${e.skinIndex}`));
-  return Object.fromEntries(Object.entries(loadManifest()).filter(([key]) => /^\d+_\d+$/.test(key) && !jobs.has(key)));
-};
+// Official clips take precedence even when ArtHub adds a matching cutscene.
+const videos = new Set<string>(JSON.parse(readFileSync("content/burst-cutscenes/video-gifs.json", "utf8")));
+const previous: GifManifest = existsSync(MANIFEST) ? JSON.parse(readFileSync(MANIFEST, "utf8")) : {};
+const imported: GifManifest = {};
+for (const key of videos) {
+  const file = join(OUT_DIR, key + ".gif");
+  if (existsSync(file)) imported[key] = { bytes: statSync(file).size };
+  else if (previous[key]?.bytes && !arg("resync")) imported[key] = previous[key];
+  else throw new Error("Missing registered video GIF: " + key);
+}
 
 // `--merge N`: merge part manifests written by `--shard k/N` runs, then exit
 if (arg("merge")) {
   const parts = Number(arg("merge"));
-  const merged = importedGifs();
-  for (let k = 0; k < parts; k++)
-    Object.assign(merged, JSON.parse(readFileSync(`${MANIFEST}.part${k}`, "utf8")));
-  mkdirSync(join("data", "dist"), { recursive: true });
+  const merged: GifManifest = {};
+  const jobs = new Set(catalog.entries.map(e => e.resourceId + "_" + e.skinIndex));
+  for (let k = 0; k < parts; k++) {
+    const part: GifManifest = JSON.parse(readFileSync(MANIFEST + ".part" + k, "utf8"));
+    for (const [key, entry] of Object.entries(part)) if (jobs.has(key)) merged[key] = entry;
+  }
+  Object.assign(merged, imported);
   writeFileSync(MANIFEST, JSON.stringify(stampVersion(merged)));
   console.log(`merged ${parts} parts → ${MANIFEST} (${Object.keys(merged).length} entries)`);
   process.exit(0);
@@ -400,6 +405,7 @@ async function renderBurst(data: spine.SkeletonData, entry: BurstEntry): Promise
 }
 
 const entries = (catalog.entries as BurstEntry[]).filter((e) => {
+  if (videos.has(e.resourceId + "_" + e.skinIndex)) return false;
   if (RID && Number(e.resourceId) !== Number(RID)) return false;
   if (ONLY && !ONLY.includes(`${e.resourceId}_${e.skinIndex}`)) return false;
   return true;
@@ -408,7 +414,7 @@ const shardJobs = entries.filter((_, i) => i % SHARD[1] === SHARD[0]);
 
 mkdirSync(OUT_DIR, { recursive: true });
 const manifestPath = SHARD[1] === 1 ? MANIFEST : `${MANIFEST}.part${SHARD[0]}`;
-const manifest: GifManifest = SHARD[1] !== 1 ? {} : (ONLY || RID) ? loadManifest() : importedGifs();
+const manifest: GifManifest = (ONLY || RID) && SHARD[1] === 1 ? { ...previous, ...imported } : { ...imported };
 let done = 0, failed = 0;
 for (const entry of shardJobs) {
   const key = `${entry.resourceId}_${entry.skinIndex}`;
