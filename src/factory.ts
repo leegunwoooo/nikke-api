@@ -42,6 +42,12 @@ const memo = <T>(fn: () => Promise<T>) => {
 
 const norm = (s: string) => s.toLowerCase().replace(/[\s:_\-·]/g, "");
 const truthy = (v?: string) => v === "1" || v === "true";
+// partial match on any value. A query that normalizes to nothing (whitespace,
+// separators) matches no one — "".includes would otherwise match everything
+const matchesAny = (values: unknown[], query: string) => {
+  const nq = norm(query);
+  return !!nq && values.some((v) => norm(String(v ?? "")).includes(nq));
+};
 
 // event titles carry real punctuation ('A.C.P.U.! FREEZE!', 'CLAY, MORE'), so
 // title search keeps only letters/digits of any script (incl. Korean) —
@@ -57,17 +63,19 @@ export function resolvePaging(
   qs: { page?: string; limit?: string; offset?: string },
   total: number,
 ) {
-  const num = (v?: string) => (v == null || v === "" ? undefined : Number(v));
+  // Number(" ") is 0 — a blank value is a typo, not an offset
+  const num = (v?: string) => (v == null || v === "" ? undefined : v.trim() ? Number(v) : NaN);
   const page = num(qs.page);
   const limit = num(qs.limit);
   const offset = num(qs.offset);
   for (const [k, v] of Object.entries({ page, limit, offset })) {
-    if (v !== undefined && (!Number.isInteger(v) || v < (k === "offset" ? 0 : 1))) {
+    if (v !== undefined && (!Number.isSafeInteger(v) || v < (k === "offset" ? 0 : 1))) {
       return { error: `invalid ${k}` } as const;
     }
   }
   const lim = limit ? Math.min(limit, 500) : page ? 50 : total;
   const off = page ? (page - 1) * lim : (offset ?? 0);
+  if (!Number.isSafeInteger(off)) return { error: "invalid page" } as const;
   return { off, lim, page: page ?? 0 };
 }
 
@@ -92,7 +100,8 @@ export function makeNikkeMatchers(charRef: (nameCode?: number | null) => any) {
     if (!query) return true;
     const ref = charRef(ch.name_code) as any;
     const nq = norm(query);
-    return !!ref?.name && Object.values(ref.name as object).some((nm) => norm(nm).includes(nq));
+    // separators only ("-", " ") would otherwise match every name
+    return !!nq && !!ref?.name && Object.values(ref.name as object).some((nm) => norm(nm).includes(nq));
   };
   // unified match for the :nameOrId path param — id OR name
   const matchesNikke = (query: string, ch: any) =>
@@ -106,7 +115,7 @@ interface InternalBindings {
 
 type AreaResolution =
   | { areaId: number }
-  | { error: true; code?: number; areas?: number[] };
+  | { error: true; code?: number; areas?: number[]; invalid?: true };
 
 // GetUserGamePlayerInfo is session-scoped: it ignores intl_open_id and always
 // reports the LOOKUP ACCOUNT's own server, so it can resolve the account's
@@ -321,24 +330,11 @@ const loadNameCodeMap = memo(async () => {
   return nameCodeMap;
 });
 
-const loadFavNames = memo(async () => {
-  if (!favNameMap) {
-    favNameMap = new Map();
-    try {
-      const list = JSON.parse(await storage.readText(path.join("favorites.json")));
-      for (const f of list) favNameMap.set(f.id, f.name);
-    } catch { /* empty */ }
-  }
-  return favNameMap;
-});
+// the maps are assigned only once they are filled — an empty one left behind by
+// a failed read would drop every name for the life of the process
+const loadFavNames = memo(async () => (favNameMap ??= new Map((await getFavorites()).map((f) => [f.id, f.name]))));
 
-const loadCubeNames = memo(async () => {
-  if (!cubeNameMap) {
-    cubeNameMap = new Map();
-    for (const cu of await getCubes()) cubeNameMap.set(cu.id, cu);
-  }
-  return cubeNameMap;
-});
+const loadCubeNames = memo(async () => (cubeNameMap ??= new Map((await getCubes()).map((cu) => [cu.id, cu]))));
 
 const loadEquipMaps = memo(async () => {
   const [items, options] = await Promise.all([
@@ -416,44 +412,53 @@ async function getStageRows() {
   return stageRowsNorm;
 }
 
+// norm() drops the hyphen, which would make "21-1" and "2-11" the same stage.
+// A separator beside a digit is that hyphen however it was typed ("44_36",
+// "44 36"); any other one carries nothing ("44-36-boss", "EX-STAGE")
+const stageNorm = (s: string) =>
+  s.trim().toLowerCase()
+    .replace(/(^|\d)[\s:_\-·]+(?=\d|$)/g, "$1-")
+    .replace(/[\s:_·]|(?<!\d|^)-|-(?!\d|$)/g, "");
+
 // a stage can be addressed by numeric id or by its display number — "44-36"
 // finds "44-36 BOSS" (Normal wins when Hard shares the same number)
 const stageIdFromParam = async (param: string): Promise<number | null> => {
   if (/^\d+$/.test(param)) return Number(param);
-  const nq = norm(param);
+  const nq = stageNorm(param);
   if (!nq) return null;
-  const hits = (await getStageRows()).filter((s) => norm(s.name).startsWith(nq));
+  // a number has to end where the query's does — "1-1" is not "1-10"
+  const hits = (await getStageRows()).filter((s) => {
+    const name = stageNorm(s.name);
+    return name.startsWith(nq) && !(/\d$/.test(nq) && /^\d/.test(name.slice(nq.length)));
+  });
   if (!hits.length) return null;
   return (hits.find((s) => s.mode === "Normal") ?? hits[0]).id;
 };
 
 const loadStageMap = memo(async () => {
-  if (!stageMap) {
-    stageMap = new Map();
-    for (const s of await getStages()) {
-      stageMap.set(s.id, {
-        chapter: s.chapter_id - 1,
-        mode: s.chapter_mod,
-        name: s.name_localkey?.name ?? "",
-      });
-    }
-  }
+  stageMap ??= new Map(
+    (await getStages()).map((s) => [
+      s.id,
+      { chapter: s.chapter_id - 1, mode: s.chapter_mod, name: s.name_localkey?.name ?? "" },
+    ]),
+  );
   return stageMap;
 });
 
-const loadRecycleMap = memo(async () => {
-  if (!recycleMap) {
-    recycleMap = new Map();
-    try {
-      const tbl: { records?: { id: number; recycle_type?: string; recycle_sub_type?: string }[] } =
-        JSON.parse(await storage.readText(path.join("tables", "RecycleResearchStatTable.json")));
-      for (const r of tbl.records ?? []) {
-        recycleMap.set(r.id, { type: r.recycle_type, subType: r.recycle_sub_type });
-      }
-    } catch { /* empty */ }
+// optional table: without it the research types are null, and the next request
+// tries again
+const loadRecycleMap = async (): Promise<NonNullable<typeof recycleMap>> => {
+  if (recycleMap) return recycleMap;
+  try {
+    const tbl: { records?: { id: number; recycle_type?: string; recycle_sub_type?: string }[] } =
+      JSON.parse(await storage.readText(path.join("tables", "RecycleResearchStatTable.json")));
+    return (recycleMap = new Map(
+      (tbl.records ?? []).map((r) => [r.id, { type: r.recycle_type, subType: r.recycle_sub_type }]),
+    ));
+  } catch {
+    return new Map();
   }
-  return recycleMap;
-});
+};
 
 const CORP_NAMES: Record<number, string> = {
   1: "ELYSION",
@@ -499,7 +504,7 @@ async function loadProfileLookups() {
     if (!iconId) return null;
     const a = avatarMap?.[String(iconId)];
     const n = a ? byResourceId.get(a.resourceId) : undefined;
-    if (!n || !a) return { nameCode: iconId };
+    if (!n || !a) return { iconId };
     // costumes[] isn't in skinIndex order — match the index, not the position
     const costume = a.costumeIndex > 0 ? n.costumes.find((co) => co.skinIndex === a.costumeIndex) : undefined;
     return { iconId, costumeIndex: a.costumeIndex, ...charInfo(n, costume?.images.icon) };
@@ -607,6 +612,15 @@ async function loadProfileLookups() {
     recycles,
   };
 }
+
+// for callers that await it only after their upstream calls: a read that fails
+// in the meantime is reported at that await, and must not crash Node as an
+// unhandled rejection
+const startProfileLookups = () => {
+  const p = loadProfileLookups();
+  p.catch(() => {});
+  return p;
+};
 
 function findByName(q: string): Nikke[] {
   const nq = norm(q);
@@ -796,7 +810,7 @@ app.get("/api/recruitments", c => {
     return c.json({ error: "invalid kind" }, 400);
   const ids = q ? new Set(findByName(q).map(n => n.id)) : undefined;
   return paged(c, "recruitments", recruitments.filter(r =>
-    (!q || norm(r.name).includes(norm(q)) || ids?.has(r.nikkeId)) &&
+    (!q || matchesAny([r.name], q) || ids?.has(r.nikkeId)) &&
     (!nikke || r.nikkeId === Number(nikke)) && (!year || r.start.startsWith(year)) &&
     (!kind || r.kind === kind) && (rerun === undefined || r.rerun === truthy(rerun))));
 });
@@ -1039,7 +1053,8 @@ app.get("/api/nikkes/:id", async (c) => {
 });
 
 app.get("/api/meta/filters", async (c) => {
-  const uniq = <T>(arr: (T | null | undefined)[]) => [...new Set(arr.filter(Boolean))] as T[];
+  // 0 is a real value (the prologue's stage chapter), so only drop blanks
+  const uniq = <T>(arr: (T | null | undefined)[]) => [...new Set(arr.filter((v) => v != null && v !== ""))] as T[];
   const [stages, costumes, { equipItemMap: items, equipOptionMap: options }] = await Promise.all([
     getStages(),
     getCostumeMap(),
@@ -1771,7 +1786,9 @@ app.get("/api/story/route", async (c) => {
 // point that weren't marked read
 app.get("/api/story/next", async (c) => {
   const { chapter, after } = c.req.query();
-  const done = new Set((c.req.query("done") ?? "").split(",").map((s) => searchNorm(s)).filter(Boolean));
+  const parts = (s: string) => s.split(",").map(searchNorm).filter(Boolean);
+  const doneParts = parts(c.req.query("done") ?? "");
+  const done = new Set(doneParts);
   // an empty ?limit= counts as absent, like the paged lists
   const limitN = Number(c.req.query("limit") || 5);
   if (!Number.isInteger(limitN) || limitN < 1) return c.json({ error: "invalid limit" }, 400);
@@ -1781,6 +1798,12 @@ app.get("/api/story/next", async (c) => {
   type Entry = (typeof entries)[number];
   // an entry is named by its key, any of its event ids, its title or (main) its chapter number
   const names = (e: Entry) => [e.key, ...e.ids, e.title, ...(e.kind === "main" ? [String(e.chapter)] : [])].map(searchNorm);
+  // titles carry commas too ("NEW YEAR, NEW SWORD") — the split leaves such a
+  // title as consecutive parts of `done`
+  const spells = (title: string) => {
+    const want = parts(title);
+    return want.length > 1 && doneParts.some((_, i) => want.every((p, j) => doneParts[i + j] === p));
+  };
   let pos: number;
   if (after) {
     const na = searchNorm(after);
@@ -1795,7 +1818,7 @@ app.get("/api/story/next", async (c) => {
   } else {
     return c.json({ error: "chapter or after required" }, 400);
   }
-  const isDone = (e: Entry) => names(e).some((n) => done.has(n));
+  const isDone = (e: Entry) => names(e).some((n) => done.has(n)) || spells(e.title) || spells(e.key);
   const next = entries.slice(pos + 1).filter((e) => !isDone(e) && (!requiredOnly || e.required)).slice(0, limit);
   // only meaningful when the reader says what they've read
   const missed = done.size ? entries.slice(0, pos + 1).filter((e) => e.kind !== "main" && e.required && e.inData && !isDone(e)) : [];
@@ -1812,8 +1835,8 @@ app.get("/api/stages", async (c) => {
   }
   if (mode) list = list.filter((s) => norm(s.mode) === norm(mode));
   if (q) {
-    const nq = norm(q);
-    list = list.filter((s) => norm(s.name).includes(nq));
+    const nq = norm(q) && stageNorm(q); // separators only match nothing
+    list = list.filter((s) => nq && stageNorm(s.name).includes(nq));
   }
   const total = list.length;
   const pg = pageQuery(c, total);
@@ -1846,8 +1869,7 @@ app.get("/api/stages/:id/lineups", async (c) => {
     const creds = accountCreds();
     if (!creds) return c.json({ error: "blabla credentials not configured" }, 503);
     const resolved = await resolveAccountArea(c);
-    if ("error" in resolved)
-      return c.json({ error: resolved.error, code: resolved.code }, 502);
+    if ("error" in resolved) return areaFailure(c, resolved);
     const res = await gameApi("Game", "GetMainQuestClearRankList", {
       stage_id: stageId,
       area_id: resolved.areaId,
@@ -1896,7 +1918,7 @@ app.get("/api/stages/:id/lineups", async (c) => {
           ? null
           : new Set(
               characters
-                .filter((ch) => Object.values(ch.name ?? {}).some((nm) => norm(String(nm)).includes(nq)))
+                .filter((ch) => nq && Object.values(ch.name ?? {}).some((nm) => norm(String(nm)).includes(nq)))
                 .map((ch) => ch.id),
             );
       list = list.filter((e) =>
@@ -1916,16 +1938,15 @@ app.get("/api/stages/:id/lineups", async (c) => {
       lineups: pickFields(list, fieldsOf(c)),
     });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    const status = msg.includes("not configured") ? 503 : 502;
-    return c.json({ error: msg }, status);
+    return userException(c, e);
   }
 });
 
 // BlablaLink's public CDK redemption list — the /api/game/direct path needs
 // no session or credentials. `active` = currently inside the validity window.
 app.get("/api/codes", async (c) => {
-  const res = await gameApiDirect("GetCdkRedemption");
+  const res = await gameApiDirect("GetCdkRedemption").catch(() => null);
+  if (!res) return c.json({ error: "upstream lookup failed" }, 502);
   if (res.code !== 0)
     return c.json({ error: res.msg ?? "upstream error", code: res.code }, 502);
   const now = Math.floor(Date.now() / 1000);
@@ -1958,7 +1979,6 @@ app.get("/api/costumes", async (c) => {
   );
   if (grade) list = list.filter((x) => norm(x.grade ?? "") === norm(grade));
   if (nikke) {
-    const nq = norm(nikke);
     list = list.filter((x) => {
       const ch = x.character;
       if (!ch) return false;
@@ -1966,13 +1986,10 @@ app.get("/api/costumes", async (c) => {
         const nId = Number(nikke);
         if (ch.id === nId || ch.resourceId === nId) return true;
       }
-      return Object.values(ch.name as object).some((n) => norm(n).includes(nq));
+      return matchesAny(Object.values(ch.name), nikke);
     });
   }
-  if (q) {
-    const nq = norm(q);
-    list = list.filter((x) => Object.values(x.name ?? {}).some((n) => norm(String(n)).includes(nq)));
-  }
+  if (q) list = matchName(list, q);
   const total = list.length;
   const pg = pageQuery(c, total);
   if ("error" in pg) return c.json({ error: pg.error }, 400);
@@ -2008,10 +2025,10 @@ app.get("/api/costumes/:id", async (c) => {
     if (!co) return c.json({ error: "not found" }, 404);
     return c.json(pickFields(await costumeWithVoices(Number(id), costumeRow(Number(id), co, scenes)), fields));
   }
-  const nq = norm(id);
-  const hits = Object.entries(await getCostumeMap())
-    .map(([tid, co]) => costumeRow(Number(tid), co, scenes))
-    .filter((x) => Object.values(x.name ?? {}).some((n) => norm(String(n)).includes(nq)));
+  const hits = matchName(
+    Object.entries(await getCostumeMap()).map(([tid, co]) => costumeRow(Number(tid), co, scenes)),
+    id,
+  );
   if (hits.length === 1) {
     const row = hits[0] as { id: number };
     return c.json(pickFields(await costumeWithVoices(row.id, row), fields));
@@ -2095,10 +2112,8 @@ const optionRow = (oid: number, o: any) => ({
   rank: o.rank ?? null,
   name: o.name ?? null,
 });
-const matchName = (list: any[], q: string) => {
-  const nq = norm(q);
-  return list.filter((x) => Object.values(x.name ?? {}).some((n) => norm(String(n)).includes(nq)));
-};
+const matchName = <T extends { name?: any }>(list: T[], q: string) =>
+  list.filter((x) => matchesAny(Object.values(x.name ?? {}), q));
 
 // static /options must be registered before /:id — the param route would
 // otherwise swallow it as id="options"
@@ -2189,12 +2204,7 @@ app.get("/api/avatars", async (c) => {
     list = list.filter((x) => x.resourceId === r);
   }
   if (orphans === "true") list = list.filter((x) => x.character === null);
-  if (q) {
-    const nq = norm(q);
-    list = list.filter(
-      (x) => x.character && Object.values(x.character.name).some((n) => norm(String(n)).includes(nq)),
-    );
-  }
+  if (q) list = list.filter((x) => x.character && matchesAny(Object.values(x.character.name), q));
   const total = list.length;
   const pg = pageQuery(c, total);
   if ("error" in pg) return c.json({ error: pg.error }, 400);
@@ -2220,18 +2230,14 @@ app.get("/api/favorites", async (c) => {
   let list = await getFavorites();
   if (rare) list = list.filter((x) => x.rare?.toLowerCase() === rare.toLowerCase());
   if (nikke) {
-    const nn = norm(nikke);
     list = list.filter(
       (x) =>
         String(x.nameCode) === nikke ||
         String(x.character?.id) === nikke ||
-        Object.values(x.character?.name ?? {}).some((n) => norm(n).includes(nn)),
+        matchesAny(Object.values(x.character?.name ?? {}), nikke),
     );
   }
-  if (q) {
-    const nq = norm(q);
-    list = list.filter((x) => Object.values(x.name).some((n) => norm(n).includes(nq)));
-  }
+  if (q) list = matchName(list, q);
   const total = list.length;
   const pg = pageQuery(c, total);
   if ("error" in pg) return c.json({ error: pg.error }, 400);
@@ -2260,10 +2266,7 @@ app.get("/api/favorites/:id", async (c) => {
 app.get("/api/cubes", async (c) => {
   const { q } = c.req.query();
   let list = await getCubes();
-  if (q) {
-    const nq = norm(q);
-    list = list.filter((x) => Object.values(x.name).some((n) => norm(n).includes(nq)));
-  }
+  if (q) list = matchName(list, q);
   const total = list.length;
   const pg = pageQuery(c, total);
   if ("error" in pg) return c.json({ error: pg.error }, 400);
@@ -2423,7 +2426,7 @@ app.get("/api/archives", async (c) => {
   if (!LOCALES.has(lang)) return c.json({ error: "invalid lang" }, 400);
   let list = await getArchives(lang);
   const type = c.req.query("type");
-  if (type) list = list.filter((a: any) => norm(a.type ?? "") === norm(type));
+  if (type) list = list.filter((a: any) => a.type && norm(a.type) === norm(type));
   const total = list.length;
   const pg = pageQuery(c, total);
   if ("error" in pg) return c.json({ error: pg.error }, 400);
@@ -2459,14 +2462,8 @@ app.get("/api/relics", async (c) => {
     }
     list = list.filter((s) => s.libraryCategory === category);
   }
-  if (collection) {
-    const nq = norm(collection);
-    list = list.filter((s) => norm(s.collection ?? "").includes(nq));
-  }
-  if (q) {
-    const nq = norm(q);
-    list = list.filter((s) => [s.groupId, s.name, s.collection].some((v) => norm(v ?? "").includes(nq)));
-  }
+  if (collection) list = list.filter((s) => matchesAny([s.collection], collection));
+  if (q) list = list.filter((s) => matchesAny([s.groupId, s.name, s.collection], q));
   const collections = new Map<string, { name: string; libraryCategory?: string; scenes: number; lines: number }>();
   for (const s of list) {
     const key = s.collection ?? "";
@@ -2510,7 +2507,9 @@ const userUpstreamFailure = (c: Context, code?: number) =>
 // same-id accounts can exist on several servers — when the probe can't pick
 // one, ask for ?area= instead of serving the wrong person's profile
 const areaFailure = (c: Context, resolved: Extract<AreaResolution, { error: true }>) =>
-  resolved.areas
+  resolved.invalid
+    ? c.json({ error: "unsupported area" }, 400)
+    : resolved.areas
     ? c.json({ error: "openid exists on multiple servers — pass ?area=", areas: resolved.areas }, 409)
     : userUpstreamFailure(c, resolved.code);
 
@@ -2632,11 +2631,18 @@ type AreaProbe = AreaProbeHit | AreaProbeMiss;
 // transient and earns one retry before the sweep result is trusted
 const AREA_PROBE_NOT_FOUND = new Set([1300017, 1303001]);
 
+// one server's unusable reply (HTML error page, dropped connection) counts as
+// that server failing, like an error code does — not as the whole sweep failing
+const areaReplyFailed = (e: unknown) => {
+  if (e instanceof BlaCredentialsUnavailable) throw e;
+  return { code: NaN, data: null };
+};
+
 const probeTargetArea = async (intlOpenId: string, area: number): Promise<AreaProbe> => {
   const res = await gameApi("Game", "GetUserProfileBasicInfo", {
     intl_open_id: intlOpenId,
     nikke_area_id: area,
-  });
+  }).catch(areaReplyFailed);
   if (res.code !== 0) return { ok: false, area, code: res.code ?? 0 };
   const bi = (res.data as any)?.basic_info ?? {};
   const populated = (bi.character_count ?? 0) > 0 || (bi.lv ?? 0) > 1;
@@ -2650,6 +2656,10 @@ const pickProbeArea = (results: AreaProbe[]): AreaResolution => {
   const candidates = hits.some((h) => h.populated) ? hits.filter((h) => h.populated) : hits;
   if (candidates.length > 1)
     return { error: true, areas: candidates.map((h) => h.area) };
+  // an empty account is only the answer once every other server has said "no
+  // such player" — one that kept failing may hold the played account
+  const failed = results.find((r): r is AreaProbeMiss => !r.ok && !AREA_PROBE_NOT_FOUND.has(r.code));
+  if (failed && !candidates[0]?.populated) return { error: true, code: failed.code };
   if (candidates.length === 1) return { areaId: candidates[0]!.area };
   const codes = results.map((r) => (r.ok ? 0 : r.code));
   // prefer a real failure code over the param-invalid noise wrong servers give
@@ -2676,7 +2686,8 @@ const findTargetArea = async (intlOpenId: string): Promise<AreaResolution> => {
 // player is on) changes only on a server transfer
 async function resolveAreaId(c: Context, intlOpenId: string): Promise<AreaResolution> {
   const q = c.req.query("area");
-  if (q && /^\d+$/.test(q)) return { areaId: Number(q) };
+  if (q && !/^\d+$/.test(q)) return { error: true, invalid: true };
+  if (q) return { areaId: Number(q) };
   let p = targetAreaMemo.get(intlOpenId);
   if (!p) {
     if (targetAreaMemo.size >= TARGET_AREA_MEMO_MAX)
@@ -2696,7 +2707,8 @@ async function resolveAreaId(c: Context, intlOpenId: string): Promise<AreaResolu
 
 async function resolveAccountArea(c: Context): Promise<AreaResolution> {
   const q = c.req.query("area");
-  if (q && /^\d+$/.test(q)) return { areaId: Number(q) };
+  if (q && !/^\d+$/.test(q)) return { error: true, invalid: true };
+  if (q) return { areaId: Number(q) };
   // the lookup account's own server — only the session-scoped playerInfo can
   // report it. Called per request (no memo): reseeded creds on another
   // server must take effect on the next call, not after an isolate recycle.
@@ -2740,7 +2752,7 @@ const ownedNikkeSummary = (charRef: any) => (ch: any) => ({
 // triggers the detail call
 async function userNikkeList(c: Context) {
   try {
-    const lookups = loadProfileLookups(); // dist reads overlap the upstream calls
+    const lookups = startProfileLookups(); // dist reads overlap the upstream calls
     const res = await loadOwnedNikkes(c);
     if ("error" in res) return res.error;
     const { q, id, name, element, class: cls, burst, corporation, weapon, rarity } = c.req.query();
@@ -2789,7 +2801,7 @@ const pickExactOwned = (key: string, hits: any[], charRef: any) => {
 // resolved here so the caller doesn't spend a second rate-limited lookup
 async function userNikkeDetail(c: Context) {
   try {
-    const lookups = loadProfileLookups(); // dist reads overlap the upstream calls
+    const lookups = startProfileLookups(); // dist reads overlap the upstream calls
     const res = await loadOwnedNikkes(c);
     if ("error" in res) return res.error;
     const key = c.req.param("nameOrId") ?? "";
@@ -2849,7 +2861,7 @@ async function userNikkeBuilds(c: Context) {
     if (all && names.length) return c.json({ error: "use either names or all" }, 400);
     if (!all && names.length === 0) return c.json({ error: "names required (comma-separated names or ids), or all=1" }, 400);
     if (names.length > NIKKE_BUILDS_MAX) return c.json({ error: `at most ${NIKKE_BUILDS_MAX} names` }, 400);
-    const lookups = loadProfileLookups(); // dist reads overlap the upstream calls
+    const lookups = startProfileLookups(); // dist reads overlap the upstream calls
     const res = await loadOwnedNikkes(c);
     if ("error" in res) return res.error;
     const { charRef, normalizeNikke, matchesNikke } = await lookups;
@@ -2955,7 +2967,7 @@ interface RosterFail {
 
 async function collectRosterArea(openid: string, area: number): Promise<RosterArea | RosterFail> {
   const body = { intl_open_id: openid, nikke_area_id: area };
-  const roster = await gameApi("Game", "GetUserCharacters", body);
+  const roster = await gameApi("Game", "GetUserCharacters", body).catch(areaReplyFailed);
   const characters =
     roster.code === 0 ? ((roster.data as any)?.characters ?? null) : null;
   if (!characters?.length)
@@ -3005,7 +3017,11 @@ async function userRoster(c: Context) {
       const failures = results as RosterFail[];
       if (failures.some((f) => ROSTER_PRIVATE_CODES.has(f.failedCode)))
         return c.json({ error: "nikke list is private", reason: "private" }, 404);
-      return userUpstreamFailure(c, failures[0]!.failedCode);
+      // code 0 means the server answered with no characters. That is an empty
+      // roster, unless another server failed and may be hiding the real one
+      const codes = failures.map((f) => f.failedCode);
+      const failed = codes.find((code) => code !== 0 && !AREA_PROBE_NOT_FOUND.has(code));
+      if (failed !== undefined || !codes.includes(0)) return userUpstreamFailure(c, failed ?? codes[0]);
     }
     return c.json(
       pickFields({ intlOpenId: target.intlOpenId, areas }, fieldsOf(c)),

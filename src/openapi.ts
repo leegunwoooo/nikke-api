@@ -14,6 +14,12 @@ const voiceLang = { name: "voiceLang", in: "query", schema: { type: "string", en
 const characterId = { name: "nikke", in: "query", schema: { type: "integer" }, description: "캐릭터 ID" };
 const historyId = { name: "id", in: "path", required: true, schema: { type: "string" } };
 const maxChapter = { name: "maxChapter", in: "query", schema: { type: "integer", minimum: 0 }, description: "지정 챕터까지의 메인 스토리만" };
+const langParam = {
+  name: "lang",
+  in: "query" as const,
+  schema: { type: "string", enum: ["ko", "en", "ja", "zh-TW"] },
+  description: "다국어 객체({ko,en,ja,zh-TW})를 지정 언어 문자열 하나로 평탄화",
+};
 const localized = {
   type: "object",
   properties: {
@@ -244,7 +250,6 @@ const openapi = {
         description: "ArtHub의 검증된 URL 목록을 참조합니다. 정확한 이름을 우선하며, 부분 일치 후보가 여러 개면 목록을 반환합니다. 미수록 캐릭터/코스튬은 burstCutscene: null입니다. 각 burstCutscene.gif는 미리 렌더된 컷신 GIF(nikke-api-media, jsDelivr)를 가리키며 렌더가 없는 스킨은 생략됩니다.",
         parameters: [
           { name: "id", in: "path", required: true, schema: { type: "string" }, description: "캐릭터 ID / resourceId / 이름", example: "라피" },
-          { name: "lang", in: "query", schema: { type: "string", enum: ["ko", "en", "ja", "zh-TW"] } },
           { name: "fields", in: "query", schema: { type: "string" } },
         ],
         responses: {
@@ -286,7 +291,7 @@ const openapi = {
           { name: "skin", in: "query", schema: { type: "integer", default: 0 }, description: "코스튬 skinIndex (0=기본 외형)" },
           { name: "anim", in: "query", schema: { type: "string", default: "idle" }, description: "애니메이션 이름 — idle(로비 대기), action(터치 리액션). 렌더 목록은 spine 응답의 stand.gifs" },
         ],
-        responses: { "200": { description: "모호한 이름의 후보 목록" }, "302": { description: "GIF 파일로 리다이렉트" }, "400": { description: "잘못된 skin" }, "404": { description: "캐릭터 없음 또는 렌더 없음" }, "503": { description: "gif 매니페스트 일시 불가 — 재시도" } },
+        responses: { "200": { description: "모호한 이름의 후보 목록" }, "302": { description: "GIF 파일로 리다이렉트" }, "400": { description: "잘못된 skin 또는 anim" }, "404": { description: "캐릭터 없음 또는 렌더 없음" }, "503": { description: "gif 매니페스트 일시 불가 — 재시도" } },
       },
     },
     "/api/scenes": {
@@ -416,10 +421,7 @@ const openapi = {
       get: {
         tags: ["scenes"],
         summary: "직전 데이터 배포 이후 추가된 캐릭터·씬·대사 수",
-        parameters: [
-          { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 500, default: 50 } },
-          { name: "offset", in: "query", schema: { type: "integer", minimum: 0 } },
-        ],
+        parameters: historyParams.slice(),
         responses: { "200": { description: "변경 목록" }, "503": { description: "이 버전에 비교 자료 없음" } },
       },
     },
@@ -486,6 +488,7 @@ const openapi = {
           maxChapter,
           { name: "around", in: "query", schema: { type: "integer", minimum: 0 }, description: "원본 줄 번호. 페이지와 함께 쓸 수 없음" },
           { name: "radius", in: "query", schema: { type: "integer", minimum: 0, maximum: 25, default: 5 } },
+          { name: "page", in: "query", schema: { type: "integer", minimum: 1 }, description: "페이지 번호 (1부터, 미지정 limit 시 50줄)" },
           { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 500 } },
           { name: "offset", in: "query", schema: { type: "integer", minimum: 0 } },
           { name: "groupId", in: "path", required: true, schema: { type: "string" }, example: "d_ex_armory_01" }],
@@ -800,6 +803,9 @@ const openapi = {
             description: "값이 있으면 보유 전원을 전투력순으로 조회",
             example: "1",
           },
+          { name: "page", in: "query", schema: { type: "integer", minimum: 1 }, description: "페이지 번호 (1부터, 미지정 limit 시 50명)" },
+          { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 500 }, description: "최대 500, 미지정 시 찾은 니케 전체" },
+          { name: "offset", in: "query", schema: { type: "integer", minimum: 0, default: 0 } },
         ],
         responses: {
           "200": {
@@ -819,7 +825,7 @@ const openapi = {
               },
             },
           },
-          "400": { description: "names와 all이 모두 없거나 함께 있음, 또는 names 50개 초과" },
+          "400": { description: "blablaid 형식 오류, 잘못된 page·limit·offset, names와 all이 모두 없거나 함께 있음, 또는 names 50개 초과" },
         },
       },
     },
@@ -860,7 +866,7 @@ const openapi = {
             description: "보유 니케 상세",
             content: { "application/json": { schema: ownedNikkeDetail } },
           },
-          "404": { description: "해당 니케 미보유 또는 없음" },
+          "404": { description: "해당 니케 미보유 또는 없음, 보유 니케 비공개 (reason=private)" },
           "400": { description: "blablaid 형식 오류" },
           "503": { description: "서버 조회 계정 미설정" },
           "502": { description: "업스트림 실패" },
@@ -873,7 +879,7 @@ const openapi = {
         summary: "유저 보유 니케 전체 로스터 (업스트림 원시 형태)",
         description:
           "보유 니케 전원의 업스트림 원시 묶음 — 서버별 {area, characters, details, stateEffects, outpost}. 숨김 전진기지는 outpost=null. " +
-          "GetUserCharacterDetails는 name_code 60개씩 배치 호출. 기본은 5개 서버(83·81·84·82·85) 전부 조회, ?area=로 특정 서버만 지정 가능. " +
+          "GetUserCharacterDetails는 name_code 200개씩 배치 호출. 기본은 5개 서버(83·81·84·82·85) 전부 조회, ?area=로 특정 서버만 지정 가능. " +
           "모든 서버 조회가 실패하면 502(업스트림) 또는 404 reason=private(프로필 비공개). " +
           "blablaid 대신 ?blablaid=도 가능 (/api/user/roster?blablaid=...)",
         parameters: [
@@ -912,7 +918,7 @@ const openapi = {
           { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 500 } },
           { name: "offset", in: "query", schema: { type: "integer", default: 0 } },
           { name: "page", in: "query", schema: { type: "integer", minimum: 1 } },
-          { name: "lang", in: "query", schema: { type: "string", enum: ["ko", "en", "ja", "zh-TW"] } },
+          { ...langParam, schema: { ...langParam.schema, default: "ko" }, description: "이름 언어. 언어별 원본 파일을 읽으며 지원하지 않는 값은 400" },
           { name: "fields", in: "query", schema: { type: "string" } },
         ],
         responses: { "200": { description: "아카이브 목록" } },
@@ -924,7 +930,7 @@ const openapi = {
         summary: "아카이브 단건",
         parameters: [
           { name: "id", in: "path", required: true, schema: { type: "integer" } },
-          { name: "lang", in: "query", schema: { type: "string", enum: ["ko", "en", "ja", "zh-TW"] } },
+          { ...langParam, schema: { ...langParam.schema, default: "ko" }, description: "이름 언어. 언어별 원본 파일을 읽으며 지원하지 않는 값은 400" },
           { name: "fields", in: "query", schema: { type: "string" } },
         ],
         responses: { "200": { description: "아카이브 상세" }, "404": { description: "없음" } },
@@ -972,17 +978,43 @@ const openapi = {
   },
 } as const;
 
-// ?lang applies to every endpoint — inject it as a shared query param
-const langParam = {
-  name: "lang",
-  in: "query" as const,
-  schema: { type: "string", enum: ["ko", "en", "ja", "zh-TW"] },
-  description: "다국어 객체({ko,en,ja,zh-TW})를 지정 언어 문자열 하나로 평탄화",
-};
+// ?lang applies to every endpoint; archives declare their own (it picks the source file)
 for (const p of Object.values(openapi.paths) as any[]) {
   for (const op of Object.values(p) as any[]) {
-    (op.parameters ??= []).push(langParam);
+    if (!op.parameters?.some((q: any) => q.name === "lang")) (op.parameters ??= []).push(langParam);
   }
+}
+
+// error responses the routes really send, on top of the ones declared inline
+const extraResponses: Record<string, Record<string, string>> = {
+  "/api/nikkes": { "400": "잘못된 page·limit·offset·voiceLang", "503": "성우 색인 준비 전 (cv·voiceLang 사용 시)" },
+  "/api/scenes": { "400": "잘못된 page·limit·offset·maxChapter" },
+  "/api/scenes/{groupId}": { "400": "잘못된 groupId·페이지·around·radius·maxChapter" },
+  "/api/events/{id}": { "400": "id 형식 오류" },
+  "/api/events/{id}/script": { "400": "id 형식 오류 또는 잘못된 page·limit·offset" },
+  "/api/snapshots/{id}": { "400": "잘못된 nikke·page·limit·offset", "503": "이력 준비 전" },
+  "/api/patches": { "400": "잘못된 nikke·page·limit·offset", "503": "이력 준비 전" },
+  "/api/nikkes/{id}/cv-history": { "400": "숫자가 아닌 id 또는 잘못된 page·limit·offset", "503": "이력 준비 전" },
+  "/api/voice-actors": { "400": "잘못된 voiceLang·page·limit·offset" },
+  "/api/voice-actors/{id}": { "503": "색인 준비 전" },
+  "/api/nikkes/{id}/appearances": { "400": "잘못된 maxChapter·page·limit·offset" },
+  "/api/stages": { "400": "잘못된 chapter·page·limit·offset" },
+  "/api/avatars": { "400": "잘못된 resourceId·page·limit·offset" },
+  "/api/favorites/{id}": { "400": "id 형식 오류" },
+  "/api/cubes/{id}": { "400": "id 형식 오류" },
+  "/api/archives": { "400": "잘못된 lang·page·limit·offset" },
+  "/api/archives/{id}": { "400": "잘못된 lang 또는 id" },
+  "/api/tables": { "503": "목록 일시 불가. 재시도" },
+  "/api/tables/{file}": { "400": "파일명 형식 오류, 목록이 아닌 테이블 또는 잘못된 limit·offset" },
+  "/api/user/{blablaid}/nikke": { "404": "보유 니케 비공개 (reason=private)" },
+  "/api/user/{blablaid}/nikke-builds": {
+    "404": "보유 니케 비공개 (reason=private)", "502": "업스트림 실패", "503": "서버 조회 계정 미설정",
+  },
+};
+for (const [p, item] of Object.entries(openapi.paths) as [string, any][]) {
+  const { parameters, responses } = item.get;
+  for (const [status, description] of Object.entries(extraResponses[p] ?? {})) responses[status] ??= { description };
+  if (parameters.some((q: any) => q.name === "limit")) responses["400"] ??= { description: "잘못된 page·limit·offset" };
 }
 
 // ?fields is supported only on the endpoints that apply pickFields

@@ -204,7 +204,9 @@
 
 `?page=N`(1부터)으로도 페이지를 넘길 수 있습니다 — `offset` 대신 `(page-1) * limit`이 적용되고 응답에 `page`·`totalPages`가 추가됩니다. `limit` 없이 `page`만 주면 페이지 크기 50이 기본 적용됩니다. 페이지네이션 지원 목록(`/api/nikkes`, `/api/scenes`, `/api/events`, `/api/stages`, `/api/costumes`, `/api/equips`, `/api/equips/options`, `/api/avatars`, `/api/favorites`, `/api/cubes`)에서 동일하게 동작합니다.
 
-`page`·`limit`·`offset`이 정수가 아니거나 음수이면(`page`·`limit`은 0 포함) `400 invalid <param>`이 반환됩니다.
+다른 목록의 이름·검색어 필터(`/api/costumes`의 `q`·`nikke`, `/api/equips`·`/api/equips/options`·`/api/avatars`·`/api/cubes`·`/api/recruitments`·`/api/voice-actors`의 `q`, `/api/favorites`의 `q`·`nikke`, `/api/relics`의 `q`·`collection`, `/api/nikkes`의 `cv`)도 공백·구분자만 있으면 결과가 없습니다.
+
+`page`·`limit`·`offset`이 정수가 아니거나 음수이면(`page`·`limit`은 0 포함, 공백뿐인 값과 정확한 정수로 계산할 수 없는 큰 값도 마찬가지) `400 invalid <param>`이 반환됩니다.
 
 ### 요청 예시
 
@@ -573,7 +575,7 @@ GET /api/nikkes/라피/spine.gif?skin=1&anim=action
   "weapons": ["RL","SMG","SG","SR","AR","MG"],
   "rarities": ["SSR","SR","R"],
   "stageModes": ["Normal","Hard","Story"],
-  "stageChapters": [1, 2, ..., 40],
+  "stageChapters": [0, 1, 2, ..., 50],
   "costumeGrades": ["Special","Normal","Event"],
   "equipClasses": ["Attacker","Defender","Supporter","All"],
   "equipRares": ["T7","T8","T9","T10"],
@@ -968,7 +970,7 @@ Spine·버스트·GIF·등장 씬 조회는 정확한 이름을 우선합니다.
 |----------|------|------|
 | `chapter` | 마지막으로 끝낸 메인 챕터 (게임 기준, `-1`은 처음부터) | `?chapter=24` |
 | `after` | 방금 끝낸 항목 — 제목·이벤트 id·챕터 번호 | `?after=LAST KINGDOM` |
-| `done` | 이미 본 것 (콤마 구분, 제목·이벤트 id·챕터 번호) | `?done=RED ASH,event_overzone1` |
+| `done` | 이미 본 것 (콤마 구분, 제목·이벤트 id·챕터 번호 — `NEW YEAR, NEW SWORD`처럼 콤마가 든 제목도 그대로) | `?done=RED ASH,event_overzone1` |
 | `required` | `1`이면 선택 스토리 제외 | `?required=1` |
 | `limit` | 개수 (기본 5, 최대 20). 양의 정수가 아니면 `400 invalid limit` | `?limit=10` |
 
@@ -1029,7 +1031,7 @@ GET /api/stages?mode=Hard&limit=50
 
 ## GET /api/stages/:id
 
-스테이지 단건 조회입니다. `id` 자리에는 숫자 id 또는 `"44-36"` 같은 스테이지 번호(이름 앞부분 일치 — 같은 번호가 Normal/Hard로 겹치면 **Normal 우선**, `"44-36h"`처럼 쓰면 Hard도 지정 가능)를 씁니다. 응답 형태는 목록의 `stages[]` 항목과 동일합니다.
+스테이지 단건 조회입니다. `id` 자리에는 숫자 id 또는 `"44-36"` 같은 스테이지 번호(이름 앞부분 일치, 하이픈과 숫자 경계를 구분하므로 `1-1`은 `1-10`·`11-1`에 걸리지 않음 — 같은 번호가 Normal/Hard로 겹치면 **Normal 우선**, `"44-36h"`처럼 쓰면 Hard도 지정 가능)를 씁니다. 응답 형태는 목록의 `stages[]` 항목과 동일합니다.
 
 ```
 GET /api/stages/6000001
@@ -1109,6 +1111,7 @@ GET /api/stages/6044044/lineups?nikke=신데렐라&sort=high
 | 상황 | 상태 |
 |------|------|
 | `sort`가 `low`/`high`가 아님 | 400 `{"error": "invalid sort — low\|high"}` |
+| `area`가 숫자가 아님 | 400 `{"error": "unsupported area"}` |
 | 스테이지·이름 없음 또는 업스트림이 못 찾음 | 404 `{"error": "not found"}` / `{"error": "unknown stage"}` |
 | 업스트림 오류·레이트리밋 | 502 `{"error": ..., "code": <upstream code>}` |
 | 조회 계정 미설정 | 503 `{"error": "blabla credentials not configured"}` |
@@ -1500,7 +1503,7 @@ GET /api/user/<blablaid>                          # 경로로도 가능
   "profile": {
     "nickname": "둔R",
     "level": 333,
-    "icon": { "nameCode": 512201, "id": 110501, "name": { "ko": "볼륨", ... }, "image": "https://.../si_cxxx.webp" },
+    "icon": { "iconId": 11201, "costumeIndex": 1, "id": 328201, "name": { "ko": "사쿠라", ... }, "image": "https://.../si_cxxx.webp" },
     "teamCombat": 355847,
     "nikkeCount": 111,
     "costumeCount": 6,
@@ -1535,7 +1538,7 @@ GET /api/user/<blablaid>                          # 경로로도 가능
 
 | 필드 | 설명 |
 |------|------|
-| `profile.icon` | 대표 아이콘 — `iconId`가 캐릭터/코스튬으로 해석되면 이름·이미지 포함 |
+| `profile.icon` | 대표 아이콘 — `iconId`가 캐릭터/코스튬으로 해석되면 이름·이미지 포함, 아니면 `iconId`만 |
 | `profile.campaign.*` | 캠페인 진행도 — `stageId`를 stage_list로 해석해 `chapter`/`mode`/`stage`("40-35 STAGE" 등) 제공 |
 
 **참고**
@@ -1548,6 +1551,7 @@ GET /api/user/<blablaid>                          # 경로로도 가능
 | 상황 | 상태 |
 |------|------|
 | `blablaid` 형식 오류 | 400 `{"error": "invalid blablaid"}` |
+| `area`가 숫자가 아님 | 400 `{"error": "unsupported area"}` |
 | 서버 조회 계정 미설정 | 503 `{"error": "blabla credentials not configured"}` |
 | 업스트림 실패 (토큰 만료, 권한 없음 등) | 502 `{"error": "...", "code": ...}` |
 
@@ -1696,7 +1700,7 @@ GET /api/user/<blablaid>/nikke/3017                # 캐릭터 id
 | `equipment.*.options[]` | 장비 옵션 — `id`, 옵션 종류 `name`(4개 언어), `rank`(같은 종류 내 등급), `value`({type, value, unit}) — 실제 수치는 업스트림 `state_effects`에서 해석 |
 
 - `key`가 매칭되지 않으면 404 `{"error": "not found"}`.
-- 이름은 부분 일치가 아닌 **정확 일치**입니다 — `라피`는 base 캐릭터만, 스킨 캐릭터는 `라피 : 레드 후드`로 지정.
+- 이름은 부분 일치입니다 — `라피`는 `라피 : 레드 후드`까지 함께 찾으므로, 이름이 정확히 같은 니케만 원하면 `?exact=1`을 붙입니다.
 - 장비 `tid`/옵션 `id`는 내부 아이템 코드입니다 (원본 테이블은 `/api/tables/ItemEquipTable_ko.json` 참고).
 
 ## GET /api/user/:blablaid/roster
@@ -1729,7 +1733,7 @@ GET /api/user/roster?blablaid=...          # 구형 쿼리 형태도 동일
 | 필드 | 설명 |
 |------|------|
 | `areas[].characters` | `GetUserCharacters` 원시 행 — `name_code`·`lv`·`grade`·`core`·`combat` 등 |
-| `areas[].details` | `GetUserCharacterDetails` 원시 행 (60개씩 배치로 수집) — 스킬 레벨·장비 `*_equip_*` 필드·큐브·소장품 |
+| `areas[].details` | `GetUserCharacterDetails` 원시 행 (200개씩 배치로 수집) — 스킬 레벨·장비 `*_equip_*` 필드·큐브·소장품 |
 | `areas[].stateEffects` | 같은 응답의 `state_effects` — 장비 옵션 id → `function_details` 실제 수치 |
 | `areas[].outpost` | `GetUserProfileOutpostInfo`의 `outpost_info` — 전진기지가 비공개면 `null` (실패가 아님) |
 
@@ -1739,6 +1743,7 @@ GET /api/user/roster?blablaid=...          # 구형 쿼리 형태도 동일
 |------|------|
 | `blablaid` 형식 오류 / 지원하지 않는 `area` | 400 |
 | 모든 서버 조회 실패 + 비공개 코드(1301002/1303002) 포함 | 404 `{"error": ..., "reason": "private"}` |
+| 조회에 성공했지만 보유 니케가 없음 | 200, `areas`는 빈 배열 |
 | 모든 서버 조회 실패 (기타) | 502 `{"error": ..., "code": <업스트림 코드>}` |
 | 상세 배치 호출 하나라도 실패 | 502 — 해당 서버를 조용히 버리지 않고 요청 전체를 실패시킴 |
 | 서버 조회 계정 미설정 | 503 |
@@ -1785,7 +1790,7 @@ https://nikke-api.pages.dev/mcp
 | `nikke_appearances` | `/api/nikkes/:id/appearances` |
 | `compare_nikkes` | `/api/nikkes/:id`를 2–4명에 대해 호출해 한 응답으로 묶음 |
 | `story_route` / `next_story` | `/api/story/route`, `/api/story/next` |
-| `api_get` | 전용 도구가 없는 조회 (스테이지·코스튬·장비·큐브·아바타·필터 값·기록실·원본 테이블). `/api/user`는 막혀 있음 |
+| `api_get` | 전용 도구가 없는 조회 (스테이지·코스튬·장비·큐브·아바타·필터 값·기록실·원본 테이블). `/api/user`와 `/api/stages/:id/lineups`는 막혀 있음 (전용 도구 사용) |
 | `search` / `fetch` | 통합 검색 / id로 문서 가져오기 (ChatGPT 커넥터 규격) |
 
 모든 도구는 기본 `lang=ko`로 응답합니다. 이름 검색·호감도 씬·대사 검색은 기본으로 이격까지 묶어서 찾습니다(`family`, 끄려면 `false`). 60,000자를 넘는 응답은 목록 뒤쪽을 덜어내고 `truncated`(`nextOffset` 포함)를 붙여 돌려줍니다. 클라이언트별 연결 방법은 [docs/mcp.md](docs/mcp.md)를 보세요.

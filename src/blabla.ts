@@ -10,6 +10,12 @@ import { createHash } from "node:crypto";
 
 const BASE = "https://api.blablalink.com";
 
+// an upstream call that never answers would hang its request, and a hung login
+// would hang every later lookup that shares the session
+const TIMEOUT_MS = 15_000;
+const upstream = (path: string, init: RequestInit) =>
+  fetch(`${BASE}${path}`, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+
 export interface BlaCreds {
   open_id: string;
   token: string;
@@ -43,7 +49,7 @@ export const accountCreds = () => blaCredsContext.getStore() ?? envCreds();
 
 async function doLogin(c: BlaCreds): Promise<string> {
   const { open_id: openId, token } = c;
-  const res = await fetch(`${BASE}/api/user/Login`, {
+  const res = await upstream("/api/user/Login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     redirect: "manual",
@@ -103,7 +109,7 @@ async function post<T>(path: string, body: Record<string, unknown>): Promise<Gam
     for (let i = 0; i < 2; i++) {
       const session = login(creds, key);
       const cookie = await session;
-      const r = await fetch(`${BASE}${path}`, {
+      const r = await upstream(path, {
         method: "POST",
         headers: { "Content-Type": "application/json", Cookie: cookie },
         body: JSON.stringify(body),
@@ -139,7 +145,7 @@ export async function gameApiDirect<T = unknown>(
   method: string,
   body: Record<string, unknown> = {},
 ): Promise<GameResponse<T>> {
-  const r = await fetch(`${BASE}/api/game/direct/Game/${method}`, {
+  const r = await upstream(`/api/game/direct/Game/${method}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -155,14 +161,21 @@ export const playerInfo = <T = unknown>(intlOpenId: string) =>
 // shared-profile openid: base64 of "<game_id>-<intl_open_id>"
 export function decodeOpenid(input: string): { intlOpenId: string } | null {
   let oid = input.trim();
-  const m = oid.match(/openid=([^&\s]+)/); // accept full share URLs too
+  const m = oid.match(/openid=([^&#\s]+)/); // accept full share URLs too
+  if (m) oid = m[1];
   try {
-    if (m) oid = decodeURIComponent(m[1]);
+    // an id copied from the address bar still has its padding as %3D, and is
+    // encoded once more when it is passed on
+    for (let i = 0; i < 2 && oid.includes("%"); i++) oid = decodeURIComponent(oid);
   } catch {
     return null; // malformed percent-encoding — not a valid share URL
   }
-  const decoded = Buffer.from(oid, "base64").toString("utf8");
-  const parts = decoded.split("-");
+  // Buffer skips characters outside base64 and decodes the rest, which can turn
+  // a damaged id into someone else's. Text around the id is fine (a quote, the
+  // closing bracket or word after a pasted link), more base64 behind a gap is not
+  const [, body = "", pad = "", tail = ""] = oid.match(/^[^\w+/-]*([\w+/\s-]+)(=*)(.*)$/s) ?? [];
+  if (!body || (pad ? /^[\w+-]/ : /[\w+/-]/).test(tail)) return null;
+  const parts = Buffer.from(body, "base64").toString("utf8").split("-");
   const id = parts.length === 2 ? parts[1] : oid;
   return /^\d+$/.test(id) ? { intlOpenId: id } : null;
 }

@@ -178,7 +178,11 @@ async function syncCubes(): Promise<number> {
     try {
       const res = await fetchWithRetry(cdnUrl(`equip/ko/cube_${tid}.json`), { method: "HEAD" });
       if (res.ok) tids.push(tid);
-    } catch { /* skip unreachable tid */ }
+      // only a 404 means the tid is unused — anything else would drop a real cube
+      else if (res.status !== 404) syncErrors.push(`cube ${tid}: HTTP ${res.status}`);
+    } catch (e) {
+      syncErrors.push(`cube ${tid}: ${(e as Error).message}`);
+    }
   }
   const queue: [string, string][] = [];
   for (const tid of tids) {

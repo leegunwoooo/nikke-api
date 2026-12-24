@@ -7,7 +7,8 @@ import { test } from "node:test";
 process.env.NIKKE_DATA_DIR = path.join(import.meta.dirname, "fixtures/dist");
 const { default: app } = await import("../src/app.js");
 const { resetBlaSession } = await import("../src/blabla.js");
-const { resetTargetAreaMemo } = await import("../src/factory.js");
+const { createApp, resetTargetAreaMemo } = await import("../src/factory.js");
+const { fsStorage } = await import("../src/storage.js");
 
 const get = (url: string, headers?: Record<string, string>) =>
   app.request(url, headers ? { headers } : undefined);
@@ -15,6 +16,19 @@ const json = async (url: string) => {
   const res = await get(url);
   assert.equal(res.status, 200, url);
   return res.json() as Promise<any>;
+};
+
+// the fixture dist with some files replaced — an Error entry makes that read fail
+const appWith = async (files: Record<string, unknown>) => {
+  const base = fsStorage(process.env.NIKKE_DATA_DIR!);
+  return createApp({
+    ...base,
+    async readText(rel) {
+      const file = files[rel];
+      if (file instanceof Error) throw file;
+      return file === undefined ? base.readText(rel) : JSON.stringify(file);
+    },
+  });
 };
 
 test("nikkes list + filters", async () => {
@@ -210,6 +224,58 @@ test("/api/stages list + filters + detail", async () => {
   assert.equal((await json("/api/stages/0-1h")).id, 7000001);
   assert.equal((await get("/api/stages/abc")).status, 404);
   assert.equal((await get("/api/stages?chapter=x")).status, 400);
+});
+
+test("stage numbers keep their hyphen — 21-1 is not 2-11", async () => {
+  const stage = (id: number, chapter: number, name: string, mode = "Normal") =>
+    ({ id, chapter_id: chapter + 1, chapter_mod: mode, name_localkey: { name } });
+  const rows = [
+    stage(1, 1, "1-10 STAGE"), stage(2, 2, "2-11 STAGE"), stage(3, 11, "11-2 BOSS"),
+    stage(4, 21, "21-1 STAGE"), stage(5, 21, "21-1 HARD STAGE", "Hard"),
+  ];
+  const stages = await appWith({ "tables/stage_list.json": rows });
+  const id = async (number: string) => ((await (await stages.request(`/api/stages/${number}`)).json()) as any).id;
+  assert.equal(await id("21-1"), 4);
+  assert.equal(await id("21-1h"), 5);
+  assert.equal(await id("2-11"), 2);
+  for (const absent of ["1-1", "1-12"])
+    assert.equal((await stages.request(`/api/stages/${absent}`)).status, 404, absent);
+  const found = (await (await stages.request("/api/stages?q=21-1")).json()) as any;
+  assert.deepEqual(found.stages.map((s: any) => s.id), [4, 5]);
+});
+
+test("a stage search of separators only matches nothing", async () => {
+  for (const q of ["%20", "-", "_"]) assert.equal((await json(`/api/stages?q=${q}`)).count, 0, q);
+  assert.equal((await json("/api/stages?q=")).count, (await json("/api/stages")).count);
+});
+
+test("a stage number may use another separator", async () => {
+  const stage = (id: number, name: string, mode = "Normal") =>
+    ({ id, chapter_id: 1, chapter_mod: mode, name_localkey: { name } });
+  const stages = await appWith({ "tables/stage_list.json": [
+    stage(1, "4-436 STAGE"), stage(2, "44-36 BOSS"), stage(3, "44-36 HARD BOSS", "Hard"),
+    stage(4, "SUB 2-1 STAGE"), stage(5, "6-6A-1 STAGE"), stage(6, "EX STAGE"),
+  ] });
+  for (const [typed, id] of [
+    ["44_36", 2], ["44:36", 2], ["44·36", 2], ["44 36", 2], ["44 - 36", 2], ["44-36-boss", 2], ["44-36_HARD", 3],
+    ["SUB-2-1", 4], ["6-6a1", 5], ["6-6A 1", 5], ["ex-stage", 6],
+  ] as const) {
+    const q = encodeURIComponent(typed);
+    assert.equal(((await (await stages.request(`/api/stages/${q}`)).json()) as any).id, id, typed);
+    const found = (await (await stages.request(`/api/stages?q=${q}`)).json()) as any;
+    assert.ok(found.stages.some((s: any) => s.id === id) && !found.stages.some((s: any) => s.id === 1), typed);
+  }
+});
+
+test("/api/story/next: done takes titles that contain commas", async () => {
+  const titles = async (done: string) =>
+    (await json(`/api/story/next?chapter=26&limit=20&done=${encodeURIComponent(done)}`)).next.map((e: any) => e.title);
+  assert.ok((await titles("RED ASH")).includes("NEW YEAR, NEW SWORD"));
+  const next = await titles("RED ASH,NEW YEAR, NEW SWORD,FOOTSTEP, WALK, RUN,27");
+  for (const read of ["NEW YEAR, NEW SWORD", "FOOTSTEP, WALK, RUN", "메인 27챕터"]) assert.ok(!next.includes(read), read);
+  assert.ok(next.includes("SECOND AFFECTION"));
+  // the parts only name the title in order and together
+  assert.ok((await titles("NEW SWORD,NEW YEAR")).includes("NEW YEAR, NEW SWORD"));
 });
 
 test("/api/costumes/:id accepts names too (like /api/nikkes/:id)", async () => {

@@ -4,6 +4,7 @@ import { execFileSync, execSync } from "node:child_process";
 import { createWriteStream, existsSync, mkdirSync, rmSync } from "node:fs";
 import { get } from "node:https";
 import path from "node:path";
+import { pipeline } from "node:stream/promises";
 
 const ASSET_URL =
   "https://github.com/leegunwoooo/nikke-api/releases/download/data-latest/dist.tar.gz";
@@ -22,10 +23,8 @@ const download = (url) =>
       }
       if (res.statusCode !== 200)
         return reject(new Error(`HTTP ${res.statusCode} for ${url}`));
-      res
-        .pipe(createWriteStream(TARBALL))
-        .on("finish", resolve)
-        .on("error", reject);
+      // pipe() never settles when the connection drops mid-body
+      pipeline(res, createWriteStream(TARBALL)).then(resolve, reject);
     }).on("error", reject);
   });
 

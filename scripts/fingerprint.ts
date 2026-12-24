@@ -79,8 +79,8 @@ async function main() {
     });
   }
 
-  // repo-kept scripts go into dist too, so editing them must trigger a redeploy
-  for (const dir of [FAVORITE_DIR, TRANSCRIPT_DIR]) {
+  // repo-kept scripts and gif manifests go into dist too, so editing them must trigger a redeploy
+  for (const dir of [FAVORITE_DIR, TRANSCRIPT_DIR, "manifests"]) {
     for (const f of readdirSync(dir).sort()) hash.update(readFileSync(path.join(dir, f)));
   }
   // so does moving the pinned story archive
