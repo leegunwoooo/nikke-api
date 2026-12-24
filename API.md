@@ -945,7 +945,7 @@ Spine·버스트·GIF·등장 씬 조회는 정확한 이름을 우선합니다.
 메인 챕터 사이에 이벤트·사이드 스토리·호감도 스토리를 끼워 넣은 감상 순서입니다. 순서와 필수/선택 구분은 아카라이브 니케 채널에서 쓰이는 커뮤니티 가이드([ssissun.github.io/nikke-storyline](https://ssissun.github.io/nikke-storyline/))를 따르고, 다른 가이드와 배치가 갈리는 곳은 `note`에 적었습니다. 큐레이션 데이터는 [`src/story-route.ts`](src/story-route.ts)에 있습니다.
 
 - 챕터 번호는 게임 기준(0부터)입니다. 씬은 게임의 씬 목록으로 챕터에 연결합니다. `d_main_NN`은 대체로 NN챕터이지만, 0·1챕터는 모두 `d_main_01_*`이고 24·26·28챕터의 후일담 일부는 다음 챕터에 속합니다. 메인 씬의 `chapter`·`chapterStep`이 그 결과입니다.
-- 항목 하나가 여러 이벤트 id를 묶을 수 있습니다 (예: `OVER ZONE` → `event_overzone1`, `event_overzone2`).
+- 항목 하나가 여러 이벤트 id를 묶을 수 있습니다 (예: `OVER ZONE` → 프롤로그 `event_overzone`, `event_overzone1`, `event_overzone2`).
 - `inData: false`인 항목은 이 API에 대본이 없습니다 (사이드 스토리, 아카이브에 없는 최신 이벤트).
 - `unplaced`는 가이드가 배치하지 않은 이벤트(주로 시즌 이벤트)입니다.
 - 게임 데이터에 없던 이벤트·사이드 스토리는 `library`에 같은 제목이 있으면 `ids`에 그 이벤트(`lib_*`)가 들어가고 `inData: true`입니다. 게임 데이터에 일부만 있는 이벤트(`LAST KINGDOM`)는 양쪽 id가 함께 들어갑니다.
@@ -958,7 +958,7 @@ Spine·버스트·GIF·등장 씬 조회는 정확한 이름을 우선합니다.
   "count": 87,
   "entries": [
     { "step": 0, "kind": "main", "key": "chapter:0", "chapter": 0, "title": "메인 0챕터", "required": true, "scenes": 12, "firstScene": "d_main_01_01_e", "inData": true },
-    { "step": 21, "kind": "event", "key": "event_overzone1", "ids": ["event_overzone1", "event_overzone2"], "title": "OVER ZONE", "required": true, "episodes": 27, "inData": true, "note": "0.5주년. ..." }
+    { "step": 21, "kind": "event", "key": "event_overzone", "ids": ["event_overzone", "event_overzone1", "event_overzone2"], "title": "OVER ZONE", "required": true, "episodes": 28, "inData": true, "note": "0.5주년. ..." }
   ],
   "unplaced": [{ "id": "event_BunnyX777", "title": "BUNNY X 777", "episodes": 15 }]
 }

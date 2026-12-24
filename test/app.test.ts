@@ -263,6 +263,17 @@ test("/api/story/next: the story just finished is not missed", async () => {
   assert.deepEqual((await next("chapter=-1&done=0")).missed, []);
 });
 
+test("/api/story/route: OVER ZONE starts with its prologue event", async () => {
+  const event = (id: string) => ({ id, title: id, episodes: 1, totalLines: 1, scenes: [`${id}_01`] });
+  const ids = ["event_overzone", "event_overzone1", "event_overzone2"];
+  const story = await appWith({ "events.json": ids.map(event) });
+  const route = (await (await story.request("/api/story/route")).json()) as any;
+  const entry = route.entries.find((e: any) => e.title === "OVER ZONE");
+  assert.deepEqual([entry.ids, entry.episodes, route.unplaced], [ids, 3, []]);
+  // the part ids still name the entry
+  assert.equal((await story.request("/api/story/next?after=event_overzone1")).status, 200);
+});
+
 test("/api/costumes/:id accepts names too (like /api/nikkes/:id)", async () => {
   const one = await json("/api/costumes/수영복");
   assert.equal(one.id, 20001);

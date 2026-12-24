@@ -67,7 +67,7 @@ export const STORY_ROUTE: RouteEntry[] = [
   ...ch(0, 1),
   ...ch(2, 6, "6챕터를 깨면 스토리 모드가 열림"),
   ...ch(7, 20),
-  ev("OVER ZONE", ["event_overzone1", "event_overzone2"], { note: "0.5주년. 흐냠은 20챕터 전, 인게임 Storyline은 0챕터 이전(과거 이야기)" }),
+  ev("OVER ZONE", ["event_overzone", "event_overzone1", "event_overzone2"], { note: "0.5주년. 흐냠은 20챕터 전, 인게임 Storyline은 0챕터 이전(과거 이야기)" }),
   ev("CHERRY BLOSSOM", ["event_cherryblossom"], { required: false, importance: "low", note: "스토리라인 밖 이벤트라 건너뛰어도 됨" }),
   ...ch(21, 24),
   ev("RED ASH", ["event_redash", "event_redash1", "event_redash2"], { note: "1주년. 흐냠은 25챕터 뒤를 추천" }),
