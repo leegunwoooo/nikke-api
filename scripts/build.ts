@@ -6,6 +6,7 @@ import { mkdir, readFile, writeFile, copyFile, readdir } from "node:fs/promises"
 import path from "node:path";
 import { cdnUrl } from "../src/cdn.js";
 import { compareEventScenes, eventIdOf } from "../src/events.js";
+import { cubeSkillMaxLevel } from "./cubes.js";
 import { readFavoriteStories } from "./favorite-stories.js";
 import { assertDistinctIds, dedupKeys, LIBRARY_EVENT_CATEGORIES, libraryEventId, readLibraryStories, readTranscribedStories, selectLibraryScenes } from "./library-stories.js";
 import { mainChaptersFromList } from "./main-chapters.js";
@@ -857,6 +858,7 @@ async function main() {
       const descTemplate: Partial<Record<Locale, string>> = {};
       const descs: Partial<Record<Locale, string>> = {};
       let values: (string[] | null)[] = [];
+      const maxLevel = cubeSkillMaxLevel(first, groupId);
       entries.sort((a, b) => a.skill_level - b.skill_level);
       for (const e of entries) {
         const v = (e.description_value_list ?? []).map((x: any) => x.description_value ?? null);
@@ -872,14 +874,14 @@ async function main() {
         if (top.description_localkey) {
           descTemplate[l] = top.description_localkey;
           const v = (top.description_value_list ?? []).map((x: any) => x.description_value ?? null);
-          const maxLv = Math.max(Math.max(...v.map((x: any) => x?.length ?? 0)) - 1, 0);
+          const maxLv = Math.max((maxLevel || Math.max(...v.map((x: any) => x?.length ?? 0))) - 1, 0);
           descs[l] = renderDescription(top.description_localkey, v, maxLv);
         }
       });
       const anyEntry = entries[entries.length - 1];
       return {
         id: groupId,
-        maxLevel: entries.length,
+        maxLevel: maxLevel || entries.length,
         icon: anyEntry?.icon ? skillIcon(anyEntry.icon) : undefined,
         name: sName,
         descriptionTemplate: descTemplate,

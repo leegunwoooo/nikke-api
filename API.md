@@ -1458,11 +1458,11 @@ GET /api/avatars/50100
   "skills": [
     {
       "id": 40091,
-      "maxLevel": 7,
+      "maxLevel": 3,
       "icon": "https://...",
       "name": { "ko": "퀵 리로드 HC", ... },
       "descriptionTemplate": { "ko": "...{description_value_01}% ...", ... },
-      "descriptions": { "ko": "■ 전투 시작 시\n[재장전 속도 11.25% ▲]", ... },
+      "descriptions": { "ko": "■ 전투 시작 시\n[재장전 속도 29.69% ▲]", ... },
       "values": [ ... ]
     }
   ]
@@ -1472,7 +1472,7 @@ GET /api/avatars/50100
 | 필드 | 설명 |
 |------|------|
 | `stats[]` | 큐브 레벨별 스탯 — `atk`, `def`, `hp`, `power`, `skillLevels` (스킬 그룹별 레벨) |
-| `skills[]` | 큐브 스킬 — `descriptions`는 최대 레벨 기준 렌더링, `values`는 레벨별 수치 |
+| `skills[]` | 큐브 스킬 — `maxLevel`은 큐브 최대 레벨에서 도달하는 스킬 레벨, `descriptions`는 그 레벨 기준 렌더링, `values`는 레벨별 수치(원본은 `maxLevel`보다 많은 10레벨까지 수록) |
 
 ## GET /api/user
 

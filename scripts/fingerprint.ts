@@ -89,6 +89,7 @@ async function main() {
   // must trigger a redeploy, not wait for the weekly forced one
   for (const f of [
     "scripts/build.ts",
+    "scripts/cubes.ts",
     "scripts/effects.ts",
     "scripts/catalog.ts",
     "scripts/growth.ts",
