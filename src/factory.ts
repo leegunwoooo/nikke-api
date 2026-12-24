@@ -42,6 +42,12 @@ const memo = <T>(fn: () => Promise<T>) => {
 
 const norm = (s: string) => s.toLowerCase().replace(/[\s:_\-·]/g, "");
 const truthy = (v?: string) => v === "1" || v === "true";
+// partial match on any value. A query that normalizes to nothing (whitespace,
+// separators) matches no one — "".includes would otherwise match everything
+const matchesAny = (values: unknown[], query: string) => {
+  const nq = norm(query);
+  return !!nq && values.some((v) => norm(String(v ?? "")).includes(nq));
+};
 
 // event titles carry real punctuation ('A.C.P.U.! FREEZE!', 'CLAY, MORE'), so
 // title search keeps only letters/digits of any script (incl. Korean) —
@@ -797,7 +803,7 @@ app.get("/api/recruitments", c => {
     return c.json({ error: "invalid kind" }, 400);
   const ids = q ? new Set(findByName(q).map(n => n.id)) : undefined;
   return paged(c, "recruitments", recruitments.filter(r =>
-    (!q || norm(r.name).includes(norm(q)) || ids?.has(r.nikkeId)) &&
+    (!q || matchesAny([r.name], q) || ids?.has(r.nikkeId)) &&
     (!nikke || r.nikkeId === Number(nikke)) && (!year || r.start.startsWith(year)) &&
     (!kind || r.kind === kind) && (rerun === undefined || r.rerun === truthy(rerun))));
 });
@@ -1966,7 +1972,6 @@ app.get("/api/costumes", async (c) => {
   );
   if (grade) list = list.filter((x) => norm(x.grade ?? "") === norm(grade));
   if (nikke) {
-    const nq = norm(nikke);
     list = list.filter((x) => {
       const ch = x.character;
       if (!ch) return false;
@@ -1974,13 +1979,10 @@ app.get("/api/costumes", async (c) => {
         const nId = Number(nikke);
         if (ch.id === nId || ch.resourceId === nId) return true;
       }
-      return Object.values(ch.name as object).some((n) => norm(n).includes(nq));
+      return matchesAny(Object.values(ch.name), nikke);
     });
   }
-  if (q) {
-    const nq = norm(q);
-    list = list.filter((x) => Object.values(x.name ?? {}).some((n) => norm(String(n)).includes(nq)));
-  }
+  if (q) list = matchName(list, q);
   const total = list.length;
   const pg = pageQuery(c, total);
   if ("error" in pg) return c.json({ error: pg.error }, 400);
@@ -2016,10 +2018,10 @@ app.get("/api/costumes/:id", async (c) => {
     if (!co) return c.json({ error: "not found" }, 404);
     return c.json(pickFields(await costumeWithVoices(Number(id), costumeRow(Number(id), co, scenes)), fields));
   }
-  const nq = norm(id);
-  const hits = Object.entries(await getCostumeMap())
-    .map(([tid, co]) => costumeRow(Number(tid), co, scenes))
-    .filter((x) => Object.values(x.name ?? {}).some((n) => norm(String(n)).includes(nq)));
+  const hits = matchName(
+    Object.entries(await getCostumeMap()).map(([tid, co]) => costumeRow(Number(tid), co, scenes)),
+    id,
+  );
   if (hits.length === 1) {
     const row = hits[0] as { id: number };
     return c.json(pickFields(await costumeWithVoices(row.id, row), fields));
@@ -2103,10 +2105,8 @@ const optionRow = (oid: number, o: any) => ({
   rank: o.rank ?? null,
   name: o.name ?? null,
 });
-const matchName = (list: any[], q: string) => {
-  const nq = norm(q);
-  return list.filter((x) => Object.values(x.name ?? {}).some((n) => norm(String(n)).includes(nq)));
-};
+const matchName = <T extends { name?: any }>(list: T[], q: string) =>
+  list.filter((x) => matchesAny(Object.values(x.name ?? {}), q));
 
 // static /options must be registered before /:id — the param route would
 // otherwise swallow it as id="options"
@@ -2197,12 +2197,7 @@ app.get("/api/avatars", async (c) => {
     list = list.filter((x) => x.resourceId === r);
   }
   if (orphans === "true") list = list.filter((x) => x.character === null);
-  if (q) {
-    const nq = norm(q);
-    list = list.filter(
-      (x) => x.character && Object.values(x.character.name).some((n) => norm(String(n)).includes(nq)),
-    );
-  }
+  if (q) list = list.filter((x) => x.character && matchesAny(Object.values(x.character.name), q));
   const total = list.length;
   const pg = pageQuery(c, total);
   if ("error" in pg) return c.json({ error: pg.error }, 400);
@@ -2228,18 +2223,14 @@ app.get("/api/favorites", async (c) => {
   let list = await getFavorites();
   if (rare) list = list.filter((x) => x.rare?.toLowerCase() === rare.toLowerCase());
   if (nikke) {
-    const nn = norm(nikke);
     list = list.filter(
       (x) =>
         String(x.nameCode) === nikke ||
         String(x.character?.id) === nikke ||
-        Object.values(x.character?.name ?? {}).some((n) => norm(n).includes(nn)),
+        matchesAny(Object.values(x.character?.name ?? {}), nikke),
     );
   }
-  if (q) {
-    const nq = norm(q);
-    list = list.filter((x) => Object.values(x.name).some((n) => norm(n).includes(nq)));
-  }
+  if (q) list = matchName(list, q);
   const total = list.length;
   const pg = pageQuery(c, total);
   if ("error" in pg) return c.json({ error: pg.error }, 400);
@@ -2268,10 +2259,7 @@ app.get("/api/favorites/:id", async (c) => {
 app.get("/api/cubes", async (c) => {
   const { q } = c.req.query();
   let list = await getCubes();
-  if (q) {
-    const nq = norm(q);
-    list = list.filter((x) => Object.values(x.name).some((n) => norm(n).includes(nq)));
-  }
+  if (q) list = matchName(list, q);
   const total = list.length;
   const pg = pageQuery(c, total);
   if ("error" in pg) return c.json({ error: pg.error }, 400);
@@ -2431,7 +2419,7 @@ app.get("/api/archives", async (c) => {
   if (!LOCALES.has(lang)) return c.json({ error: "invalid lang" }, 400);
   let list = await getArchives(lang);
   const type = c.req.query("type");
-  if (type) list = list.filter((a: any) => norm(a.type ?? "") === norm(type));
+  if (type) list = list.filter((a: any) => a.type && norm(a.type) === norm(type));
   const total = list.length;
   const pg = pageQuery(c, total);
   if ("error" in pg) return c.json({ error: pg.error }, 400);
@@ -2467,14 +2455,8 @@ app.get("/api/relics", async (c) => {
     }
     list = list.filter((s) => s.libraryCategory === category);
   }
-  if (collection) {
-    const nq = norm(collection);
-    list = list.filter((s) => norm(s.collection ?? "").includes(nq));
-  }
-  if (q) {
-    const nq = norm(q);
-    list = list.filter((s) => [s.groupId, s.name, s.collection].some((v) => norm(v ?? "").includes(nq)));
-  }
+  if (collection) list = list.filter((s) => matchesAny([s.collection], collection));
+  if (q) list = list.filter((s) => matchesAny([s.groupId, s.name, s.collection], q));
   const collections = new Map<string, { name: string; libraryCategory?: string; scenes: number; lines: number }>();
   for (const s of list) {
     const key = s.collection ?? "";

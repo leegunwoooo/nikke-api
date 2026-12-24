@@ -204,6 +204,8 @@
 
 `?page=N`(1부터)으로도 페이지를 넘길 수 있습니다 — `offset` 대신 `(page-1) * limit`이 적용되고 응답에 `page`·`totalPages`가 추가됩니다. `limit` 없이 `page`만 주면 페이지 크기 50이 기본 적용됩니다. 페이지네이션 지원 목록(`/api/nikkes`, `/api/scenes`, `/api/events`, `/api/stages`, `/api/costumes`, `/api/equips`, `/api/equips/options`, `/api/avatars`, `/api/favorites`, `/api/cubes`)에서 동일하게 동작합니다.
 
+다른 목록의 이름·검색어 필터(`/api/costumes`의 `q`·`nikke`, `/api/equips`·`/api/equips/options`·`/api/avatars`·`/api/cubes`·`/api/recruitments`·`/api/voice-actors`의 `q`, `/api/favorites`의 `q`·`nikke`, `/api/relics`의 `q`·`collection`, `/api/nikkes`의 `cv`)도 공백·구분자만 있으면 결과가 없습니다.
+
 `page`·`limit`·`offset`이 정수가 아니거나 음수이면(`page`·`limit`은 0 포함) `400 invalid <param>`이 반환됩니다.
 
 ### 요청 예시

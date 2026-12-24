@@ -34,5 +34,5 @@ export function addCredits(index: Map<string, VoiceActor>, characterId: number,
 export function filterActors(actors: VoiceActor[], query?: string, voiceLang?: string) {
   const q = normalize(query ?? "");
   return actors.filter(a => (!voiceLang || a.voiceLang === voiceLang) &&
-    (!q || Object.values(a.name).some(name => normalize(name).includes(q))));
+    (!query || !!q && Object.values(a.name).some(name => normalize(name).includes(q))));
 }
