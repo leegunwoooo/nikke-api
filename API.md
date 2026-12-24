@@ -968,7 +968,7 @@ Spine·버스트·GIF·등장 씬 조회는 정확한 이름을 우선합니다.
 |----------|------|------|
 | `chapter` | 마지막으로 끝낸 메인 챕터 (게임 기준, `-1`은 처음부터) | `?chapter=24` |
 | `after` | 방금 끝낸 항목 — 제목·이벤트 id·챕터 번호 | `?after=LAST KINGDOM` |
-| `done` | 이미 본 것 (콤마 구분, 제목·이벤트 id·챕터 번호) | `?done=RED ASH,event_overzone1` |
+| `done` | 이미 본 것 (콤마 구분, 제목·이벤트 id·챕터 번호 — `NEW YEAR, NEW SWORD`처럼 콤마가 든 제목도 그대로) | `?done=RED ASH,event_overzone1` |
 | `required` | `1`이면 선택 스토리 제외 | `?required=1` |
 | `limit` | 개수 (기본 5, 최대 20). 양의 정수가 아니면 `400 invalid limit` | `?limit=10` |
 

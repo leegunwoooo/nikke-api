@@ -244,6 +244,17 @@ test("stage numbers keep their hyphen — 21-1 is not 2-11", async () => {
   assert.deepEqual(found.stages.map((s: any) => s.id), [4, 5]);
 });
 
+test("/api/story/next: done takes titles that contain commas", async () => {
+  const titles = async (done: string) =>
+    (await json(`/api/story/next?chapter=26&limit=20&done=${encodeURIComponent(done)}`)).next.map((e: any) => e.title);
+  assert.ok((await titles("RED ASH")).includes("NEW YEAR, NEW SWORD"));
+  const next = await titles("RED ASH,NEW YEAR, NEW SWORD,FOOTSTEP, WALK, RUN,27");
+  for (const read of ["NEW YEAR, NEW SWORD", "FOOTSTEP, WALK, RUN", "메인 27챕터"]) assert.ok(!next.includes(read), read);
+  assert.ok(next.includes("SECOND AFFECTION"));
+  // the parts only name the title in order and together
+  assert.ok((await titles("NEW SWORD,NEW YEAR")).includes("NEW YEAR, NEW SWORD"));
+});
+
 test("/api/costumes/:id accepts names too (like /api/nikkes/:id)", async () => {
   const one = await json("/api/costumes/수영복");
   assert.equal(one.id, 20001);

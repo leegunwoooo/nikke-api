@@ -1778,7 +1778,9 @@ app.get("/api/story/route", async (c) => {
 // point that weren't marked read
 app.get("/api/story/next", async (c) => {
   const { chapter, after } = c.req.query();
-  const done = new Set((c.req.query("done") ?? "").split(",").map((s) => searchNorm(s)).filter(Boolean));
+  const parts = (s: string) => s.split(",").map(searchNorm).filter(Boolean);
+  const doneParts = parts(c.req.query("done") ?? "");
+  const done = new Set(doneParts);
   // an empty ?limit= counts as absent, like the paged lists
   const limitN = Number(c.req.query("limit") || 5);
   if (!Number.isInteger(limitN) || limitN < 1) return c.json({ error: "invalid limit" }, 400);
@@ -1788,6 +1790,12 @@ app.get("/api/story/next", async (c) => {
   type Entry = (typeof entries)[number];
   // an entry is named by its key, any of its event ids, its title or (main) its chapter number
   const names = (e: Entry) => [e.key, ...e.ids, e.title, ...(e.kind === "main" ? [String(e.chapter)] : [])].map(searchNorm);
+  // titles carry commas too ("NEW YEAR, NEW SWORD") — the split leaves such a
+  // title as consecutive parts of `done`
+  const spells = (title: string) => {
+    const want = parts(title);
+    return want.length > 1 && doneParts.some((_, i) => want.every((p, j) => doneParts[i + j] === p));
+  };
   let pos: number;
   if (after) {
     const na = searchNorm(after);
@@ -1802,7 +1810,7 @@ app.get("/api/story/next", async (c) => {
   } else {
     return c.json({ error: "chapter or after required" }, 400);
   }
-  const isDone = (e: Entry) => names(e).some((n) => done.has(n));
+  const isDone = (e: Entry) => names(e).some((n) => done.has(n)) || spells(e.title) || spells(e.key);
   const next = entries.slice(pos + 1).filter((e) => !isDone(e) && (!requiredOnly || e.required)).slice(0, limit);
   // only meaningful when the reader says what they've read
   const missed = done.size ? entries.slice(0, pos + 1).filter((e) => e.kind !== "main" && e.required && e.inData && !isDone(e)) : [];
