@@ -185,3 +185,19 @@ test("an empty same-id account is not served while the played account's server i
   down = false; // nothing wrong was remembered
   assert.equal((await get("/api/user/12345")).body.profile.nickname, "real");
 });
+
+test("one server's unusable reply does not fail a lookup another server answers", async () => {
+  const get = await client();
+  const on85 = (ok: unknown): Answer => (b) =>
+    b.nikke_area_id === 85 ? htmlError() : b.nikke_area_id === 83 ? ok : { code: 1303001, data: {} };
+  stubUpstream({
+    GetUserProfileBasicInfo: on85({ code: 0, data: { basic_info: { lv: 200, character_count: 3 } } }),
+    GetUserCharacters: on85({ code: 0, data: { characters: [{ name_code: 3001 }] } }),
+  });
+  assert.equal((await get("/api/user/12345")).body.areaId, 83);
+  assert.deepEqual((await get("/api/user/12345/roster")).body.areas.map((a: any) => a.area), [83]);
+  // nothing usable anywhere is still a 502
+  stubUpstream({ GetUserProfileBasicInfo: htmlError, GetUserCharacters: htmlError });
+  for (const p of ["67890", "67890/roster"])
+    assert.deepEqual(await get(`/api/user/${p}`), { status: 502, body: { error: "upstream lookup failed" } }, p);
+});

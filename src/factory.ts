@@ -2639,11 +2639,18 @@ type AreaProbe = AreaProbeHit | AreaProbeMiss;
 // transient and earns one retry before the sweep result is trusted
 const AREA_PROBE_NOT_FOUND = new Set([1300017, 1303001]);
 
+// one server's unusable reply (HTML error page, dropped connection) counts as
+// that server failing, like an error code does — not as the whole sweep failing
+const areaReplyFailed = (e: unknown) => {
+  if (e instanceof BlaCredentialsUnavailable) throw e;
+  return { code: NaN, data: null };
+};
+
 const probeTargetArea = async (intlOpenId: string, area: number): Promise<AreaProbe> => {
   const res = await gameApi("Game", "GetUserProfileBasicInfo", {
     intl_open_id: intlOpenId,
     nikke_area_id: area,
-  });
+  }).catch(areaReplyFailed);
   if (res.code !== 0) return { ok: false, area, code: res.code ?? 0 };
   const bi = (res.data as any)?.basic_info ?? {};
   const populated = (bi.character_count ?? 0) > 0 || (bi.lv ?? 0) > 1;
@@ -2966,7 +2973,7 @@ interface RosterFail {
 
 async function collectRosterArea(openid: string, area: number): Promise<RosterArea | RosterFail> {
   const body = { intl_open_id: openid, nikke_area_id: area };
-  const roster = await gameApi("Game", "GetUserCharacters", body);
+  const roster = await gameApi("Game", "GetUserCharacters", body).catch(areaReplyFailed);
   const characters =
     roster.code === 0 ? ((roster.data as any)?.characters ?? null) : null;
   if (!characters?.length)
