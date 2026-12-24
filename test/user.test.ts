@@ -150,3 +150,20 @@ test("a profile icon with no known character keeps its iconId and claims no name
     assert.deepEqual((await get("/api/user/12345?area=83")).body.profile.icon, { iconId: icon_id });
   }
 });
+
+test("an account that owns nothing has an empty roster, not an upstream failure", async () => {
+  const get = await client();
+  const owned = (codes: Record<number, number>) =>
+    stubUpstream({ GetUserCharacters: (b) => ({ code: codes[b.nikke_area_id] ?? 1303001, data: { characters: [] } }) });
+  const empty = { status: 200, body: { intlOpenId: "12345", areas: [] } };
+  owned({ 84: 0 });
+  assert.deepEqual(await get("/api/user/12345/roster"), empty);
+  assert.deepEqual(await get("/api/user/12345/roster?area=84"), empty);
+  // another server that failed could be the one with the characters
+  owned({ 84: 0, 82: 500 });
+  assert.deepEqual(await get("/api/user/12345/roster"), {
+    status: 502, body: { error: "upstream lookup failed", code: 500 },
+  });
+  owned({});
+  assert.equal((await get("/api/user/12345/roster")).status, 502);
+});

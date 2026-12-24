@@ -3012,7 +3012,11 @@ async function userRoster(c: Context) {
       const failures = results as RosterFail[];
       if (failures.some((f) => ROSTER_PRIVATE_CODES.has(f.failedCode)))
         return c.json({ error: "nikke list is private", reason: "private" }, 404);
-      return userUpstreamFailure(c, failures[0]!.failedCode);
+      // code 0 means the server answered with no characters. That is an empty
+      // roster, unless another server failed and may be hiding the real one
+      const codes = failures.map((f) => f.failedCode);
+      const failed = codes.find((code) => code !== 0 && !AREA_PROBE_NOT_FOUND.has(code));
+      if (failed !== undefined || !codes.includes(0)) return userUpstreamFailure(c, failed ?? codes[0]);
     }
     return c.json(
       pickFields({ intlOpenId: target.intlOpenId, areas }, fieldsOf(c)),
