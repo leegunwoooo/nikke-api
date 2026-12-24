@@ -307,7 +307,7 @@ GET /api/nikkes?limit=20&offset=40
         "name": { "ko": "...", ... },
         "descriptionTemplate": { "ko": "{description_value_01} ... 원본 템플릿", ... },
         "descriptions": { "ko": "■ 40회 피격 시 자신에게\n[방어력 120% ▲] [10초 유지]", ... },
-        "values": [ ["1레벨 값", ...], ..., ["10레벨 값", ...] ]
+        "values": [ ["1레벨 값", ..., "10레벨 값"], ..., null ]
       }
     ],
     "statsPerLevel": {
@@ -380,7 +380,7 @@ GET /api/nikkes?limit=20&offset=40
 | `slot` | `skill1` / `skill2` / `burst` |
 | `descriptions` | **Lv10(최대 레벨) 기준 렌더링된 설명** — `{description_value_XX}` 플레이스홀더 치환 + 마크업 제거 완료 |
 | `descriptionTemplate` | 원본 템플릿 (플레이스홀더 포함) |
-| `values` | 레벨별 원본 수치 배열 (Lv1~Lv10) |
+| `values` | 원본 수치 — `[자리표시자 순서][레벨]`. `values[0]`은 `{description_value_01}`에 들어가는 Lv1~Lv10 값이며, 쓰지 않는 자리는 `null` |
 | `cooltime` | 버스트 쿨타임, 초 단위 |
 
 ### `attractiveScenarios[]` 필드
@@ -1415,7 +1415,7 @@ GET /api/avatars/50100
 | `stats[]` | 레벨별 스탯 — `level`, `atk`, `def`, `hp`, `power`, `grade`, `collectionSkillLevel`(컬렉션 스킬 레벨), `itemSkillLevel`(소장품 스킬 레벨) |
 | `skills[].kind` | `collection` = 수집 효과 스킬, `item` = 소장품 전용 스킬 (`slot`/`unlocksAt` = 강화 단계 — SSR 전용품 1·2·3단계에서 각각 해금) |
 | `skills[].descriptions` | 최대 레벨 기준 렌더링된 설명 (언어별) |
-| `skills[].descriptionTemplate` / `skills[].values` | 원본 템플릿 + 레벨별 수치 배열 |
+| `skills[].descriptionTemplate` / `skills[].values` | 원본 템플릿 + 수치 (`[자리표시자 순서][레벨]`, 쓰지 않는 자리는 `null`) |
 | `skills[].infoLabel` | 연계 스킬 종류 표기 (예: "버스트 스킬", "스킬2") |
 
 ## GET /api/cubes
@@ -1472,7 +1472,7 @@ GET /api/avatars/50100
 | 필드 | 설명 |
 |------|------|
 | `stats[]` | 큐브 레벨별 스탯 — `atk`, `def`, `hp`, `power`, `skillLevels` (스킬 그룹별 레벨) |
-| `skills[]` | 큐브 스킬 — `maxLevel`은 큐브 최대 레벨에서 도달하는 스킬 레벨, `descriptions`는 그 레벨 기준 렌더링, `values`는 레벨별 수치(원본은 `maxLevel`보다 많은 10레벨까지 수록) |
+| `skills[]` | 큐브 스킬 — `maxLevel`은 큐브 최대 레벨에서 도달하는 스킬 레벨, `descriptions`는 그 레벨 기준 렌더링, `values`는 수치 (`[자리표시자 순서][레벨]`, 쓰지 않는 자리는 `null`, 원본은 `maxLevel`보다 많은 10레벨까지 수록) |
 
 ## GET /api/user
 
