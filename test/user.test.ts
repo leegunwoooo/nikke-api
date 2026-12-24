@@ -141,3 +141,12 @@ test("/api/codes answers 502 when the upstream reply is unusable", async () => {
     assert.deepEqual(await get("/api/codes"), { status: 502, body: { error: "upstream lookup failed" } });
   }
 });
+
+test("a profile icon with no known character keeps its iconId and claims no nameCode", async () => {
+  const get = await client();
+  // 99999 points at a character missing from characters.json, 12345678 is not in the avatar map
+  for (const icon_id of [99999, 12345678]) {
+    stubUpstream({ GetUserProfileBasicInfo: () => ({ code: 0, data: { basic_info: { lv: 2, icon_id } } }) });
+    assert.deepEqual((await get("/api/user/12345?area=83")).body.profile.icon, { iconId: icon_id });
+  }
+});

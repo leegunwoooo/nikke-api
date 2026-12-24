@@ -1500,7 +1500,7 @@ GET /api/user/<blablaid>                          # 경로로도 가능
   "profile": {
     "nickname": "둔R",
     "level": 333,
-    "icon": { "nameCode": 512201, "id": 110501, "name": { "ko": "볼륨", ... }, "image": "https://.../si_cxxx.webp" },
+    "icon": { "iconId": 11201, "costumeIndex": 1, "id": 328201, "name": { "ko": "사쿠라", ... }, "image": "https://.../si_cxxx.webp" },
     "teamCombat": 355847,
     "nikkeCount": 111,
     "costumeCount": 6,
@@ -1535,7 +1535,7 @@ GET /api/user/<blablaid>                          # 경로로도 가능
 
 | 필드 | 설명 |
 |------|------|
-| `profile.icon` | 대표 아이콘 — `iconId`가 캐릭터/코스튬으로 해석되면 이름·이미지 포함 |
+| `profile.icon` | 대표 아이콘 — `iconId`가 캐릭터/코스튬으로 해석되면 이름·이미지 포함, 아니면 `iconId`만 |
 | `profile.campaign.*` | 캠페인 진행도 — `stageId`를 stage_list로 해석해 `chapter`/`mode`/`stage`("40-35 STAGE" 등) 제공 |
 
 **참고**

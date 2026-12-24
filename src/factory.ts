@@ -491,7 +491,7 @@ async function loadProfileLookups() {
     if (!iconId) return null;
     const a = avatarMap?.[String(iconId)];
     const n = a ? byResourceId.get(a.resourceId) : undefined;
-    if (!n || !a) return { nameCode: iconId };
+    if (!n || !a) return { iconId };
     // costumes[] isn't in skinIndex order — match the index, not the position
     const costume = a.costumeIndex > 0 ? n.costumes.find((co) => co.skinIndex === a.costumeIndex) : undefined;
     return { iconId, costumeIndex: a.costumeIndex, ...charInfo(n, costume?.images.icon) };
