@@ -89,13 +89,20 @@ npm run emit:pages-worker
 
 ## 공식 시연 영상에서 버스트 GIF 등록
 
-API 저장소 루트에서 로컬 MP4·MOV·WebM·MKV 파일과 FFmpeg를 사용합니다. 아래 예시의 키, 초 단위 시작·종료 시각, 영상 제목, 공개 출처 URL, 게시 공식 채널을 실제 값으로 바꾸세요. 키가 같으면 기존 GIF와 출처 행을 교체합니다.
+API 저장소 루트에서 오디오가 없는 로컬 MP4·MOV·WebM·MKV와 FFmpeg, ffprobe를 사용합니다. `ffprobe -v error -show_entries stream=codec_type,width,height -of json ./demo.mp4`로 영상 전용 스트림인지 먼저 확인하세요. URL은 출처 표기에만 씁니다. 실행 파일이 PATH에 없으면 `--ffmpeg <경로>`, `--ffprobe <경로>`로 각각 지정합니다.
+
+1. [video-presets.json](video-presets.json)에 키별로 원본 너비와 높이, 초 단위 구간과 원본 픽셀 기준 `crop`을 기록합니다. 예시는 `"999_0": { "width": 1920, "height": 1080, "start": 12.25, "end": 15.75, "crop": [960, 960, 480, 0] }`입니다. 배열 순서는 너비, 높이, 왼쪽에서의 거리, 위에서의 거리입니다. 전체 화면을 확인해 크롭이 필요 없을 때만 `"crop": "full"`을 명시합니다. ffprobe로 읽은 첫 영상 스트림의 해상도가 설정과 다르면 미리보기와 등록을 모두 중단합니다.
+2. 두 저장소 밖의 기존 폴더에 새 GIF 이름으로 미리보기를 만듭니다. 미디어의 `burst-gif/`와 그 하위 폴더, 기존 파일 경로는 사용할 수 없습니다. 신규 키는 제목, 공개 URL, 공식 채널을 두 명령 모두에 넣습니다. 기존 키는 세 옵션을 모두 생략하면 README의 기존 링크와 채널 표기를 유지합니다.
+3. 모든 프레임에서 NIKKE 로고, 이름 카드, 베타 안내 문구와 다음 장면이 없는지 직접 확인합니다. 특히 처음과 끝의 전환 프레임을 한 장씩 확대해 화살표, 테두리 등 장식 잔상도 확인합니다. 남아 있으면 구간이나 크롭을 바꾸고 새 파일로 다시 검토합니다. `522_0`은 첫 두 프레임의 붉은 화살표 잔상을 제외하기 위해 시작을 42.6초에서 42.7초로 옮겼습니다.
+4. 전체 화면과 크롭 모두 검토를 마친 뒤 미리보기의 SHA-256과 `--confirm-no-logo-name-card-or-notice`를 함께 전달해 전 프레임에 세 표기가 없음을 확인합니다. 스크립트는 재생성 결과의 바이트 일치 여부를 검사합니다. 화면 표기를 자동 검출하지 않습니다.
 
 ```sh
-npx tsx scripts/import-burst-video.ts --media ../nikke-api-media --key 999_0 --input ./demo.mp4 --start 12.25 --end 15.75 --title "영상 제목" --url "https://example.org/demo" --channel "YouTube · 공식 채널명"
+npx tsx scripts/import-burst-video.ts --media ../nikke-api-media --key 999_0 --input ./demo.mp4 --title "영상 제목" --url "https://example.org/demo" --channel "YouTube · 공식 채널명" --preview ../review.gif
+npx tsx scripts/import-burst-video.ts --media ../nikke-api-media --key 999_0 --input ./demo.mp4 --title "영상 제목" --url "https://example.org/demo" --channel "YouTube · 공식 채널명" --reviewed-all-frames "검토한_SHA256" --confirm-no-logo-name-card-or-notice
 ```
 
-- FFmpeg가 PATH에 없으면 `--ffmpeg <실행 파일 경로>`를 추가합니다. URL은 출처 표기에만 씁니다. 첫 영상 스트림만 20fps로 변환하고 화면 전체를 512×512에 맞춰 검정 여백을 넣습니다. 결과에서 로고와 안내 문구를 확인하세요.
+- 첫 영상 스트림에서 선택 영역을 20fps, 512×512로 변환하고 검정 여백을 넣습니다. 20,000,000바이트를 넘으면 등록하지 않습니다.
+- `530_0`은 608×1080에서 왼쪽 24px, 위 114px, 아래 334px를 잘라 일부 장면의 머리 위쪽과 하체도 잘립니다. 나머지 세 키는 1920×1080에서 양옆 어두운 영역을 각각 380px, 아래를 86px(`522_0`, `34_0`) 또는 104px(`280_2`) 잘라 하단 의상과 효과 일부가 제외됩니다. `280_2`는 다음 장면이 들어온 마지막 0.05초도 제외했습니다.
 - 미디어의 `burst-gif/`와 README 공식 시연 영상 표, API의 `video-gifs.json`과 `manifests/burst-gif-manifest.json`을 함께 갱신합니다. 권리자 표기는 미디어 README의 공통 표기를 따릅니다. 중단되면 같은 인자로 다시 실행하세요. 가져오기와 렌더링은 동시에 실행하지 마세요.
 - `video-gifs.json`에 등록한 키는 전체·개별·샤드 렌더와 병합에서 우선 보존합니다. 나머지만 ArtHub Spine으로 렌더합니다. 카탈로그에 없는 옛 키는 자동 등록하지 않습니다.
 - 가져오기는 기존 `version.ref`를 유지합니다. 미디어 GIF와 README를 먼저 게시한 뒤 해당 커밋의 깨끗한 미디어 작업트리에서 모든 GIF가 있는지 확인합니다. API 루트에서 `npx tsx scripts/render-burst-gifs.ts --out ../nikke-api-media/burst-gif --resync`로 크기와 미디어 HEAD를 반영하고, 등록 목록과 manifest를 함께 게시합니다.

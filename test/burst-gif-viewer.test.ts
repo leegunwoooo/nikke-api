@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { createApp } from "../src/factory.js";
@@ -75,7 +75,18 @@ test("full render and shard merge retain imported GIFs even after ArtHub adds a 
   check();
 });
 
+test("reviewed video presets retain source dimensions, transition cuts and crop bounds", () => {
+  const presets = JSON.parse(readFileSync("content/burst-cutscenes/video-presets.json", "utf8"));
+  assert.deepEqual(keys.map(key => presets[key]), [
+    { width: 608, height: 1080, start: 41.35, end: 46.55, crop: [584, 632, 24, 114] },
+    { width: 1920, height: 1080, start: 42.7, end: 47.85, crop: [1160, 994, 380, 0] },
+    { width: 1920, height: 1080, start: 38.6, end: 42.55, crop: [1160, 994, 380, 0] },
+    { width: 1920, height: 1080, start: 23.8, end: 28.7, crop: [1160, 976, 380, 0] },
+  ]);
+});
+
 test("local video import is repeatable, rolls back failed publication and survives resync", t => {
+  if (spawnSync("ffprobe", ["-version"]).status !== 0) return t.skip("requires ffprobe");
   let ffmpeg = "ffmpeg";
   if (spawnSync(ffmpeg, ["-version"]).status !== 0) {
     const bundled = spawnSync("python", ["-c", "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())"], { encoding: "utf8" });
@@ -92,24 +103,60 @@ test("local video import is repeatable, rolls back failed publication and surviv
   writeFileSync(path.join(cwd, files[2]), "[]");
   writeFileSync(path.join(cwd, files[3]), '{"version":{"bytes":0,"ref":"old"}}');
   execFileSync(ffmpeg, ["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=20:d=1", "-an", "silent.mp4"], { cwd });
-  const run = (end: string, fail = false) => {
+  const preset = (crop: unknown, end = 0.7, width = 160, height = 90) =>
+    writeFileSync(path.join(cwd, "content/burst-cutscenes/video-presets.json"),
+      JSON.stringify({ "999_0": { width, height, start: 0.2, end, crop } }));
+  const run = (args: string[], fail = false, existing = false) => {
     const fault = "import fs from 'node:fs';import {syncBuiltinESMExports} from 'node:module';" +
       "const rename=fs.renameSync;fs.renameSync=(a,b)=>{if(b.endsWith('manifest.json')) throw Error('injected');rename(a,b)};syncBuiltinESMExports()";
     return execFileSync(process.execPath, ["--import", "tsx", ...(fail ? ["--import", "data:text/javascript," + encodeURIComponent(fault)] : []),
       path.resolve("scripts/import-burst-video.ts"), "--media", "media", "--key", "999_0", "--ffmpeg", ffmpeg,
-      "--input", "silent.mp4", "--start", "0.2", "--end", end, "--channel", "Official", "--title", fail ? "Changed" : "Test",
-      "--url", "https://example.org/clip"], { cwd, stdio: "pipe" }).toString();
+      "--input", "silent.mp4", ...args, ...(existing ? [] : ["--channel", "Official", "--title", fail ? "Changed" : "Test",
+      "--url", "https://example.org/clip"])], { cwd, stdio: "pipe" }).toString();
   };
-  assert.match(run("0.7"), /10 frames/);
+  const preview = ["--preview", "review.gif"];
+  preset(undefined);
+  assert.throws(() => run(preview), /Expected preset crop/);
+  preset("full", 0.7, 161);
+  assert.throws(() => run(preview), /Source resolution mismatch/);
+  preset([80, 80, 10, 0], 0.7, 160, 91);
+  assert.throws(() => run(preview), /Source resolution mismatch/);
+  preset("full");
+  const nested = path.join(cwd, "media/burst-gif/nested");
+  mkdirSync(nested);
+  symlinkSync(nested, path.join(cwd, "alias"), "junction");
+  for (const target of ["media/burst-gif/other.gif", "media/../media/burst-gif/nested/new.gif",
+    path.join(nested, "absolute.gif"), "alias/new.gif"]) {
+    assert.throws(() => run(["--preview", target]), /outside burst-gif/);
+    assert.equal(existsSync(path.resolve(cwd, target)), false);
+  }
+  writeFileSync(path.join(cwd, "old.gif"), "keep");
+  assert.throws(() => run(["--preview", "old.gif"]), /already exists/);
+  assert.equal(readFileSync(path.join(cwd, "old.gif"), "utf8"), "keep");
+  assert.throws(() => run([]), /reviewed-all-frames/);
+  const confirm = "--confirm-no-logo-name-card-or-notice";
+  assert.throws(() => run([confirm]), /reviewed-all-frames/);
+  const full = run(["--preview", "full.gif"]).trim().split(" ").at(-1)!;
+  assert.throws(() => run(["--reviewed-all-frames", full]), /confirm-no-logo-name-card-or-notice/);
+  preset([80, 80, 10, 0]);
+  const digest = run(preview).trim().split(" ").at(-1)!;
+  assert.notEqual(full, digest);
+  assert.throws(() => run(["--reviewed-all-frames", digest]), /confirm-no-logo-name-card-or-notice/);
+  assert.throws(() => run(["--reviewed-all-frames", full, confirm]), /differs from reviewed/);
+  assert.deepEqual(JSON.parse(read(2).toString()), []);
+  const reviewed = ["--reviewed-all-frames", digest, confirm];
+  assert.match(run(reviewed), /10 frames/);
+  assert.deepEqual(read(0), readFileSync(path.join(cwd, "review.gif")));
   const snapshot = files.map((_, i) => read(i));
   assert.deepEqual(JSON.parse(read(2).toString()), ["999_0"]);
   assert.deepEqual(JSON.parse(read(3).toString()), { version: { bytes: 0, ref: "old" }, "999_0": { bytes: read(0).length } });
   assert.match(read(1).toString(), /999_0.gif .*https:\/\/example.org\/clip.*Official/);
-  run("0.7");
+  run(reviewed, false, true);
   assert.deepEqual(files.map((_, i) => read(i)), snapshot);
-  assert.throws(() => run("0.9", true), /injected/);
+  assert.throws(() => run(reviewed, true), /injected/);
   assert.deepEqual(files.map((_, i) => read(i)), snapshot);
-  assert.throws(() => run("5"), /Incomplete GIF/);
+  preset("full", 5);
+  assert.throws(() => run(reviewed), /Incomplete GIF/);
   assert.deepEqual(files.map((_, i) => read(i)), snapshot);
   execFileSync(process.execPath, ["--import", "tsx", path.resolve("scripts/render-burst-gifs.ts"), "--out", "media/burst-gif", "--resync"], { cwd });
   assert.equal(JSON.parse(read(3).toString())["999_0"].bytes, read(0).length);
