@@ -613,7 +613,7 @@ var tracks = ["ko", "ja", "en"];
 var normalize = (s) => s.toLowerCase().replace(/[\s·-]/g, "");
 function filterActors(actors, query, voiceLang) {
   const q = normalize(query ?? "");
-  return actors.filter((a) => (!voiceLang || a.voiceLang === voiceLang) && (!q || Object.values(a.name).some((name) => normalize(name).includes(q))));
+  return actors.filter((a) => (!voiceLang || a.voiceLang === voiceLang) && (!query || !!q && Object.values(a.name).some((name) => normalize(name).includes(q))));
 }
 
 // src/snapshots.ts
@@ -9329,6 +9329,8 @@ function localize(value, lang) {
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 var BASE = "https://api.blablalink.com";
+var TIMEOUT_MS = 15e3;
+var upstream = (path2, init) => fetch(`${BASE}${path2}`, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
 var blaCredsContext = new AsyncLocalStorage();
 var BlaCredentialsUnavailable = class extends Error {
 };
@@ -9344,7 +9346,7 @@ var envCreds = () => process.env.BLA_OPEN_ID && process.env.BLA_TOKEN ? {
 var accountCreds = () => blaCredsContext.getStore() ?? envCreds();
 async function doLogin(c) {
   const { open_id: openId, token } = c;
-  const res = await fetch(`${BASE}/api/user/Login`, {
+  const res = await upstream("/api/user/Login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     redirect: "manual",
@@ -9387,7 +9389,7 @@ async function post(path2, body) {
     for (let i = 0; i < 2; i++) {
       const session = login(creds, key2);
       const cookie = await session;
-      const r = await fetch(`${BASE}${path2}`, {
+      const r = await upstream(path2, {
         method: "POST",
         headers: { "Content-Type": "application/json", Cookie: cookie },
         body: JSON.stringify(body)
@@ -9410,7 +9412,7 @@ async function post(path2, body) {
 }
 var gameApi = (service, method, body) => post(`/api/game/proxy/${service}/${method}`, body);
 async function gameApiDirect(method, body = {}) {
-  const r = await fetch(`${BASE}/api/game/direct/Game/${method}`, {
+  const r = await upstream(`/api/game/direct/Game/${method}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body)
@@ -9422,12 +9424,15 @@ var playerInfo = (intlOpenId) => post("/api/ugc/direct/standalonesite/User/GetUs
 });
 function decodeOpenid(input) {
   let oid = input.trim();
-  const m = oid.match(/openid=([^&\s]+)/);
+  const m = oid.match(/openid=([^&#\s]+)/);
+  if (m) oid = m[1];
   try {
-    if (m) oid = decodeURIComponent(m[1]);
+    for (let i = 0; i < 2 && oid.includes("%"); i++) oid = decodeURIComponent(oid);
   } catch {
     return null;
   }
+  oid = oid.replace(/\s+/g, "");
+  if (!/^[\w+/-]+={0,2}$/.test(oid)) return null;
   const decoded = Buffer.from(oid, "base64").toString("utf8");
   const parts = decoded.split("-");
   const id = parts.length === 2 ? parts[1] : oid;
@@ -26461,7 +26466,7 @@ var NIKKE_EXTRA = {
   skillLevels: ""
 };
 var catalogPaths2 = catalogRoutes.map((r) => new RegExp("^" + r.path.replace(":id", "[0-9]+") + "$"));
-var API_GET_ALLOWED = /^\/api\/(stages|costumes|equips|avatars|cubes|meta|cdn|tables|archives|relics|nikkes\/[^/?]+\/(spine|spine\.gif|burst|burst\.gif))(\/|\?|$)/;
+var API_GET_ALLOWED = /^\/api\/(stages(?!\/[^/]*\/)|costumes|equips|avatars|cubes|meta|cdn|tables|archives|relics|nikkes\/[^/?]+\/(spine|spine\.gif|burst|burst\.gif))(\/|\?|$)/;
 var READ_ONLY = { readOnlyHint: true, idempotentHint: true, openWorldHint: false };
 var LIVE = { readOnlyHint: true, idempotentHint: true, openWorldHint: true };
 var USER_CALLS_PER_MINUTE = 30;
@@ -27071,10 +27076,11 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     },
     async (a) => {
       if (a.chapter === void 0 && !a.after) return text(JSON.stringify({ error: "give chapter or after" }), true);
+      const done = a.done?.map((d) => d.replaceAll(",", " ")).join(",");
       return call(
         api,
         "next_story",
-        `/api/story/next${qs({ chapter: a.chapter, after: a.after, done: a.done?.join(","), required: a.requiredOnly ? 1 : void 0, limit: a.limit })}`
+        `/api/story/next${qs({ chapter: a.chapter, after: a.after, done, required: a.requiredOnly ? 1 : void 0, limit: a.limit })}`
       );
     }
   );
@@ -27098,7 +27104,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
           true
         );
       }
-      if (/^\/api\/(stages|costumes|equips|cubes|avatars)\/?$/.test(u.pathname) || u.pathname === "/api/equips/options") {
+      if (/^\/api\/(stages(?!\/[^/]*\/)|costumes|equips|cubes|avatars)\/?$/.test(u.pathname) || u.pathname === "/api/equips/options") {
         if (!u.searchParams.has("limit")) u.searchParams.set("limit", "20");
         if (!u.searchParams.has("lang")) u.searchParams.set("lang", "ko");
       }
@@ -27484,6 +27490,12 @@ function buildOpenapi(pkgVersion) {
   const characterId = { name: "nikke", in: "query", schema: { type: "integer" }, description: "\uCE90\uB9AD\uD130 ID" };
   const historyId = { name: "id", in: "path", required: true, schema: { type: "string" } };
   const maxChapter = { name: "maxChapter", in: "query", schema: { type: "integer", minimum: 0 }, description: "\uC9C0\uC815 \uCC55\uD130\uAE4C\uC9C0\uC758 \uBA54\uC778 \uC2A4\uD1A0\uB9AC\uB9CC" };
+  const langParam = {
+    name: "lang",
+    in: "query",
+    schema: { type: "string", enum: ["ko", "en", "ja", "zh-TW"] },
+    description: "\uB2E4\uAD6D\uC5B4 \uAC1D\uCCB4({ko,en,ja,zh-TW})\uB97C \uC9C0\uC815 \uC5B8\uC5B4 \uBB38\uC790\uC5F4 \uD558\uB098\uB85C \uD3C9\uD0C4\uD654"
+  };
   const localized = {
     type: "object",
     properties: {
@@ -27708,7 +27720,6 @@ function buildOpenapi(pkgVersion) {
           description: "ArtHub\uC758 \uAC80\uC99D\uB41C URL \uBAA9\uB85D\uC744 \uCC38\uC870\uD569\uB2C8\uB2E4. \uC815\uD655\uD55C \uC774\uB984\uC744 \uC6B0\uC120\uD558\uBA70, \uBD80\uBD84 \uC77C\uCE58 \uD6C4\uBCF4\uAC00 \uC5EC\uB7EC \uAC1C\uBA74 \uBAA9\uB85D\uC744 \uBC18\uD658\uD569\uB2C8\uB2E4. \uBBF8\uC218\uB85D \uCE90\uB9AD\uD130/\uCF54\uC2A4\uD2AC\uC740 burstCutscene: null\uC785\uB2C8\uB2E4. \uAC01 burstCutscene.gif\uB294 \uBBF8\uB9AC \uB80C\uB354\uB41C \uCEF7\uC2E0 GIF(nikke-api-media, jsDelivr)\uB97C \uAC00\uB9AC\uD0A4\uBA70 \uB80C\uB354\uAC00 \uC5C6\uB294 \uC2A4\uD0A8\uC740 \uC0DD\uB7B5\uB429\uB2C8\uB2E4.",
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "string" }, description: "\uCE90\uB9AD\uD130 ID / resourceId / \uC774\uB984", example: "\uB77C\uD53C" },
-            { name: "lang", in: "query", schema: { type: "string", enum: ["ko", "en", "ja", "zh-TW"] } },
             { name: "fields", in: "query", schema: { type: "string" } }
           ],
           responses: {
@@ -27750,7 +27761,7 @@ function buildOpenapi(pkgVersion) {
             { name: "skin", in: "query", schema: { type: "integer", default: 0 }, description: "\uCF54\uC2A4\uD2AC skinIndex (0=\uAE30\uBCF8 \uC678\uD615)" },
             { name: "anim", in: "query", schema: { type: "string", default: "idle" }, description: "\uC560\uB2C8\uBA54\uC774\uC158 \uC774\uB984 \u2014 idle(\uB85C\uBE44 \uB300\uAE30), action(\uD130\uCE58 \uB9AC\uC561\uC158). \uB80C\uB354 \uBAA9\uB85D\uC740 spine \uC751\uB2F5\uC758 stand.gifs" }
           ],
-          responses: { "200": { description: "\uBAA8\uD638\uD55C \uC774\uB984\uC758 \uD6C4\uBCF4 \uBAA9\uB85D" }, "302": { description: "GIF \uD30C\uC77C\uB85C \uB9AC\uB2E4\uC774\uB809\uD2B8" }, "400": { description: "\uC798\uBABB\uB41C skin" }, "404": { description: "\uCE90\uB9AD\uD130 \uC5C6\uC74C \uB610\uB294 \uB80C\uB354 \uC5C6\uC74C" }, "503": { description: "gif \uB9E4\uB2C8\uD398\uC2A4\uD2B8 \uC77C\uC2DC \uBD88\uAC00 \u2014 \uC7AC\uC2DC\uB3C4" } }
+          responses: { "200": { description: "\uBAA8\uD638\uD55C \uC774\uB984\uC758 \uD6C4\uBCF4 \uBAA9\uB85D" }, "302": { description: "GIF \uD30C\uC77C\uB85C \uB9AC\uB2E4\uC774\uB809\uD2B8" }, "400": { description: "\uC798\uBABB\uB41C skin \uB610\uB294 anim" }, "404": { description: "\uCE90\uB9AD\uD130 \uC5C6\uC74C \uB610\uB294 \uB80C\uB354 \uC5C6\uC74C" }, "503": { description: "gif \uB9E4\uB2C8\uD398\uC2A4\uD2B8 \uC77C\uC2DC \uBD88\uAC00 \u2014 \uC7AC\uC2DC\uB3C4" } }
         }
       },
       "/api/scenes": {
@@ -27890,10 +27901,7 @@ function buildOpenapi(pkgVersion) {
         get: {
           tags: ["scenes"],
           summary: "\uC9C1\uC804 \uB370\uC774\uD130 \uBC30\uD3EC \uC774\uD6C4 \uCD94\uAC00\uB41C \uCE90\uB9AD\uD130\xB7\uC52C\xB7\uB300\uC0AC \uC218",
-          parameters: [
-            { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 500, default: 50 } },
-            { name: "offset", in: "query", schema: { type: "integer", minimum: 0 } }
-          ],
+          parameters: historyParams.slice(),
           responses: { "200": { description: "\uBCC0\uACBD \uBAA9\uB85D" }, "503": { description: "\uC774 \uBC84\uC804\uC5D0 \uBE44\uAD50 \uC790\uB8CC \uC5C6\uC74C" } }
         }
       },
@@ -27960,6 +27968,7 @@ function buildOpenapi(pkgVersion) {
             maxChapter,
             { name: "around", in: "query", schema: { type: "integer", minimum: 0 }, description: "\uC6D0\uBCF8 \uC904 \uBC88\uD638. \uD398\uC774\uC9C0\uC640 \uD568\uAED8 \uC4F8 \uC218 \uC5C6\uC74C" },
             { name: "radius", in: "query", schema: { type: "integer", minimum: 0, maximum: 25, default: 5 } },
+            { name: "page", in: "query", schema: { type: "integer", minimum: 1 }, description: "\uD398\uC774\uC9C0 \uBC88\uD638 (1\uBD80\uD130, \uBBF8\uC9C0\uC815 limit \uC2DC 50\uC904)" },
             { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 500 } },
             { name: "offset", in: "query", schema: { type: "integer", minimum: 0 } },
             { name: "groupId", in: "path", required: true, schema: { type: "string" }, example: "d_ex_armory_01" }
@@ -28268,7 +28277,10 @@ function buildOpenapi(pkgVersion) {
               schema: { type: "string" },
               description: "\uAC12\uC774 \uC788\uC73C\uBA74 \uBCF4\uC720 \uC804\uC6D0\uC744 \uC804\uD22C\uB825\uC21C\uC73C\uB85C \uC870\uD68C",
               example: "1"
-            }
+            },
+            { name: "page", in: "query", schema: { type: "integer", minimum: 1 }, description: "\uD398\uC774\uC9C0 \uBC88\uD638 (1\uBD80\uD130, \uBBF8\uC9C0\uC815 limit \uC2DC 50\uBA85)" },
+            { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 500 }, description: "\uCD5C\uB300 500, \uBBF8\uC9C0\uC815 \uC2DC \uCC3E\uC740 \uB2C8\uCF00 \uC804\uCCB4" },
+            { name: "offset", in: "query", schema: { type: "integer", minimum: 0, default: 0 } }
           ],
           responses: {
             "200": {
@@ -28288,7 +28300,7 @@ function buildOpenapi(pkgVersion) {
                 }
               }
             },
-            "400": { description: "names\uC640 all\uC774 \uBAA8\uB450 \uC5C6\uAC70\uB098 \uD568\uAED8 \uC788\uC74C, \uB610\uB294 names 50\uAC1C \uCD08\uACFC" }
+            "400": { description: "blablaid \uD615\uC2DD \uC624\uB958, \uC798\uBABB\uB41C page\xB7limit\xB7offset, names\uC640 all\uC774 \uBAA8\uB450 \uC5C6\uAC70\uB098 \uD568\uAED8 \uC788\uC74C, \uB610\uB294 names 50\uAC1C \uCD08\uACFC" }
           }
         }
       },
@@ -28326,7 +28338,7 @@ function buildOpenapi(pkgVersion) {
               description: "\uBCF4\uC720 \uB2C8\uCF00 \uC0C1\uC138",
               content: { "application/json": { schema: ownedNikkeDetail } }
             },
-            "404": { description: "\uD574\uB2F9 \uB2C8\uCF00 \uBBF8\uBCF4\uC720 \uB610\uB294 \uC5C6\uC74C" },
+            "404": { description: "\uD574\uB2F9 \uB2C8\uCF00 \uBBF8\uBCF4\uC720 \uB610\uB294 \uC5C6\uC74C, \uBCF4\uC720 \uB2C8\uCF00 \uBE44\uACF5\uAC1C (reason=private)" },
             "400": { description: "blablaid \uD615\uC2DD \uC624\uB958" },
             "503": { description: "\uC11C\uBC84 \uC870\uD68C \uACC4\uC815 \uBBF8\uC124\uC815" },
             "502": { description: "\uC5C5\uC2A4\uD2B8\uB9BC \uC2E4\uD328" }
@@ -28337,7 +28349,7 @@ function buildOpenapi(pkgVersion) {
         get: {
           tags: ["user"],
           summary: "\uC720\uC800 \uBCF4\uC720 \uB2C8\uCF00 \uC804\uCCB4 \uB85C\uC2A4\uD130 (\uC5C5\uC2A4\uD2B8\uB9BC \uC6D0\uC2DC \uD615\uD0DC)",
-          description: "\uBCF4\uC720 \uB2C8\uCF00 \uC804\uC6D0\uC758 \uC5C5\uC2A4\uD2B8\uB9BC \uC6D0\uC2DC \uBB36\uC74C \u2014 \uC11C\uBC84\uBCC4 {area, characters, details, stateEffects, outpost}. \uC228\uAE40 \uC804\uC9C4\uAE30\uC9C0\uB294 outpost=null. GetUserCharacterDetails\uB294 name_code 60\uAC1C\uC529 \uBC30\uCE58 \uD638\uCD9C. \uAE30\uBCF8\uC740 5\uAC1C \uC11C\uBC84(83\xB781\xB784\xB782\xB785) \uC804\uBD80 \uC870\uD68C, ?area=\uB85C \uD2B9\uC815 \uC11C\uBC84\uB9CC \uC9C0\uC815 \uAC00\uB2A5. \uBAA8\uB4E0 \uC11C\uBC84 \uC870\uD68C\uAC00 \uC2E4\uD328\uD558\uBA74 502(\uC5C5\uC2A4\uD2B8\uB9BC) \uB610\uB294 404 reason=private(\uD504\uB85C\uD544 \uBE44\uACF5\uAC1C). blablaid \uB300\uC2E0 ?blablaid=\uB3C4 \uAC00\uB2A5 (/api/user/roster?blablaid=...)",
+          description: "\uBCF4\uC720 \uB2C8\uCF00 \uC804\uC6D0\uC758 \uC5C5\uC2A4\uD2B8\uB9BC \uC6D0\uC2DC \uBB36\uC74C \u2014 \uC11C\uBC84\uBCC4 {area, characters, details, stateEffects, outpost}. \uC228\uAE40 \uC804\uC9C4\uAE30\uC9C0\uB294 outpost=null. GetUserCharacterDetails\uB294 name_code 200\uAC1C\uC529 \uBC30\uCE58 \uD638\uCD9C. \uAE30\uBCF8\uC740 5\uAC1C \uC11C\uBC84(83\xB781\xB784\xB782\xB785) \uC804\uBD80 \uC870\uD68C, ?area=\uB85C \uD2B9\uC815 \uC11C\uBC84\uB9CC \uC9C0\uC815 \uAC00\uB2A5. \uBAA8\uB4E0 \uC11C\uBC84 \uC870\uD68C\uAC00 \uC2E4\uD328\uD558\uBA74 502(\uC5C5\uC2A4\uD2B8\uB9BC) \uB610\uB294 404 reason=private(\uD504\uB85C\uD544 \uBE44\uACF5\uAC1C). blablaid \uB300\uC2E0 ?blablaid=\uB3C4 \uAC00\uB2A5 (/api/user/roster?blablaid=...)",
           parameters: [
             {
               name: "blablaid",
@@ -28374,7 +28386,7 @@ function buildOpenapi(pkgVersion) {
             { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 500 } },
             { name: "offset", in: "query", schema: { type: "integer", default: 0 } },
             { name: "page", in: "query", schema: { type: "integer", minimum: 1 } },
-            { name: "lang", in: "query", schema: { type: "string", enum: ["ko", "en", "ja", "zh-TW"] } },
+            { ...langParam, schema: { ...langParam.schema, default: "ko" }, description: "\uC774\uB984 \uC5B8\uC5B4. \uC5B8\uC5B4\uBCC4 \uC6D0\uBCF8 \uD30C\uC77C\uC744 \uC77D\uC73C\uBA70 \uC9C0\uC6D0\uD558\uC9C0 \uC54A\uB294 \uAC12\uC740 400" },
             { name: "fields", in: "query", schema: { type: "string" } }
           ],
           responses: { "200": { description: "\uC544\uCE74\uC774\uBE0C \uBAA9\uB85D" } }
@@ -28386,7 +28398,7 @@ function buildOpenapi(pkgVersion) {
           summary: "\uC544\uCE74\uC774\uBE0C \uB2E8\uAC74",
           parameters: [
             { name: "id", in: "path", required: true, schema: { type: "integer" } },
-            { name: "lang", in: "query", schema: { type: "string", enum: ["ko", "en", "ja", "zh-TW"] } },
+            { ...langParam, schema: { ...langParam.schema, default: "ko" }, description: "\uC774\uB984 \uC5B8\uC5B4. \uC5B8\uC5B4\uBCC4 \uC6D0\uBCF8 \uD30C\uC77C\uC744 \uC77D\uC73C\uBA70 \uC9C0\uC6D0\uD558\uC9C0 \uC54A\uB294 \uAC12\uC740 400" },
             { name: "fields", in: "query", schema: { type: "string" } }
           ],
           responses: { "200": { description: "\uC544\uCE74\uC774\uBE0C \uC0C1\uC138" }, "404": { description: "\uC5C6\uC74C" } }
@@ -28433,16 +28445,42 @@ function buildOpenapi(pkgVersion) {
       }
     }
   };
-  const langParam = {
-    name: "lang",
-    in: "query",
-    schema: { type: "string", enum: ["ko", "en", "ja", "zh-TW"] },
-    description: "\uB2E4\uAD6D\uC5B4 \uAC1D\uCCB4({ko,en,ja,zh-TW})\uB97C \uC9C0\uC815 \uC5B8\uC5B4 \uBB38\uC790\uC5F4 \uD558\uB098\uB85C \uD3C9\uD0C4\uD654"
-  };
   for (const p of Object.values(openapi.paths)) {
     for (const op of Object.values(p)) {
-      (op.parameters ??= []).push(langParam);
+      if (!op.parameters?.some((q) => q.name === "lang")) (op.parameters ??= []).push(langParam);
     }
+  }
+  const extraResponses = {
+    "/api/nikkes": { "400": "\uC798\uBABB\uB41C page\xB7limit\xB7offset\xB7voiceLang", "503": "\uC131\uC6B0 \uC0C9\uC778 \uC900\uBE44 \uC804 (cv\xB7voiceLang \uC0AC\uC6A9 \uC2DC)" },
+    "/api/scenes": { "400": "\uC798\uBABB\uB41C page\xB7limit\xB7offset\xB7maxChapter" },
+    "/api/scenes/{groupId}": { "400": "\uC798\uBABB\uB41C groupId\xB7\uD398\uC774\uC9C0\xB7around\xB7radius\xB7maxChapter" },
+    "/api/events/{id}": { "400": "id \uD615\uC2DD \uC624\uB958" },
+    "/api/events/{id}/script": { "400": "id \uD615\uC2DD \uC624\uB958 \uB610\uB294 \uC798\uBABB\uB41C page\xB7limit\xB7offset" },
+    "/api/snapshots/{id}": { "400": "\uC798\uBABB\uB41C nikke\xB7page\xB7limit\xB7offset", "503": "\uC774\uB825 \uC900\uBE44 \uC804" },
+    "/api/patches": { "400": "\uC798\uBABB\uB41C nikke\xB7page\xB7limit\xB7offset", "503": "\uC774\uB825 \uC900\uBE44 \uC804" },
+    "/api/nikkes/{id}/cv-history": { "400": "\uC22B\uC790\uAC00 \uC544\uB2CC id \uB610\uB294 \uC798\uBABB\uB41C page\xB7limit\xB7offset", "503": "\uC774\uB825 \uC900\uBE44 \uC804" },
+    "/api/voice-actors": { "400": "\uC798\uBABB\uB41C voiceLang\xB7page\xB7limit\xB7offset" },
+    "/api/voice-actors/{id}": { "503": "\uC0C9\uC778 \uC900\uBE44 \uC804" },
+    "/api/nikkes/{id}/appearances": { "400": "\uC798\uBABB\uB41C maxChapter\xB7page\xB7limit\xB7offset" },
+    "/api/stages": { "400": "\uC798\uBABB\uB41C chapter\xB7page\xB7limit\xB7offset" },
+    "/api/avatars": { "400": "\uC798\uBABB\uB41C resourceId\xB7page\xB7limit\xB7offset" },
+    "/api/favorites/{id}": { "400": "id \uD615\uC2DD \uC624\uB958" },
+    "/api/cubes/{id}": { "400": "id \uD615\uC2DD \uC624\uB958" },
+    "/api/archives": { "400": "\uC798\uBABB\uB41C lang\xB7page\xB7limit\xB7offset" },
+    "/api/archives/{id}": { "400": "\uC798\uBABB\uB41C lang \uB610\uB294 id" },
+    "/api/tables": { "503": "\uBAA9\uB85D \uC77C\uC2DC \uBD88\uAC00. \uC7AC\uC2DC\uB3C4" },
+    "/api/tables/{file}": { "400": "\uD30C\uC77C\uBA85 \uD615\uC2DD \uC624\uB958, \uBAA9\uB85D\uC774 \uC544\uB2CC \uD14C\uC774\uBE14 \uB610\uB294 \uC798\uBABB\uB41C limit\xB7offset" },
+    "/api/user/{blablaid}/nikke": { "404": "\uBCF4\uC720 \uB2C8\uCF00 \uBE44\uACF5\uAC1C (reason=private)" },
+    "/api/user/{blablaid}/nikke-builds": {
+      "404": "\uBCF4\uC720 \uB2C8\uCF00 \uBE44\uACF5\uAC1C (reason=private)",
+      "502": "\uC5C5\uC2A4\uD2B8\uB9BC \uC2E4\uD328",
+      "503": "\uC11C\uBC84 \uC870\uD68C \uACC4\uC815 \uBBF8\uC124\uC815"
+    }
+  };
+  for (const [p, item] of Object.entries(openapi.paths)) {
+    const { parameters, responses } = item.get;
+    for (const [status, description] of Object.entries(extraResponses[p] ?? {})) responses[status] ??= { description };
+    if (parameters.some((q) => q.name === "limit")) responses["400"] ??= { description: "\uC798\uBABB\uB41C page\xB7limit\xB7offset" };
   }
   const fieldsParam = {
     name: "fields",
@@ -28521,19 +28559,24 @@ var memo3 = (fn) => {
 };
 var norm = (s) => s.toLowerCase().replace(/[\s:_\-·]/g, "");
 var truthy = (v) => v === "1" || v === "true";
+var matchesAny = (values, query) => {
+  const nq = norm(query);
+  return !!nq && values.some((v) => norm(String(v ?? "")).includes(nq));
+};
 var searchNorm = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 function resolvePaging(qs2, total) {
-  const num = (v) => v == null || v === "" ? void 0 : Number(v);
+  const num = (v) => v == null || v === "" ? void 0 : v.trim() ? Number(v) : NaN;
   const page = num(qs2.page);
   const limit = num(qs2.limit);
   const offset = num(qs2.offset);
   for (const [k, v] of Object.entries({ page, limit, offset })) {
-    if (v !== void 0 && (!Number.isInteger(v) || v < (k === "offset" ? 0 : 1))) {
+    if (v !== void 0 && (!Number.isSafeInteger(v) || v < (k === "offset" ? 0 : 1))) {
       return { error: `invalid ${k}` };
     }
   }
   const lim = limit ? Math.min(limit, 500) : page ? 50 : total;
   const off = page ? (page - 1) * lim : offset ?? 0;
+  if (!Number.isSafeInteger(off)) return { error: "invalid page" };
   return { off, lim, page: page ?? 0 };
 }
 function pageQuery(c, total) {
@@ -28553,7 +28596,7 @@ function makeNikkeMatchers(charRef) {
     if (!query) return true;
     const ref = charRef(ch2.name_code);
     const nq = norm(query);
-    return !!ref?.name && Object.values(ref.name).some((nm) => norm(nm).includes(nq));
+    return !!nq && !!ref?.name && Object.values(ref.name).some((nm) => norm(nm).includes(nq));
   };
   const matchesNikke = (query, ch2) => !query ? true : matchesNikkeId(query, ch2) || matchesNikkeName(query, ch2);
   return { matchesNikkeId, matchesNikkeName, matchesNikke };
@@ -28672,24 +28715,8 @@ async function createApp(storage, options = {}) {
     avatarMap ??= av;
     return nameCodeMap;
   });
-  const loadFavNames = memo3(async () => {
-    if (!favNameMap) {
-      favNameMap = /* @__PURE__ */ new Map();
-      try {
-        const list = JSON.parse(await storage.readText(path.join("favorites.json")));
-        for (const f of list) favNameMap.set(f.id, f.name);
-      } catch {
-      }
-    }
-    return favNameMap;
-  });
-  const loadCubeNames = memo3(async () => {
-    if (!cubeNameMap) {
-      cubeNameMap = /* @__PURE__ */ new Map();
-      for (const cu of await getCubes()) cubeNameMap.set(cu.id, cu);
-    }
-    return cubeNameMap;
-  });
+  const loadFavNames = memo3(async () => favNameMap ??= new Map((await getFavorites()).map((f) => [f.id, f.name])));
+  const loadCubeNames = memo3(async () => cubeNameMap ??= new Map((await getCubes()).map((cu) => [cu.id, cu])));
   const loadEquipMaps = memo3(async () => {
     const [items, options2] = await Promise.all([
       loadDistJson("equip_item_map.json"),
@@ -28749,40 +28776,38 @@ async function createApp(storage, options = {}) {
     stageRowsNorm ??= (await getStages()).map(stageRow);
     return stageRowsNorm;
   }
+  const stageNorm = (s) => s.toLowerCase().replace(/\s/g, "");
   const stageIdFromParam = async (param) => {
     if (/^\d+$/.test(param)) return Number(param);
-    const nq = norm(param);
+    const nq = stageNorm(param);
     if (!nq) return null;
-    const hits = (await getStageRows()).filter((s) => norm(s.name).startsWith(nq));
+    const hits = (await getStageRows()).filter((s) => {
+      const name = stageNorm(s.name);
+      return name.startsWith(nq) && !(/\d$/.test(nq) && /^\d/.test(name.slice(nq.length)));
+    });
     if (!hits.length) return null;
     return (hits.find((s) => s.mode === "Normal") ?? hits[0]).id;
   };
   const loadStageMap = memo3(async () => {
-    if (!stageMap) {
-      stageMap = /* @__PURE__ */ new Map();
-      for (const s of await getStages()) {
-        stageMap.set(s.id, {
-          chapter: s.chapter_id - 1,
-          mode: s.chapter_mod,
-          name: s.name_localkey?.name ?? ""
-        });
-      }
-    }
+    stageMap ??= new Map(
+      (await getStages()).map((s) => [
+        s.id,
+        { chapter: s.chapter_id - 1, mode: s.chapter_mod, name: s.name_localkey?.name ?? "" }
+      ])
+    );
     return stageMap;
   });
-  const loadRecycleMap = memo3(async () => {
-    if (!recycleMap) {
-      recycleMap = /* @__PURE__ */ new Map();
-      try {
-        const tbl = JSON.parse(await storage.readText(path.join("tables", "RecycleResearchStatTable.json")));
-        for (const r of tbl.records ?? []) {
-          recycleMap.set(r.id, { type: r.recycle_type, subType: r.recycle_sub_type });
-        }
-      } catch {
-      }
+  const loadRecycleMap = async () => {
+    if (recycleMap) return recycleMap;
+    try {
+      const tbl = JSON.parse(await storage.readText(path.join("tables", "RecycleResearchStatTable.json")));
+      return recycleMap = new Map(
+        (tbl.records ?? []).map((r) => [r.id, { type: r.recycle_type, subType: r.recycle_sub_type }])
+      );
+    } catch {
+      return /* @__PURE__ */ new Map();
     }
-    return recycleMap;
-  });
+  };
   const CORP_NAMES = {
     1: "ELYSION",
     2: "MISSILIS",
@@ -28821,7 +28846,7 @@ async function createApp(storage, options = {}) {
       if (!iconId) return null;
       const a = avatarMap?.[String(iconId)];
       const n = a ? byResourceId.get(a.resourceId) : void 0;
-      if (!n || !a) return { nameCode: iconId };
+      if (!n || !a) return { iconId };
       const costume = a.costumeIndex > 0 ? n.costumes.find((co) => co.skinIndex === a.costumeIndex) : void 0;
       return { iconId, costumeIndex: a.costumeIndex, ...charInfo(n, costume?.images.icon) };
     };
@@ -28922,6 +28947,12 @@ async function createApp(storage, options = {}) {
       recycles
     };
   }
+  const startProfileLookups = () => {
+    const p = loadProfileLookups();
+    p.catch(() => {
+    });
+    return p;
+  };
   function findByName(q) {
     const nq = norm(q);
     if (!nq) return [];
@@ -29079,7 +29110,7 @@ async function createApp(storage, options = {}) {
     if (kind !== void 0 && !["limited", "special", "selection"].includes(kind))
       return c.json({ error: "invalid kind" }, 400);
     const ids = q ? new Set(findByName(q).map((n) => n.id)) : void 0;
-    return paged(c, "recruitments", recruitments.filter((r) => (!q || norm(r.name).includes(norm(q)) || ids?.has(r.nikkeId)) && (!nikke || r.nikkeId === Number(nikke)) && (!year || r.start.startsWith(year)) && (!kind || r.kind === kind) && (rerun === void 0 || r.rerun === truthy(rerun))));
+    return paged(c, "recruitments", recruitments.filter((r) => (!q || matchesAny([r.name], q) || ids?.has(r.nikkeId)) && (!nikke || r.nikkeId === Number(nikke)) && (!year || r.start.startsWith(year)) && (!kind || r.kind === kind) && (rerun === void 0 || r.rerun === truthy(rerun))));
   });
   const catalogManifest = memo3(() => storage.readJson("catalog/meta/manifest.json"));
   async function historicCatalog(version2, latest, key2) {
@@ -29297,7 +29328,7 @@ async function createApp(storage, options = {}) {
     return c.json({ error: "not found" }, 404);
   });
   app.get("/api/meta/filters", async (c) => {
-    const uniq = (arr) => [...new Set(arr.filter(Boolean))];
+    const uniq = (arr) => [...new Set(arr.filter((v) => v != null && v !== ""))];
     const [stages, costumes, { equipItemMap: items, equipOptionMap: options2 }] = await Promise.all([
       getStages(),
       getCostumeMap(),
@@ -29923,13 +29954,19 @@ async function createApp(storage, options = {}) {
   });
   app.get("/api/story/next", async (c) => {
     const { chapter, after } = c.req.query();
-    const done = new Set((c.req.query("done") ?? "").split(",").map((s) => searchNorm(s)).filter(Boolean));
+    const parts = (s) => s.split(",").map(searchNorm).filter(Boolean);
+    const doneParts = parts(c.req.query("done") ?? "");
+    const done = new Set(doneParts);
     const limitN = Number(c.req.query("limit") || 5);
     if (!Number.isInteger(limitN) || limitN < 1) return c.json({ error: "invalid limit" }, 400);
     const limit = Math.min(limitN, 20);
     const requiredOnly = truthy(c.req.query("required"));
     const entries = await storyRoute();
     const names = (e) => [e.key, ...e.ids, e.title, ...e.kind === "main" ? [String(e.chapter)] : []].map(searchNorm);
+    const spells = (title) => {
+      const want = parts(title);
+      return want.length > 1 && doneParts.some((_, i) => want.every((p, j) => doneParts[i + j] === p));
+    };
     let pos;
     if (after) {
       const na = searchNorm(after);
@@ -29943,7 +29980,7 @@ async function createApp(storage, options = {}) {
     } else {
       return c.json({ error: "chapter or after required" }, 400);
     }
-    const isDone = (e) => names(e).some((n) => done.has(n));
+    const isDone = (e) => names(e).some((n) => done.has(n)) || spells(e.title) || spells(e.key);
     const next = entries.slice(pos + 1).filter((e) => !isDone(e) && (!requiredOnly || e.required)).slice(0, limit);
     const missed = done.size ? entries.slice(0, pos + 1).filter((e) => e.kind !== "main" && e.required && e.inData && !isDone(e)) : [];
     return c.json({ position: pos >= 0 ? entries[pos] : null, next, missed, sources: ROUTE_SOURCES });
@@ -29958,8 +29995,8 @@ async function createApp(storage, options = {}) {
     }
     if (mode) list = list.filter((s) => norm(s.mode) === norm(mode));
     if (q) {
-      const nq = norm(q);
-      list = list.filter((s) => norm(s.name).includes(nq));
+      const nq = stageNorm(q);
+      list = list.filter((s) => stageNorm(s.name).includes(nq));
     }
     const total = list.length;
     const pg = pageQuery(c, total);
@@ -29984,8 +30021,7 @@ async function createApp(storage, options = {}) {
       const creds = accountCreds();
       if (!creds) return c.json({ error: "blabla credentials not configured" }, 503);
       const resolved = await resolveAccountArea(c);
-      if ("error" in resolved)
-        return c.json({ error: resolved.error, code: resolved.code }, 502);
+      if ("error" in resolved) return areaFailure(c, resolved);
       const res = await gameApi("Game", "GetMainQuestClearRankList", {
         stage_id: stageId,
         area_id: resolved.areaId
@@ -30024,7 +30060,7 @@ async function createApp(storage, options = {}) {
         const numeric2 = /^\d+$/.test(nikke) ? Number(nikke) : null;
         const nq = norm(nikke);
         const ids = numeric2 !== null ? null : new Set(
-          characters.filter((ch2) => Object.values(ch2.name ?? {}).some((nm) => norm(String(nm)).includes(nq))).map((ch2) => ch2.id)
+          characters.filter((ch2) => nq && Object.values(ch2.name ?? {}).some((nm) => norm(String(nm)).includes(nq))).map((ch2) => ch2.id)
         );
         list = list.filter(
           (e) => e.squad.some(
@@ -30043,13 +30079,12 @@ async function createApp(storage, options = {}) {
         lineups: pickFields(list, fieldsOf(c))
       });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      const status = msg.includes("not configured") ? 503 : 502;
-      return c.json({ error: msg }, status);
+      return userException(c, e);
     }
   });
   app.get("/api/codes", async (c) => {
-    const res = await gameApiDirect("GetCdkRedemption");
+    const res = await gameApiDirect("GetCdkRedemption").catch(() => null);
+    if (!res) return c.json({ error: "upstream lookup failed" }, 502);
     if (res.code !== 0)
       return c.json({ error: res.msg ?? "upstream error", code: res.code }, 502);
     const now = Math.floor(Date.now() / 1e3);
@@ -30078,7 +30113,6 @@ async function createApp(storage, options = {}) {
     );
     if (grade) list = list.filter((x) => norm(x.grade ?? "") === norm(grade));
     if (nikke) {
-      const nq = norm(nikke);
       list = list.filter((x) => {
         const ch2 = x.character;
         if (!ch2) return false;
@@ -30086,13 +30120,10 @@ async function createApp(storage, options = {}) {
           const nId = Number(nikke);
           if (ch2.id === nId || ch2.resourceId === nId) return true;
         }
-        return Object.values(ch2.name).some((n) => norm(n).includes(nq));
+        return matchesAny(Object.values(ch2.name), nikke);
       });
     }
-    if (q) {
-      const nq = norm(q);
-      list = list.filter((x) => Object.values(x.name ?? {}).some((n) => norm(String(n)).includes(nq)));
-    }
+    if (q) list = matchName(list, q);
     const total = list.length;
     const pg = pageQuery(c, total);
     if ("error" in pg) return c.json({ error: pg.error }, 400);
@@ -30122,8 +30153,10 @@ async function createApp(storage, options = {}) {
       if (!co) return c.json({ error: "not found" }, 404);
       return c.json(pickFields(await costumeWithVoices(Number(id), costumeRow(Number(id), co, scenes)), fields));
     }
-    const nq = norm(id);
-    const hits = Object.entries(await getCostumeMap()).map(([tid, co]) => costumeRow(Number(tid), co, scenes)).filter((x) => Object.values(x.name ?? {}).some((n) => norm(String(n)).includes(nq)));
+    const hits = matchName(
+      Object.entries(await getCostumeMap()).map(([tid, co]) => costumeRow(Number(tid), co, scenes)),
+      id
+    );
     if (hits.length === 1) {
       const row = hits[0];
       return c.json(pickFields(await costumeWithVoices(row.id, row), fields));
@@ -30184,10 +30217,7 @@ async function createApp(storage, options = {}) {
     rank: o.rank ?? null,
     name: o.name ?? null
   });
-  const matchName = (list, q) => {
-    const nq = norm(q);
-    return list.filter((x) => Object.values(x.name ?? {}).some((n) => norm(String(n)).includes(nq)));
-  };
+  const matchName = (list, q) => list.filter((x) => matchesAny(Object.values(x.name ?? {}), q));
   app.get("/api/equips/options", async (c) => {
     const { q, groupId, rank, limit, offset } = c.req.query();
     await loadEquipMaps();
@@ -30268,12 +30298,7 @@ async function createApp(storage, options = {}) {
       list = list.filter((x) => x.resourceId === r);
     }
     if (orphans === "true") list = list.filter((x) => x.character === null);
-    if (q) {
-      const nq = norm(q);
-      list = list.filter(
-        (x) => x.character && Object.values(x.character.name).some((n) => norm(String(n)).includes(nq))
-      );
-    }
+    if (q) list = list.filter((x) => x.character && matchesAny(Object.values(x.character.name), q));
     const total = list.length;
     const pg = pageQuery(c, total);
     if ("error" in pg) return c.json({ error: pg.error }, 400);
@@ -30297,15 +30322,11 @@ async function createApp(storage, options = {}) {
     let list = await getFavorites();
     if (rare) list = list.filter((x) => x.rare?.toLowerCase() === rare.toLowerCase());
     if (nikke) {
-      const nn = norm(nikke);
       list = list.filter(
-        (x) => String(x.nameCode) === nikke || String(x.character?.id) === nikke || Object.values(x.character?.name ?? {}).some((n) => norm(n).includes(nn))
+        (x) => String(x.nameCode) === nikke || String(x.character?.id) === nikke || matchesAny(Object.values(x.character?.name ?? {}), nikke)
       );
     }
-    if (q) {
-      const nq = norm(q);
-      list = list.filter((x) => Object.values(x.name).some((n) => norm(n).includes(nq)));
-    }
+    if (q) list = matchName(list, q);
     const total = list.length;
     const pg = pageQuery(c, total);
     if ("error" in pg) return c.json({ error: pg.error }, 400);
@@ -30332,10 +30353,7 @@ async function createApp(storage, options = {}) {
   app.get("/api/cubes", async (c) => {
     const { q } = c.req.query();
     let list = await getCubes();
-    if (q) {
-      const nq = norm(q);
-      list = list.filter((x) => Object.values(x.name).some((n) => norm(n).includes(nq)));
-    }
+    if (q) list = matchName(list, q);
     const total = list.length;
     const pg = pageQuery(c, total);
     if ("error" in pg) return c.json({ error: pg.error }, 400);
@@ -30459,7 +30477,7 @@ async function createApp(storage, options = {}) {
     if (!LOCALES.has(lang)) return c.json({ error: "invalid lang" }, 400);
     let list = await getArchives(lang);
     const type = c.req.query("type");
-    if (type) list = list.filter((a) => norm(a.type ?? "") === norm(type));
+    if (type) list = list.filter((a) => a.type && norm(a.type) === norm(type));
     const total = list.length;
     const pg = pageQuery(c, total);
     if ("error" in pg) return c.json({ error: pg.error }, 400);
@@ -30489,14 +30507,8 @@ async function createApp(storage, options = {}) {
       }
       list = list.filter((s) => s.libraryCategory === category);
     }
-    if (collection) {
-      const nq = norm(collection);
-      list = list.filter((s) => norm(s.collection ?? "").includes(nq));
-    }
-    if (q) {
-      const nq = norm(q);
-      list = list.filter((s) => [s.groupId, s.name, s.collection].some((v) => norm(v ?? "").includes(nq)));
-    }
+    if (collection) list = list.filter((s) => matchesAny([s.collection], collection));
+    if (q) list = list.filter((s) => matchesAny([s.groupId, s.name, s.collection], q));
     const collections = /* @__PURE__ */ new Map();
     for (const s of list) {
       const key2 = s.collection ?? "";
@@ -30534,7 +30546,7 @@ async function createApp(storage, options = {}) {
     code;
   }
   const userUpstreamFailure = (c, code) => c.json({ error: "upstream lookup failed", code: Number.isFinite(code) ? code : void 0 }, 502);
-  const areaFailure = (c, resolved) => resolved.areas ? c.json({ error: "openid exists on multiple servers \u2014 pass ?area=", areas: resolved.areas }, 409) : userUpstreamFailure(c, resolved.code);
+  const areaFailure = (c, resolved) => resolved.invalid ? c.json({ error: "unsupported area" }, 400) : resolved.areas ? c.json({ error: "openid exists on multiple servers \u2014 pass ?area=", areas: resolved.areas }, 409) : userUpstreamFailure(c, resolved.code);
   const userException = (c, error2) => error2 instanceof BlaCredentialsUnavailable ? c.json({ error: "blabla credentials not configured" }, 503) : userUpstreamFailure(c, error2 instanceof UserUpstreamError ? error2.code : void 0);
   const publicOutpost = (response) => response.code === 0 ? response.data?.outpost_info ?? null : null;
   async function userProfile(c) {
@@ -30623,11 +30635,15 @@ async function createApp(storage, options = {}) {
   }
   const openidInput = (c) => c.req.param("blablaid") ?? c.req.query("blablaid") ?? c.req.query("openid") ?? c.req.query("url") ?? "";
   const AREA_PROBE_NOT_FOUND = /* @__PURE__ */ new Set([1300017, 1303001]);
+  const areaReplyFailed = (e) => {
+    if (e instanceof BlaCredentialsUnavailable) throw e;
+    return { code: NaN, data: null };
+  };
   const probeTargetArea = async (intlOpenId, area) => {
     const res = await gameApi("Game", "GetUserProfileBasicInfo", {
       intl_open_id: intlOpenId,
       nikke_area_id: area
-    });
+    }).catch(areaReplyFailed);
     if (res.code !== 0) return { ok: false, area, code: res.code ?? 0 };
     const bi = res.data?.basic_info ?? {};
     const populated = (bi.character_count ?? 0) > 0 || (bi.lv ?? 0) > 1;
@@ -30638,6 +30654,8 @@ async function createApp(storage, options = {}) {
     const candidates2 = hits.some((h) => h.populated) ? hits.filter((h) => h.populated) : hits;
     if (candidates2.length > 1)
       return { error: true, areas: candidates2.map((h) => h.area) };
+    const failed = results.find((r) => !r.ok && !AREA_PROBE_NOT_FOUND.has(r.code));
+    if (failed && !candidates2[0]?.populated) return { error: true, code: failed.code };
     if (candidates2.length === 1) return { areaId: candidates2[0].area };
     const codes = results.map((r) => r.ok ? 0 : r.code);
     return { error: true, code: codes.find((c) => c !== 1303001) ?? codes[0] };
@@ -30655,7 +30673,8 @@ async function createApp(storage, options = {}) {
   };
   async function resolveAreaId(c, intlOpenId) {
     const q = c.req.query("area");
-    if (q && /^\d+$/.test(q)) return { areaId: Number(q) };
+    if (q && !/^\d+$/.test(q)) return { error: true, invalid: true };
+    if (q) return { areaId: Number(q) };
     let p = targetAreaMemo.get(intlOpenId);
     if (!p) {
       if (targetAreaMemo.size >= TARGET_AREA_MEMO_MAX)
@@ -30671,7 +30690,8 @@ async function createApp(storage, options = {}) {
   }
   async function resolveAccountArea(c) {
     const q = c.req.query("area");
-    if (q && /^\d+$/.test(q)) return { areaId: Number(q) };
+    if (q && !/^\d+$/.test(q)) return { error: true, invalid: true };
+    if (q) return { areaId: Number(q) };
     const creds = accountCreds();
     if (!creds) throw new BlaCredentialsUnavailable("blabla credentials not configured");
     const info = await playerInfo(creds.open_id);
@@ -30702,7 +30722,7 @@ async function createApp(storage, options = {}) {
   });
   async function userNikkeList(c) {
     try {
-      const lookups = loadProfileLookups();
+      const lookups = startProfileLookups();
       const res = await loadOwnedNikkes(c);
       if ("error" in res) return res.error;
       const { q, id, name, element, class: cls, burst, corporation, weapon, rarity } = c.req.query();
@@ -30730,7 +30750,7 @@ async function createApp(storage, options = {}) {
   };
   async function userNikkeDetail(c) {
     try {
-      const lookups = loadProfileLookups();
+      const lookups = startProfileLookups();
       const res = await loadOwnedNikkes(c);
       if ("error" in res) return res.error;
       const key2 = c.req.param("nameOrId") ?? "";
@@ -30784,7 +30804,7 @@ async function createApp(storage, options = {}) {
       if (all && names.length) return c.json({ error: "use either names or all" }, 400);
       if (!all && names.length === 0) return c.json({ error: "names required (comma-separated names or ids), or all=1" }, 400);
       if (names.length > NIKKE_BUILDS_MAX) return c.json({ error: `at most ${NIKKE_BUILDS_MAX} names` }, 400);
-      const lookups = loadProfileLookups();
+      const lookups = startProfileLookups();
       const res = await loadOwnedNikkes(c);
       if ("error" in res) return res.error;
       const { charRef, normalizeNikke, matchesNikke } = await lookups;
@@ -30864,7 +30884,7 @@ async function createApp(storage, options = {}) {
   const ROSTER_PRIVATE_CODES = /* @__PURE__ */ new Set([1301002, 1303002]);
   async function collectRosterArea(openid, area) {
     const body = { intl_open_id: openid, nikke_area_id: area };
-    const roster = await gameApi("Game", "GetUserCharacters", body);
+    const roster = await gameApi("Game", "GetUserCharacters", body).catch(areaReplyFailed);
     const characters2 = roster.code === 0 ? roster.data?.characters ?? null : null;
     if (!characters2?.length)
       return { failedCode: roster.code ?? 0 };
@@ -30909,7 +30929,9 @@ async function createApp(storage, options = {}) {
         const failures = results;
         if (failures.some((f) => ROSTER_PRIVATE_CODES.has(f.failedCode)))
           return c.json({ error: "nikke list is private", reason: "private" }, 404);
-        return userUpstreamFailure(c, failures[0].failedCode);
+        const codes = failures.map((f) => f.failedCode);
+        const failed = codes.find((code) => code !== 0 && !AREA_PROBE_NOT_FOUND.has(code));
+        if (failed !== void 0 || !codes.includes(0)) return userUpstreamFailure(c, failed ?? codes[0]);
       }
       return c.json(
         pickFields({ intlOpenId: target.intlOpenId, areas }, fieldsOf(c))
@@ -31000,7 +31022,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "2ebf3b881d18";
+var BUILD_ID = false ? void 0 : "8194de99591a";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
