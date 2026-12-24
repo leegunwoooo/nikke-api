@@ -890,3 +890,12 @@ test("api_get reads tables that are objects, not lists", async () => {
   assert.equal((await get("/api/tables/favorite_rare_map.json?limit=5")).isError, true);
   assert.equal((await get("/api/tables/nope.json")).isError, true);
 });
+
+test("reading a resource that fails is an error, not a document", async () => {
+  const missing = await rpc("resources/read", { uri: "nikke://nikke/999999" });
+  assert.equal(missing.result, undefined);
+  assert.equal(missing.error.code, -32602);
+  assert.match(missing.error.message, /not found/i);
+  const call = await appWith({ "costume_map.json": null });
+  assert.ok((await call("resources/read", { uri: "nikke://filters" })).error);
+});

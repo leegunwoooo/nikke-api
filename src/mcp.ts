@@ -1,5 +1,5 @@
 import { catalogRoutes } from "./catalog.js";
-import { createMcpHandler, McpServer, ResourceTemplate } from "@modelcontextprotocol/server";
+import { createMcpHandler, McpServer, ResourceNotFoundError, ResourceTemplate } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import { SCENE_CATEGORIES } from "./scene-categories.js";
 
@@ -1169,13 +1169,22 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
     },
   );
 
+  // a failed read must be a protocol error — an {"error"} body returned as
+  // contents would be attached to the chat as if it were the document
+  const readResource = async (uri: URL, path: string) => {
+    const res = await api(path);
+    if (res.status === 404) throw new ResourceNotFoundError(uri.href);
+    if (!res.ok) throw new Error(`resource unavailable (${res.status})`);
+    return { contents: [{ uri: uri.href, mimeType: "application/json", text: fitJson(await res.text()).text }] };
+  };
+
   // resources: the filter vocabulary and per-character docs, for clients that
   // attach context instead of calling tools (Claude's @-mentions)
   server.registerResource(
     "filters",
     "nikke://filters",
     { title: "Filter values", description: "Every element/class/burst/corporation/weapon/rarity and other filter value", mimeType: "application/json" },
-    async (uri) => ({ contents: [{ uri: uri.href, mimeType: "application/json", text: await (await api("/api/meta/filters")).text() }] }),
+    (uri) => readResource(uri, "/api/meta/filters"),
   );
 
   server.registerResource(
@@ -1191,10 +1200,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       },
     }),
     { title: "Character detail", description: "One character's profile and skills (Korean)", mimeType: "application/json" },
-    async (uri, vars) => {
-      const res = await api(`/api/nikkes/${enc(String(vars.id))}?lang=ko&fields=${NIKKE_DEFAULT_FIELDS.join(",")}`);
-      return { contents: [{ uri: uri.href, mimeType: "application/json", text: fitJson(await res.text()).text }] };
-    },
+    (uri, vars) => readResource(uri, `/api/nikkes/${enc(String(vars.id))}?lang=ko&fields=${NIKKE_DEFAULT_FIELDS.join(",")}`),
   );
 
   return server;
