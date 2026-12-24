@@ -1835,8 +1835,8 @@ app.get("/api/stages", async (c) => {
   }
   if (mode) list = list.filter((s) => norm(s.mode) === norm(mode));
   if (q) {
-    const nq = stageNorm(q);
-    list = list.filter((s) => stageNorm(s.name).includes(nq));
+    const nq = norm(q) && stageNorm(q); // separators only match nothing
+    list = list.filter((s) => nq && stageNorm(s.name).includes(nq));
   }
   const total = list.length;
   const pg = pageQuery(c, total);

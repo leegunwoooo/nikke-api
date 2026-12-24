@@ -244,6 +244,11 @@ test("stage numbers keep their hyphen — 21-1 is not 2-11", async () => {
   assert.deepEqual(found.stages.map((s: any) => s.id), [4, 5]);
 });
 
+test("a stage search of separators only matches nothing", async () => {
+  for (const q of ["%20", "-", "_"]) assert.equal((await json(`/api/stages?q=${q}`)).count, 0, q);
+  assert.equal((await json("/api/stages?q=")).count, (await json("/api/stages")).count);
+});
+
 test("a stage number may use another separator", async () => {
   const stage = (id: number, name: string, mode = "Normal") =>
     ({ id, chapter_id: 1, chapter_mod: mode, name_localkey: { name } });
