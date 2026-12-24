@@ -84,6 +84,17 @@ test("decodeOpenid reads percent-encoded ids and share URLs with a fragment", ()
       `${share}${enc}&lang=ko`, `${share}${enc}#tab`, `${share}${bare}#tab`,
     ]) assert.deepEqual(decodeOpenid(input), { intlOpenId: id }, input);
   }
-  for (const bad of ["", "abc", "%ZZ", `${share}%ZZ`, "12345!", "MjkwODAtMTIzNDU2Nzg5MDE!3D"])
+  for (const bad of ["", "abc", "%ZZ", `${share}%ZZ`, "12345!", "MjkwODAtMTIzNDU2Nzg5MDE!3D", "MjkwODAtMTIz=NDU2"])
     assert.equal(decodeOpenid(bad), null, bad);
+});
+
+test("decodeOpenid ignores text pasted around the id", () => {
+  for (const id of ["123456789", "1234567890", "12345678901"]) {
+    const raw = Buffer.from(`29080-${id}`).toString("base64");
+    const share = `https://www.blablalink.com/user?openid=${encodeURIComponent(raw)}`;
+    for (const input of [
+      `(${share})`, `<${share}>`, `"${share}"`, `[profile](${share})`, `${share}.`, `${share},`, `${share}입니다`,
+      `${share}\u200b`, ...(raw.endsWith("=") ? [`${share}/`] : []), `"${raw}"`, `\`${raw}\``, `${raw},`,
+    ]) assert.deepEqual(decodeOpenid(input), { intlOpenId: id }, input);
+  }
 });

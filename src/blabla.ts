@@ -171,11 +171,11 @@ export function decodeOpenid(input: string): { intlOpenId: string } | null {
     return null; // malformed percent-encoding — not a valid share URL
   }
   // Buffer skips characters outside base64 and decodes the rest, which can turn
-  // a damaged id into someone else's
-  oid = oid.replace(/\s+/g, "");
-  if (!/^[\w+/-]+={0,2}$/.test(oid)) return null;
-  const decoded = Buffer.from(oid, "base64").toString("utf8");
-  const parts = decoded.split("-");
+  // a damaged id into someone else's. Text around the id is fine (a quote, the
+  // closing bracket or word after a pasted link), more base64 behind a gap is not
+  const [, body = "", pad = "", tail = ""] = oid.match(/^[^\w+/-]*([\w+/\s-]+)(=*)(.*)$/s) ?? [];
+  if (!body || (pad ? /^[\w+-]/ : /[\w+/-]/).test(tail)) return null;
+  const parts = Buffer.from(body, "base64").toString("utf8").split("-");
   const id = parts.length === 2 ? parts[1] : oid;
   return /^\d+$/.test(id) ? { intlOpenId: id } : null;
 }
