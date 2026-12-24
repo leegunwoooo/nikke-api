@@ -610,7 +610,7 @@ var recruitments_default = [
 
 // src/voice-actors.ts
 var tracks = ["ko", "ja", "en"];
-var normalize = (s) => s.toLowerCase().replace(/[\s·-]/g, "");
+var normalize = (s) => s.normalize("NFC").toLowerCase().replace(/[\s·-]/g, "");
 function filterActors(actors, query, voiceLang) {
   const q = normalize(query ?? "");
   return actors.filter((a) => (!voiceLang || a.voiceLang === voiceLang) && (!query || !!q && Object.values(a.name).some((name) => normalize(name).includes(q))));
@@ -30246,7 +30246,8 @@ async function createApp(storage, options = {}) {
     const fields = fieldsOf(c);
     const scenes = await getScenes();
     const one = async (row) => {
-      const full = await costumeWithVoices(row.id, row).catch(() => null);
+      const needDetail = !fields || fields.some((f) => /^(voices|burstCutscene)(\.|$)/.test(f));
+      const full = needDetail ? await costumeWithVoices(row.id, row).catch(() => null) : row;
       return full ? c.json(pickFields((await withCostumeGifs([full], fields))[0], fields)) : c.json(DETAIL_DOWN, 503);
     };
     if (/^\d+$/.test(id)) {
@@ -31104,7 +31105,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "fa8258e3d1ba";
+var BUILD_ID = false ? void 0 : "1df7542457f1";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
