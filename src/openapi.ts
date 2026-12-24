@@ -291,7 +291,7 @@ const openapi = {
           { name: "skin", in: "query", schema: { type: "integer", default: 0 }, description: "코스튬 skinIndex (0=기본 외형)" },
           { name: "anim", in: "query", schema: { type: "string", default: "idle" }, description: "애니메이션 이름 — idle(로비 대기), action(터치 리액션). 렌더 목록은 spine 응답의 stand.gifs" },
         ],
-        responses: { "200": { description: "모호한 이름의 후보 목록" }, "302": { description: "GIF 파일로 리다이렉트" }, "400": { description: "잘못된 skin" }, "404": { description: "캐릭터 없음 또는 렌더 없음" }, "503": { description: "gif 매니페스트 일시 불가 — 재시도" } },
+        responses: { "200": { description: "모호한 이름의 후보 목록" }, "302": { description: "GIF 파일로 리다이렉트" }, "400": { description: "잘못된 skin 또는 anim" }, "404": { description: "캐릭터 없음 또는 렌더 없음" }, "503": { description: "gif 매니페스트 일시 불가 — 재시도" } },
       },
     },
     "/api/scenes": {
@@ -825,7 +825,7 @@ const openapi = {
               },
             },
           },
-          "400": { description: "names와 all이 모두 없거나 함께 있음, 또는 names 50개 초과" },
+          "400": { description: "blablaid 형식 오류, 잘못된 page·limit·offset, names와 all이 모두 없거나 함께 있음, 또는 names 50개 초과" },
         },
       },
     },
@@ -866,7 +866,7 @@ const openapi = {
             description: "보유 니케 상세",
             content: { "application/json": { schema: ownedNikkeDetail } },
           },
-          "404": { description: "해당 니케 미보유 또는 없음" },
+          "404": { description: "해당 니케 미보유 또는 없음, 보유 니케 비공개 (reason=private)" },
           "400": { description: "blablaid 형식 오류" },
           "503": { description: "서버 조회 계정 미설정" },
           "502": { description: "업스트림 실패" },
@@ -983,6 +983,38 @@ for (const p of Object.values(openapi.paths) as any[]) {
   for (const op of Object.values(p) as any[]) {
     if (!op.parameters?.some((q: any) => q.name === "lang")) (op.parameters ??= []).push(langParam);
   }
+}
+
+// error responses the routes really send, on top of the ones declared inline
+const extraResponses: Record<string, Record<string, string>> = {
+  "/api/nikkes": { "400": "잘못된 page·limit·offset·voiceLang", "503": "성우 색인 준비 전 (cv·voiceLang 사용 시)" },
+  "/api/scenes": { "400": "잘못된 page·limit·offset·maxChapter" },
+  "/api/scenes/{groupId}": { "400": "잘못된 groupId·페이지·around·radius·maxChapter" },
+  "/api/events/{id}": { "400": "id 형식 오류" },
+  "/api/events/{id}/script": { "400": "id 형식 오류 또는 잘못된 page·limit·offset" },
+  "/api/snapshots/{id}": { "400": "잘못된 nikke·page·limit·offset", "503": "이력 준비 전" },
+  "/api/patches": { "400": "잘못된 nikke·page·limit·offset", "503": "이력 준비 전" },
+  "/api/nikkes/{id}/cv-history": { "400": "숫자가 아닌 id 또는 잘못된 page·limit·offset", "503": "이력 준비 전" },
+  "/api/voice-actors": { "400": "잘못된 voiceLang·page·limit·offset" },
+  "/api/voice-actors/{id}": { "503": "색인 준비 전" },
+  "/api/nikkes/{id}/appearances": { "400": "잘못된 maxChapter·page·limit·offset" },
+  "/api/stages": { "400": "잘못된 chapter·page·limit·offset" },
+  "/api/avatars": { "400": "잘못된 resourceId·page·limit·offset" },
+  "/api/favorites/{id}": { "400": "id 형식 오류" },
+  "/api/cubes/{id}": { "400": "id 형식 오류" },
+  "/api/archives": { "400": "잘못된 lang·page·limit·offset" },
+  "/api/archives/{id}": { "400": "잘못된 lang 또는 id" },
+  "/api/tables": { "503": "목록 일시 불가. 재시도" },
+  "/api/tables/{file}": { "400": "파일명 형식 오류, 목록이 아닌 테이블 또는 잘못된 limit·offset" },
+  "/api/user/{blablaid}/nikke": { "404": "보유 니케 비공개 (reason=private)" },
+  "/api/user/{blablaid}/nikke-builds": {
+    "404": "보유 니케 비공개 (reason=private)", "502": "업스트림 실패", "503": "서버 조회 계정 미설정",
+  },
+};
+for (const [p, item] of Object.entries(openapi.paths) as [string, any][]) {
+  const { parameters, responses } = item.get;
+  for (const [status, description] of Object.entries(extraResponses[p] ?? {})) responses[status] ??= { description };
+  if (parameters.some((q: any) => q.name === "limit")) responses["400"] ??= { description: "잘못된 page·limit·offset" };
 }
 
 // ?fields is supported only on the endpoints that apply pickFields
