@@ -416,13 +416,20 @@ async function getStageRows() {
   return stageRowsNorm;
 }
 
+// norm() drops the hyphen, which would make "21-1" and "2-11" the same stage
+const stageNorm = (s: string) => s.toLowerCase().replace(/\s/g, "");
+
 // a stage can be addressed by numeric id or by its display number — "44-36"
 // finds "44-36 BOSS" (Normal wins when Hard shares the same number)
 const stageIdFromParam = async (param: string): Promise<number | null> => {
   if (/^\d+$/.test(param)) return Number(param);
-  const nq = norm(param);
+  const nq = stageNorm(param);
   if (!nq) return null;
-  const hits = (await getStageRows()).filter((s) => norm(s.name).startsWith(nq));
+  // a number has to end where the query's does — "1-1" is not "1-10"
+  const hits = (await getStageRows()).filter((s) => {
+    const name = stageNorm(s.name);
+    return name.startsWith(nq) && !(/\d$/.test(nq) && /^\d/.test(name.slice(nq.length)));
+  });
   if (!hits.length) return null;
   return (hits.find((s) => s.mode === "Normal") ?? hits[0]).id;
 };
@@ -1812,8 +1819,8 @@ app.get("/api/stages", async (c) => {
   }
   if (mode) list = list.filter((s) => norm(s.mode) === norm(mode));
   if (q) {
-    const nq = norm(q);
-    list = list.filter((s) => norm(s.name).includes(nq));
+    const nq = stageNorm(q);
+    list = list.filter((s) => stageNorm(s.name).includes(nq));
   }
   const total = list.length;
   const pg = pageQuery(c, total);

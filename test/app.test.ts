@@ -7,7 +7,8 @@ import { test } from "node:test";
 process.env.NIKKE_DATA_DIR = path.join(import.meta.dirname, "fixtures/dist");
 const { default: app } = await import("../src/app.js");
 const { resetBlaSession } = await import("../src/blabla.js");
-const { resetTargetAreaMemo } = await import("../src/factory.js");
+const { createApp, resetTargetAreaMemo } = await import("../src/factory.js");
+const { fsStorage } = await import("../src/storage.js");
 
 const get = (url: string, headers?: Record<string, string>) =>
   app.request(url, headers ? { headers } : undefined);
@@ -15,6 +16,19 @@ const json = async (url: string) => {
   const res = await get(url);
   assert.equal(res.status, 200, url);
   return res.json() as Promise<any>;
+};
+
+// the fixture dist with some files replaced — an Error entry makes that read fail
+const appWith = async (files: Record<string, unknown>) => {
+  const base = fsStorage(process.env.NIKKE_DATA_DIR!);
+  return createApp({
+    ...base,
+    async readText(rel) {
+      const file = files[rel];
+      if (file instanceof Error) throw file;
+      return file === undefined ? base.readText(rel) : JSON.stringify(file);
+    },
+  });
 };
 
 test("nikkes list + filters", async () => {
@@ -210,6 +224,24 @@ test("/api/stages list + filters + detail", async () => {
   assert.equal((await json("/api/stages/0-1h")).id, 7000001);
   assert.equal((await get("/api/stages/abc")).status, 404);
   assert.equal((await get("/api/stages?chapter=x")).status, 400);
+});
+
+test("stage numbers keep their hyphen — 21-1 is not 2-11", async () => {
+  const stage = (id: number, chapter: number, name: string, mode = "Normal") =>
+    ({ id, chapter_id: chapter + 1, chapter_mod: mode, name_localkey: { name } });
+  const rows = [
+    stage(1, 1, "1-10 STAGE"), stage(2, 2, "2-11 STAGE"), stage(3, 11, "11-2 BOSS"),
+    stage(4, 21, "21-1 STAGE"), stage(5, 21, "21-1 HARD STAGE", "Hard"),
+  ];
+  const stages = await appWith({ "tables/stage_list.json": rows });
+  const id = async (number: string) => ((await (await stages.request(`/api/stages/${number}`)).json()) as any).id;
+  assert.equal(await id("21-1"), 4);
+  assert.equal(await id("21-1h"), 5);
+  assert.equal(await id("2-11"), 2);
+  for (const absent of ["1-1", "1-12"])
+    assert.equal((await stages.request(`/api/stages/${absent}`)).status, 404, absent);
+  const found = (await (await stages.request("/api/stages?q=21-1")).json()) as any;
+  assert.deepEqual(found.stages.map((s: any) => s.id), [4, 5]);
 });
 
 test("/api/costumes/:id accepts names too (like /api/nikkes/:id)", async () => {
