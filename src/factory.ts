@@ -1199,8 +1199,6 @@ app.get("/api/events/:id", async (c) => {
   );
 });
 
-// a data file that does not exist, as opposed to a read that failed
-const isMissing = (e: unknown) => /HTTP 404|not found|ENOENT/.test(String((e as Error)?.message ?? e));
 
 app.get("/api/scenes/:groupId", async (c) => {
   const gid = c.req.param("groupId");
@@ -1215,7 +1213,7 @@ app.get("/api/scenes/:groupId", async (c) => {
   try {
     body = await storage.readText(path.join("scenes", `${gid}.json`));
   } catch (e) {
-    if (!isMissing(e)) throw e;
+    if (!isMissingFile(e)) throw e;
     return c.json({ error: "not found" }, 404);
   }
   const fields = fieldsOf(c);
@@ -1319,7 +1317,7 @@ const getShard = (cat: string): Promise<Map<string, SceneLines>> => {
       .catch(async (e) => {
         // a failed read is not a missing shard: falling through would cache a
         // partial corpus and answer searches with too few lines
-        if (!isMissing(e)) throw e;
+        if (!isMissingFile(e)) throw e;
         // dists predating lines/ shards — read that category's scene files
         // directly (slower, same result). Re-dedupe speaker strings like
         // the shard format so speaker checks stay index-based
@@ -1335,7 +1333,7 @@ const getShard = (cat: string): Promise<Map<string, SceneLines>> => {
                 m.set(s.groupId, joinLines(sp, ls.map((l) => [idx.get(l.s)!, l.t])));
               })
               .catch((err) => {
-                if (!isMissing(err)) throw err;
+                if (!isMissingFile(err)) throw err;
               }),
           ),
         );
@@ -1390,7 +1388,7 @@ app.get("/api/events/:id/script", async (c) => {
   const scripts = await Promise.all(
     ids.map((g) =>
       getScript(g).catch((e) => {
-        if (isMissing(e)) return [] as ScriptLine[];
+        if (isMissingFile(e)) return [] as ScriptLine[];
         throw e;
       }),
     ),
