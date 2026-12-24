@@ -122,3 +122,14 @@ test("an owned-nikke or lineup name of separators only matches no one", async ()
   assert.equal((await get("/api/user/12345/nikke?name=")).body.count, 3);
   assert.equal((await get("/api/stages/6000001/lineups?nikke=")).body.count, 1);
 });
+
+test("lineup failures answer the public error text, not a boolean or an exception message", async () => {
+  const get = await client();
+  const lineups = () => get("/api/stages/6000001/lineups");
+  stubUpstream({ GetUserGamePlayerInfo: () => ({ code: 500, data: {} }) });
+  assert.deepEqual(await lineups(), { status: 502, body: { error: "upstream lookup failed", code: 500 } });
+  for (const method of ["GetUserGamePlayerInfo", "GetMainQuestClearRankList"]) {
+    stubUpstream({ [method]: htmlError });
+    assert.deepEqual(await lineups(), { status: 502, body: { error: "upstream lookup failed" } }, method);
+  }
+});

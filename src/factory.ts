@@ -1855,8 +1855,7 @@ app.get("/api/stages/:id/lineups", async (c) => {
     const creds = accountCreds();
     if (!creds) return c.json({ error: "blabla credentials not configured" }, 503);
     const resolved = await resolveAccountArea(c);
-    if ("error" in resolved)
-      return c.json({ error: resolved.error, code: resolved.code }, 502);
+    if ("error" in resolved) return userUpstreamFailure(c, resolved.code);
     const res = await gameApi("Game", "GetMainQuestClearRankList", {
       stage_id: stageId,
       area_id: resolved.areaId,
@@ -1925,9 +1924,7 @@ app.get("/api/stages/:id/lineups", async (c) => {
       lineups: pickFields(list, fieldsOf(c)),
     });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    const status = msg.includes("not configured") ? 503 : 502;
-    return c.json({ error: msg }, status);
+    return userException(c, e);
   }
 });
 
