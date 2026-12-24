@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
 import { createApp } from "../src/factory.js";
-import { fsStorage } from "../src/storage.js";
+import { fsStorage, httpStorage, isMissingFile, type Storage } from "../src/storage.js";
 
 const base = fsStorage(path.join(import.meta.dirname, "fixtures/dist"));
 const app = await createApp(base);
@@ -55,4 +55,42 @@ test("overlapping ?fields never write into the shared character data", async () 
   assert.ok(Array.isArray(before.details.attractiveScenarios));
   await json("/api/nikkes/1?fields=details,details.attractiveScenarios.0.sceneGroupId");
   assert.deepEqual(await json("/api/nikkes/1"), before);
+});
+
+// fixtures whose reads fail for matching files until `down` is cleared
+const flaky = async (pattern: RegExp) => {
+  const state = { down: true };
+  const readText = async (rel: string) => {
+    if (state.down && pattern.test(rel)) throw new Error(`${rel}: HTTP 503`);
+    return base.readText(rel);
+  };
+  const storage: Storage = { ...base, readText, readJson: async <T>(rel: string) => JSON.parse(await readText(rel)) as T };
+  return { state, app: await createApp(storage) };
+};
+
+test("missing files are told apart from failed reads", async (t) => {
+  const gone = await base.readText("nope.json").catch((e) => e);
+  assert.equal(isMissingFile(gone), true);
+  const orig = globalThis.fetch;
+  t.after(() => { globalThis.fetch = orig; });
+  for (const [status, missing] of [[404, true], [503, false]] as const) {
+    globalThis.fetch = (async () => new Response("", { status })) as typeof fetch;
+    assert.equal(isMissingFile(await httpStorage("http://data.test").readText("x.json").catch((e) => e)), missing, String(status));
+  }
+});
+
+test("a failed archive read is a retryable 503, not a cached empty list", async () => {
+  for (const file of [/\/archive_list_ko/, /scene_archive_list_ko/]) {
+    const { state, app: a } = await flaky(file);
+    for (const url of ["/api/archives", "/api/archives/100"]) {
+      const res = await a.request(url);
+      assert.equal(res.status, 503, url);
+      assert.equal(res.headers.get("cache-control"), null, url);
+    }
+    state.down = false;
+    const list = await a.request("/api/archives");
+    assert.deepEqual(await list.json(), await json("/api/archives"));
+  }
+  // a locale the data never had stays an empty list
+  assert.equal((await json("/api/archives?lang=ja")).count, 0);
 });

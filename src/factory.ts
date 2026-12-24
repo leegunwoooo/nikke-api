@@ -24,7 +24,7 @@ import { llmsTxt, mcpGuide, type ToolInfo } from "./llms.js";
 import { buildOpenapi } from "./openapi.js";
 import { favLevelBase } from "./favorite-level.js";
 import type { BurstCutscene, Nikke } from "./types.js";
-import type { Storage } from "./storage.js";
+import { isMissingFile, type Storage } from "./storage.js";
 
 // share one in-flight load across concurrent callers; failures evict
 // themselves so a transient error never becomes a permanent cache entry
@@ -2340,13 +2340,18 @@ type ArchiveSection = {
   uiPrefab: string | null;
 };
 const archiveCache = new Map<string, Promise<unknown[]>>();
+const emptyIfMissing = (e: unknown) => {
+  if (isMissingFile(e)) return [];
+  throw e;
+};
 const getArchives = (lang: string) => {
   let p = archiveCache.get(lang);
   if (!p) {
     p = (async () => {
       const [archives, sceneArchives] = await Promise.all([
-        storage.readText(path.join("tables", `archive_list_${lang}.json`)).then(JSON.parse).catch(() => []),
-        storage.readText(path.join("tables", `scene_archive_list_${lang}.json`)).then(JSON.parse).catch(() => []),
+        // a locale the data doesn't ship is empty; a failed read is not
+        storage.readText(path.join("tables", `archive_list_${lang}.json`)).then(JSON.parse).catch(emptyIfMissing),
+        storage.readText(path.join("tables", `scene_archive_list_${lang}.json`)).then(JSON.parse).catch(emptyIfMissing),
       ]);
       const dateById = new Map<number, { start: string | null; end: string | null }>();
       const dateByEvent = new Map<number, { start: string | null; end: string | null }>();
@@ -2410,7 +2415,7 @@ const getArchives = (lang: string) => {
           }),
         };
       });
-    })();
+    })().catch((e) => (archiveCache.delete(lang), Promise.reject(e)));
     archiveCache.set(lang, p);
   }
   return p;
@@ -2419,7 +2424,8 @@ const getArchives = (lang: string) => {
 app.get("/api/archives", async (c) => {
   const lang = c.req.query("lang") ?? "ko";
   if (!LOCALES.has(lang)) return c.json({ error: "invalid lang" }, 400);
-  let list = await getArchives(lang);
+  let list = await getArchives(lang).catch(() => null);
+  if (!list) return c.json({ error: "archives unavailable — retry shortly" }, 503);
   const type = c.req.query("type");
   if (type) list = list.filter((a: any) => a.type && norm(a.type) === norm(type));
   const total = list.length;
@@ -2438,7 +2444,9 @@ app.get("/api/archives/:id", async (c) => {
   if (!LOCALES.has(lang)) return c.json({ error: "invalid lang" }, 400);
   const id = c.req.param("id");
   if (!/^\d+$/.test(id)) return c.json({ error: "invalid id" }, 400);
-  const a = (await getArchives(lang)).find((x: any) => x.id === Number(id));
+  const list = await getArchives(lang).catch(() => null);
+  if (!list) return c.json({ error: "archives unavailable — retry shortly" }, 503);
+  const a = list.find((x: any) => x.id === Number(id));
   if (!a) return c.json({ error: "not found" }, 404);
   return c.json(pickFields(a, fieldsOf(c)));
 });

@@ -618,6 +618,8 @@ GET /api/nikkes/라피/spine.gif?skin=1&anim=action
 
 아카이브 한 건을 반환합니다. `GET /api/archives/100`
 
+목록과 단건 모두 원본 파일을 일시적으로 읽지 못하면 빈 목록 대신 503을 반환합니다.
+
 ## GET /api/relics
 
 금서고 유실물 씬(`libraryCategory` `lost_relics`/`event_lost_relics`) 목록을 반환합니다. 게임이 수기·통화기록·데이터 세트로 묶는 **컬렉션별 롤업**(`collections`)도 함께 줍니다.
