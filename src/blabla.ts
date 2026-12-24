@@ -10,6 +10,12 @@ import { createHash } from "node:crypto";
 
 const BASE = "https://api.blablalink.com";
 
+// an upstream call that never answers would hang its request, and a hung login
+// would hang every later lookup that shares the session
+const TIMEOUT_MS = 15_000;
+const upstream = (path: string, init: RequestInit) =>
+  fetch(`${BASE}${path}`, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+
 export interface BlaCreds {
   open_id: string;
   token: string;
@@ -43,7 +49,7 @@ export const accountCreds = () => blaCredsContext.getStore() ?? envCreds();
 
 async function doLogin(c: BlaCreds): Promise<string> {
   const { open_id: openId, token } = c;
-  const res = await fetch(`${BASE}/api/user/Login`, {
+  const res = await upstream("/api/user/Login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     redirect: "manual",
@@ -103,7 +109,7 @@ async function post<T>(path: string, body: Record<string, unknown>): Promise<Gam
     for (let i = 0; i < 2; i++) {
       const session = login(creds, key);
       const cookie = await session;
-      const r = await fetch(`${BASE}${path}`, {
+      const r = await upstream(path, {
         method: "POST",
         headers: { "Content-Type": "application/json", Cookie: cookie },
         body: JSON.stringify(body),
@@ -139,7 +145,7 @@ export async function gameApiDirect<T = unknown>(
   method: string,
   body: Record<string, unknown> = {},
 ): Promise<GameResponse<T>> {
-  const r = await fetch(`${BASE}/api/game/direct/Game/${method}`, {
+  const r = await upstream(`/api/game/direct/Game/${method}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

@@ -42,3 +42,32 @@ test("concurrent accounts and credential refreshes keep login and cookies separa
     resetBlaSession();
   }
 });
+
+test("a login that never answers times out instead of hanging every later lookup", async () => {
+  resetBlaSession();
+  const original = globalThis.fetch;
+  const timeout = AbortSignal.timeout;
+  const keepAlive = setInterval(() => {}, 1000); // AbortSignal.timeout alone doesn't hold the process open
+  const creds: BlaCreds = { open_id: "hang", token: "t", uid: "", channel_id: 6, expires: "" };
+  const lookup = () => blaCredsContext.run(creds, () => gameApi("Game", "GetUserProfileBasicInfo", {}));
+  const limits: number[] = [];
+  let logins = 0;
+  AbortSignal.timeout = (ms) => (limits.push(ms), timeout.call(AbortSignal, 20));
+  globalThis.fetch = (async (input, init) => {
+    if (!String(input).endsWith("/api/user/Login")) return Response.json({ code: 0, data: {} });
+    if (++logins > 1) return Response.json({ code: 0 }, { headers: { "set-cookie": "game_session=ok" } });
+    return new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)));
+  }) as typeof fetch;
+  const settled = (p: Promise<unknown>) =>
+    Promise.race([p.then(() => "ok", () => "failed"), new Promise((resolve) => setTimeout(resolve, 500, "hung"))]);
+  try {
+    assert.equal(await settled(lookup()), "failed");
+    assert.equal(await settled(lookup()), "ok"); // the hung session is not reused
+    assert.ok(limits.length > 0 && limits.every((ms) => ms > 1000 && ms <= 30_000));
+  } finally {
+    clearInterval(keepAlive);
+    AbortSignal.timeout = timeout;
+    globalThis.fetch = original;
+    resetBlaSession();
+  }
+});
