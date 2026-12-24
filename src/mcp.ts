@@ -874,7 +874,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         u.searchParams.set("limit", "100");
         const page = await call(api, "api_get", u.pathname + u.search);
         // favorite_rare_map.json is an object — it has no rows to page
-        return page.isError && page.content[0].text.includes("not a list table") ? call(api, "api_get", whole) : page;
+        return "isError" in page && page.content[0].text.includes("not a list table") ? call(api, "api_get", whole) : page;
       }
       return call(api, "api_get", u.pathname + u.search);
     },
