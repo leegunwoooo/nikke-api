@@ -14,6 +14,12 @@ const voiceLang = { name: "voiceLang", in: "query", schema: { type: "string", en
 const characterId = { name: "nikke", in: "query", schema: { type: "integer" }, description: "캐릭터 ID" };
 const historyId = { name: "id", in: "path", required: true, schema: { type: "string" } };
 const maxChapter = { name: "maxChapter", in: "query", schema: { type: "integer", minimum: 0 }, description: "지정 챕터까지의 메인 스토리만" };
+const langParam = {
+  name: "lang",
+  in: "query" as const,
+  schema: { type: "string", enum: ["ko", "en", "ja", "zh-TW"] },
+  description: "다국어 객체({ko,en,ja,zh-TW})를 지정 언어 문자열 하나로 평탄화",
+};
 const localized = {
   type: "object",
   properties: {
@@ -244,7 +250,6 @@ const openapi = {
         description: "ArtHub의 검증된 URL 목록을 참조합니다. 정확한 이름을 우선하며, 부분 일치 후보가 여러 개면 목록을 반환합니다. 미수록 캐릭터/코스튬은 burstCutscene: null입니다. 각 burstCutscene.gif는 미리 렌더된 컷신 GIF(nikke-api-media, jsDelivr)를 가리키며 렌더가 없는 스킨은 생략됩니다.",
         parameters: [
           { name: "id", in: "path", required: true, schema: { type: "string" }, description: "캐릭터 ID / resourceId / 이름", example: "라피" },
-          { name: "lang", in: "query", schema: { type: "string", enum: ["ko", "en", "ja", "zh-TW"] } },
           { name: "fields", in: "query", schema: { type: "string" } },
         ],
         responses: {
@@ -912,7 +917,7 @@ const openapi = {
           { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 500 } },
           { name: "offset", in: "query", schema: { type: "integer", default: 0 } },
           { name: "page", in: "query", schema: { type: "integer", minimum: 1 } },
-          { name: "lang", in: "query", schema: { type: "string", enum: ["ko", "en", "ja", "zh-TW"] } },
+          { ...langParam, schema: { ...langParam.schema, default: "ko" }, description: "이름 언어. 언어별 원본 파일을 읽으며 지원하지 않는 값은 400" },
           { name: "fields", in: "query", schema: { type: "string" } },
         ],
         responses: { "200": { description: "아카이브 목록" } },
@@ -924,7 +929,7 @@ const openapi = {
         summary: "아카이브 단건",
         parameters: [
           { name: "id", in: "path", required: true, schema: { type: "integer" } },
-          { name: "lang", in: "query", schema: { type: "string", enum: ["ko", "en", "ja", "zh-TW"] } },
+          { ...langParam, schema: { ...langParam.schema, default: "ko" }, description: "이름 언어. 언어별 원본 파일을 읽으며 지원하지 않는 값은 400" },
           { name: "fields", in: "query", schema: { type: "string" } },
         ],
         responses: { "200": { description: "아카이브 상세" }, "404": { description: "없음" } },
@@ -972,16 +977,10 @@ const openapi = {
   },
 } as const;
 
-// ?lang applies to every endpoint — inject it as a shared query param
-const langParam = {
-  name: "lang",
-  in: "query" as const,
-  schema: { type: "string", enum: ["ko", "en", "ja", "zh-TW"] },
-  description: "다국어 객체({ko,en,ja,zh-TW})를 지정 언어 문자열 하나로 평탄화",
-};
+// ?lang applies to every endpoint; archives declare their own (it picks the source file)
 for (const p of Object.values(openapi.paths) as any[]) {
   for (const op of Object.values(p) as any[]) {
-    (op.parameters ??= []).push(langParam);
+    if (!op.parameters?.some((q: any) => q.name === "lang")) (op.parameters ??= []).push(langParam);
   }
 }
 
