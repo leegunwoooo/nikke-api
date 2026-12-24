@@ -206,7 +206,7 @@
 
 다른 목록의 이름·검색어 필터(`/api/costumes`의 `q`·`nikke`, `/api/equips`·`/api/equips/options`·`/api/avatars`·`/api/cubes`·`/api/recruitments`·`/api/voice-actors`의 `q`, `/api/favorites`의 `q`·`nikke`, `/api/relics`의 `q`·`collection`, `/api/nikkes`의 `cv`)도 공백·구분자만 있으면 결과가 없습니다.
 
-`page`·`limit`·`offset`이 정수가 아니거나 음수이면(`page`·`limit`은 0 포함) `400 invalid <param>`이 반환됩니다.
+`page`·`limit`·`offset`이 정수가 아니거나 음수이면(`page`·`limit`은 0 포함, 공백뿐인 값과 정확한 정수로 계산할 수 없는 큰 값도 마찬가지) `400 invalid <param>`이 반환됩니다.
 
 ### 요청 예시
 

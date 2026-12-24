@@ -63,17 +63,19 @@ export function resolvePaging(
   qs: { page?: string; limit?: string; offset?: string },
   total: number,
 ) {
-  const num = (v?: string) => (v == null || v === "" ? undefined : Number(v));
+  // Number(" ") is 0 — a blank value is a typo, not an offset
+  const num = (v?: string) => (v == null || v === "" ? undefined : v.trim() ? Number(v) : NaN);
   const page = num(qs.page);
   const limit = num(qs.limit);
   const offset = num(qs.offset);
   for (const [k, v] of Object.entries({ page, limit, offset })) {
-    if (v !== undefined && (!Number.isInteger(v) || v < (k === "offset" ? 0 : 1))) {
+    if (v !== undefined && (!Number.isSafeInteger(v) || v < (k === "offset" ? 0 : 1))) {
       return { error: `invalid ${k}` } as const;
     }
   }
   const lim = limit ? Math.min(limit, 500) : page ? 50 : total;
   const off = page ? (page - 1) * lim : (offset ?? 0);
+  if (!Number.isSafeInteger(off)) return { error: "invalid page" } as const;
   return { off, lim, page: page ?? 0 };
 }
 
