@@ -878,3 +878,15 @@ test("compare_nikkes fits two characters with statsPerLevel", async () => {
   assert.deepEqual(j.nikkes.map((n: any) => n.id), [1, 2]);
   assert.equal(j.truncated, undefined);
 });
+
+test("api_get reads tables that are objects, not lists", async () => {
+  const table = { R: [100101], SSR: [200101] };
+  const call = await appWith({ "tables/favorite_rare_map.json": table });
+  const get = async (p: string) => (await call("tools/call", { name: "api_get", arguments: { path: p } })).result;
+  const r = await get("/api/tables/favorite_rare_map.json");
+  assert.notEqual(r.isError, true);
+  assert.deepEqual(JSON.parse(r.content[0].text), table);
+  // paging asked for by the caller is still an error, and so is a missing table
+  assert.equal((await get("/api/tables/favorite_rare_map.json?limit=5")).isError, true);
+  assert.equal((await get("/api/tables/nope.json")).isError, true);
+});

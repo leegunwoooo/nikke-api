@@ -868,8 +868,13 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         if (!u.searchParams.has("lang")) u.searchParams.set("lang", "ko");
       }
       // raw tables are whole files — default to paged reads too
-      if (/^\/api\/tables\/.+/.test(u.pathname) && !u.searchParams.has("limit"))
+      if (/^\/api\/tables\/.+/.test(u.pathname) && !u.searchParams.has("limit")) {
+        const whole = u.pathname + u.search;
         u.searchParams.set("limit", "100");
+        const page = await call(api, "api_get", u.pathname + u.search);
+        // favorite_rare_map.json is an object — it has no rows to page
+        return page.isError && page.content[0].text.includes("not a list table") ? call(api, "api_get", whole) : page;
+      }
       return call(api, "api_get", u.pathname + u.search);
     },
   );
