@@ -183,6 +183,9 @@ async function main() {
     const m = f.match(/^roledata_(\d+)_(.+)\.json$/);
     if (!m) continue;
     const role = await readJson<RawRoleData>(f);
+    // the zh-TW nikke list stops short of the newer characters; their roledata has the name
+    const named = byRes.get(Number(m[1]));
+    if (named && role?.name_localkey) named.name[m[2] as Locale] ??= role.name_localkey;
     for (const cs of role?.character_costume_list ?? []) {
       let e = costumeInfo.get(cs.id);
       if (!e) {
