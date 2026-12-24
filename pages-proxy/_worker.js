@@ -9296,11 +9296,13 @@ function pickOne(obj, fields) {
       src = src && typeof src === "object" && Object.hasOwn(src, k) ? src[k] : void 0;
     if (src === void 0) continue;
     let dst = out;
+    let whole = false;
     for (const k of keys.slice(0, -1)) {
       const v = dst[k];
-      dst = v !== null && typeof v === "object" && !Array.isArray(v) ? v : dst[k] = {};
+      if (whole = Array.isArray(v)) break;
+      dst = v !== null && typeof v === "object" ? v : dst[k] = {};
     }
-    dst[keys[keys.length - 1]] = src;
+    if (!whole) dst[keys[keys.length - 1]] = src;
   }
   return out;
 }
@@ -31022,7 +31024,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "8194de99591a";
+var BUILD_ID = false ? void 0 : "d4ed73faa1d9";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
