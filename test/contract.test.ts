@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { createApp } from "../src/factory.js";
@@ -136,4 +137,25 @@ test("owned nikke responses match their documented schema", async t => {
       assert.deepEqual(mismatches(schemaOf(template), await res.json()), [], url + lang);
     }
   }
+});
+
+test("Postman requests use routes and query parameters the spec documents", () => {
+  const { item } = JSON.parse(readFileSync(new URL("../nikke-api.postman_collection.json", import.meta.url), "utf8"));
+  const requests: any[] = [];
+  const walk = (items: any[]) => items.forEach(i => (i.item ? walk(i.item) : requests.push(i.request)));
+  walk(item);
+  const routes = operations.map(({ url, op }) => ({ url, op, match: new RegExp("^" + url.replace(/\{\w+\}/g, "[^/]+") + "$"), depth: (url.match(/\{/g) ?? []).length }))
+    .sort((a, b) => a.depth - b.depth);
+  const used = new Set<string>();
+  for (const { url } of requests) {
+    const [pathname, search] = String(url.raw ?? url).replace("{{baseUrl}}", "").split("?");
+    if (!pathname.startsWith("/api/")) continue;
+    const route = routes.find(r => r.match.test(pathname));
+    if (!route && /^\/api\/user\/(\{\{blablaid\}\}|nikke\b)/.test(pathname)) continue; // aliases described in API.md
+    assert.ok(route, pathname);
+    used.add(route.url);
+    const keys = [...new URLSearchParams(search).keys(), ...(url.query ?? []).map((q: any) => q.key)];
+    for (const key of keys) assert.ok(query(route.op).includes(key), `${pathname} ?${key}`);
+  }
+  assert.deepEqual(operations.map(o => o.url).filter(url => !used.has(url)), []);
 });
