@@ -18,6 +18,9 @@ const MAX_CHARS = 60_000;
 // under a model's context budget — the other tools can't continue, so a
 // lower cap would lose data instead
 const EVENT_PAGE_CHARS = 20_000;
+// two details with statsPerLevel, which compare_nikkes promises to fit, are
+// ~65,000 characters — under MAX_CHARS the second one was dropped
+const COMPARE_CHARS = 70_000;
 // full builds overflow MAX_CHARS past roughly 35 nikkes — no point paying for
 // more details upstream than one page can return
 const BUILDS_PAGE = 50;
@@ -787,7 +790,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
           return shape(d);
         }),
       );
-      const out = fitJson(JSON.stringify({ count: rows.length, nikkes: rows }));
+      const out = fitJson(JSON.stringify({ count: rows.length, nikkes: rows }), COMPARE_CHARS);
       logCall("compare_nikkes", 200, started, out.text.length);
       return result(out.text, out.isError);
     },

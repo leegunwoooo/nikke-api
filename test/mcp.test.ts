@@ -847,3 +847,34 @@ test("truncated offers nextOffset only for responses that can be paged", () => {
   const paged = JSON.parse(fitJson(JSON.stringify({ count: 50, offset: 0, characters: rows }), 2_000).text);
   assert.equal(paged.truncated.nextOffset, paged.truncated.returned);
 });
+
+// an app over the fixtures with some files replaced (null = the read fails)
+const appWith = async (files: Record<string, unknown>) => {
+  const { createApp } = await import("../src/factory.js");
+  const { fsStorage } = await import("../src/storage.js");
+  const base = fsStorage(path.join(import.meta.dirname, "fixtures/dist"));
+  const readText = async (rel: string) => {
+    if (!(rel in files)) return base.readText(rel);
+    if (files[rel] === null) throw new Error("HTTP 503");
+    return JSON.stringify(files[rel]);
+  };
+  const hosted = await createApp({ ...base, readText, readJson: async <T>(rel: string) => JSON.parse(await readText(rel)) as T });
+  return async (method: string, params: unknown) => {
+    const res = await hosted.request("/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    });
+    return JSON.parse((await res.text()).split("\n").find((l) => l.startsWith("data: "))!.slice(6));
+  };
+};
+
+test("compare_nikkes fits two characters with statsPerLevel", async () => {
+  // the largest real detail with statsPerLevel is ~32,400 characters
+  const detail = { skills: [], statsPerLevel: { attack: "9".repeat(31_800) } };
+  const call = await appWith({ "details/1.json": detail, "details/2.json": detail });
+  const { result } = await call("tools/call", { name: "compare_nikkes", arguments: { nikkes: ["1", "2"], include: ["statsPerLevel"] } });
+  const j = JSON.parse(result.content[0].text);
+  assert.deepEqual(j.nikkes.map((n: any) => n.id), [1, 2]);
+  assert.equal(j.truncated, undefined);
+});
