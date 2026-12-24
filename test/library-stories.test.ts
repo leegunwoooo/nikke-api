@@ -197,6 +197,28 @@ test("a keep-listed archive scene survives a dedup cutoff it would fail", () => 
   assert.deepEqual(selectLibraryScenes([kept, dropped], [], known).map((s) => s.groupId), [kept.groupId]);
 });
 
+test("the archive's own display markup stays out of the line text", () => {
+  const [s] = parseLibraryScript(`@@@SCRIPT_ID: a_00
+LIAR'S END [ACTION]: END
+제이드[ACTION]: 구조를 요청한다
+RE [ACTION]:ㅋㅋㅋ
+버섯을 두고 <color=#20B2AA>돌아간다.</color>
+[CHOICE_START ID="c"]
+[OPTION TEXT="<color=#20B2AA>라푼젤에게로 돌아간다.</color>" VALUE="v"]
+[OPTION_END]
+[CHOICE_END]`);
+  assert.deepEqual(
+    s.lines.map((l) => [l.window, l.speakerName, l.text]),
+    [
+      ["Narration", undefined, "LIAR'S END: END"],
+      ["Narration", undefined, "제이드: 구조를 요청한다"],
+      ["Narration", undefined, "RE: ㅋㅋㅋ"],
+      ["Narration", undefined, "버섯을 두고 돌아간다."],
+      ["Choice", undefined, "라푼젤에게로 돌아간다."],
+    ],
+  );
+});
+
 test("syncLibrary unpacks the archive with whichever tar the machine has", async () => {
   // macOS ships bsdtar, which exits on GNU-only flags such as --force-local
   const dir = mkdtempSync(path.join(tmpdir(), "library-sync-"));

@@ -66,6 +66,10 @@ const COMMANDER = "지휘관";
 // explicit label set plus the end-card value decides, not the space alone.
 const FORM_LABEL = new Set(["결과", "FB", "이름", "성별", "나이", "특징", "성격", "비고", "사유", "제목", "서명자"]);
 const END_CARD = /^(END|TO BE CONTINUED)$/;
+// The archive's own display markup, not script text: "라벨 [ACTION]: 값" is its
+// way to mark a narration row, and <color> is dropped as in skill descriptions.
+const plainText = (s: string) =>
+  s.replace(/^([^[\n]+?)\s*\[ACTION\]:\s*/gm, "$1: ").replace(/<\/?color\b[^>]*>/g, "");
 
 export interface ParsedScript {
   sourceId: string;
@@ -84,7 +88,7 @@ export function parseLibraryScript(text: string, warn: (msg: string) => void = (
 
   const branch = () => blocks.filter((b) => b.inOption).map((b) => `${b.n}.${b.option}`).join(".") || undefined;
   const push = (line: Omit<LibraryLine, "id" | "voice" | "branch">, at = branch()) => {
-    cur!.lines.push({ ...line, voice: null, ...(at ? { branch: at } : {}) });
+    cur!.lines.push({ ...line, text: plainText(line.text), voice: null, ...(at ? { branch: at } : {}) });
   };
   const flushMsg = () => {
     if (!msg) return;
