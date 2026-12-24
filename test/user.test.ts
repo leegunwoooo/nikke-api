@@ -29,7 +29,7 @@ function stubUpstream(upstream: Record<string, Answer> = {}) {
         : { code: 1303001, data: {} },
     GetUserCharacterDetails: (b) => ({
       code: 0,
-      data: { character_details: b.name_codes.map((name_code: number) => ({ name_code, harmony_cube_tid: 1000301 })) },
+      data: { character_details: b.name_codes.map((name_code: number) => ({ name_code, harmony_cube_tid: 1 })) },
     }),
     ...upstream,
   };
@@ -71,4 +71,37 @@ test("a missing lookup table fails the user request, not the whole process", asy
   for (const p of ["nikke", "nikke/3001", "nikke-builds?names=3001"])
     assert.equal((await get(`/api/user/12345/${p}`)).status, 502, p);
   await new Promise((resolve) => setTimeout(resolve, 20));
+});
+
+test("names come back after a lookup table fails to load once", async () => {
+  stubUpstream({
+    GetUserProfileBasicInfo: () => ({
+      code: 0,
+      data: { basic_info: { lv: 200, character_count: 3, progress_normal_campaign: 6000001 } },
+    }),
+    GetUserProfileOutpostInfo: () => ({ code: 0, data: { outpost_info: { recycle_room_researches: [{ tid: 1101, lv: 3 }] } } }),
+    GetUserCharacterDetails: () => ({
+      code: 0,
+      data: { character_details: [{ name_code: 3001, harmony_cube_tid: 1, favorite_item_tid: 100 }] },
+    }),
+  });
+  const recycle = JSON.stringify({ records: [{ id: 1101, recycle_type: "Class", recycle_sub_type: "Attacker" }] });
+  for (const broken of ["cubes.json", "favorites.json", "tables/stage_list.json", "tables/RecycleResearchStatTable.json"]) {
+    let fail = true;
+    const get = await client({
+      ...files,
+      readText: async (rel) => {
+        if (rel === broken && fail) throw new Error("transient");
+        return rel.endsWith("RecycleResearchStatTable.json") ? recycle : files.readText(rel);
+      },
+    });
+    await get("/api/user/12345?area=83");
+    fail = false;
+    const nikke = (await get("/api/user/12345/nikke/3001?area=83")).body;
+    const profile = (await get("/api/user/12345?area=83")).body;
+    assert.ok(nikke.cube.name, broken);
+    assert.ok(nikke.favoriteItem.name, broken);
+    assert.ok(profile.profile.campaign.normal.stage, broken);
+    assert.equal(profile.outpost.recycleRoom[0].type, "Class", broken);
+  }
 });

@@ -321,24 +321,11 @@ const loadNameCodeMap = memo(async () => {
   return nameCodeMap;
 });
 
-const loadFavNames = memo(async () => {
-  if (!favNameMap) {
-    favNameMap = new Map();
-    try {
-      const list = JSON.parse(await storage.readText(path.join("favorites.json")));
-      for (const f of list) favNameMap.set(f.id, f.name);
-    } catch { /* empty */ }
-  }
-  return favNameMap;
-});
+// the maps are assigned only once they are filled — an empty one left behind by
+// a failed read would drop every name for the life of the process
+const loadFavNames = memo(async () => (favNameMap ??= new Map((await getFavorites()).map((f) => [f.id, f.name]))));
 
-const loadCubeNames = memo(async () => {
-  if (!cubeNameMap) {
-    cubeNameMap = new Map();
-    for (const cu of await getCubes()) cubeNameMap.set(cu.id, cu);
-  }
-  return cubeNameMap;
-});
+const loadCubeNames = memo(async () => (cubeNameMap ??= new Map((await getCubes()).map((cu) => [cu.id, cu]))));
 
 const loadEquipMaps = memo(async () => {
   const [items, options] = await Promise.all([
@@ -435,32 +422,29 @@ const stageIdFromParam = async (param: string): Promise<number | null> => {
 };
 
 const loadStageMap = memo(async () => {
-  if (!stageMap) {
-    stageMap = new Map();
-    for (const s of await getStages()) {
-      stageMap.set(s.id, {
-        chapter: s.chapter_id - 1,
-        mode: s.chapter_mod,
-        name: s.name_localkey?.name ?? "",
-      });
-    }
-  }
+  stageMap ??= new Map(
+    (await getStages()).map((s) => [
+      s.id,
+      { chapter: s.chapter_id - 1, mode: s.chapter_mod, name: s.name_localkey?.name ?? "" },
+    ]),
+  );
   return stageMap;
 });
 
-const loadRecycleMap = memo(async () => {
-  if (!recycleMap) {
-    recycleMap = new Map();
-    try {
-      const tbl: { records?: { id: number; recycle_type?: string; recycle_sub_type?: string }[] } =
-        JSON.parse(await storage.readText(path.join("tables", "RecycleResearchStatTable.json")));
-      for (const r of tbl.records ?? []) {
-        recycleMap.set(r.id, { type: r.recycle_type, subType: r.recycle_sub_type });
-      }
-    } catch { /* empty */ }
+// optional table: without it the research types are null, and the next request
+// tries again
+const loadRecycleMap = async (): Promise<NonNullable<typeof recycleMap>> => {
+  if (recycleMap) return recycleMap;
+  try {
+    const tbl: { records?: { id: number; recycle_type?: string; recycle_sub_type?: string }[] } =
+      JSON.parse(await storage.readText(path.join("tables", "RecycleResearchStatTable.json")));
+    return (recycleMap = new Map(
+      (tbl.records ?? []).map((r) => [r.id, { type: r.recycle_type, subType: r.recycle_sub_type }]),
+    ));
+  } catch {
+    return new Map();
   }
-  return recycleMap;
-});
+};
 
 const CORP_NAMES: Record<number, string> = {
   1: "ELYSION",
