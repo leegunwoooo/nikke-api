@@ -160,7 +160,7 @@ curl -X POST https://nikke-api.pages.dev/mcp \
 | `search` / `fetch` | 캐릭터·이벤트·씬·소장품 통합 검색 / id로 문서 가져오기 (ChatGPT 커넥터 규격, id 형식 `nikke:201601`·`event:event_claymore`) |
 | `read_event` | 이벤트 하나의 대본 전체를 에피소드 순서대로 (`화자: 대사`). 요약·다시 들려주기용. 긴 이벤트는 여러 페이지로 오니 `truncated.nextOffset`으로 이어 받습니다 |
 | `search_lines` | 한 줄당 한 건. `exactSpeaker`로 이격 제외, `withSpeaker`로 같은 씬의 다른 화자 지정. 화자와 문장부호 검색 가능 |
-| `get_character_voice` | 한국어 `speaker`의 씬별 표본, 호칭·말끝 빈도 추정. `family` 기본 false. `withSpeaker`는 바로 앞 줄 화자 |
+| `get_character_voice` | 한국어 `speaker`의 씬별 표본, 호칭·말끝 빈도 추정. `family` 기본 false. 이격 전체 이름(`라피 : 레드 후드`)은 그 이격의 호감도 씬만 집계. `withSpeaker`는 바로 앞 줄 화자 |
 | `list_snapshots` / `get_snapshot` | 관측 버전 목록과 캐릭터별 수치. 목록의 문자열 `id`와 숫자 `nikke` 사용 |
 | `compare_snapshots` | `from`·`to` 버전 사이의 변경 필드. 기본 최근 두 버전 |
 | `search_voice_actors` / `get_voice_actor` | 원본 다국어 표기 검색과 배역 목록. `search_nikkes`에서도 `cv`와 음성 언어 `voiceLang` 사용 가능 |

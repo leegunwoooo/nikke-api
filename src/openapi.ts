@@ -364,7 +364,7 @@ const openapi = {
         summary: "카테고리별 대사 표본과 호칭·말끝 빈도",
         parameters: [
           maxChapter,
-          { name: "speaker", in: "query", required: true, schema: { type: "string" } },
+          { name: "speaker", in: "query", required: true, schema: { type: "string" }, description: "한국어 화자 이름. 이격 전체 이름이면 그 이격의 호감도 씬만 집계" },
           { name: "withSpeaker", in: "query", schema: { type: "string" }, description: "바로 앞 줄의 화자" },
           { name: "family", in: "query", schema: { type: "string", enum: ["1", "true"] } },
           { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 60, default: 18 } },

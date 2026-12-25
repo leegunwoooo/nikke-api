@@ -13,7 +13,7 @@ import { cdnUrl } from "./cdn.js";
 import { burstVoiceFor, getBurstCutscene, withBurstCutscenes, withBurstVoices, type DetailVoice } from "./burst.js";
 import { createBurstViewer } from "./burst-viewer.js";
 import { eventIdOf, groupEventScenes } from "./events.js";
-import { buildFamilies } from "./family.js";
+import { baseName, buildFamilies } from "./family.js";
 import { favoriteRouteEntries, ROUTE_COVERAGE_CHAPTER, ROUTE_SOURCES, STORY_ROUTE } from "./story-route.js";
 import { SCENE_CATEGORIES } from "./scene-categories.js";
 import { fieldsOf, LOCALES, localize, pickFields } from "./fields.js";
@@ -1506,7 +1506,12 @@ app.get("/api/character-voice", async (c) => {
   if (!Number.isInteger(limit) || limit < 1 || limit > 60) return c.json({ error: "invalid limit" }, 400);
   if (maxChapter !== undefined && !validChapter(maxChapter)) return c.json({ error: "invalid maxChapter" }, 400);
   const fam = truthy(c.req.query("family")) ? families.byName(speaker) : undefined;
-  const names = new Set((fam ? families.names(fam) : [speaker]).map(norm));
+  // scripts label an alternate version with its base name, so only the scenes
+  // filed under the version itself are certain to be its lines
+  const variant = fam ? undefined : characters.find(({ name }) =>
+    name.ko && baseName(name.ko) !== name.ko && Object.values(name).some((v) => norm(v) === norm(speaker)));
+  const variantNames = variant && new Set(Object.values(variant.name).map(norm));
+  const names = new Set((fam ? families.names(fam) : [variant ? baseName(variant.name.ko!) : speaker]).map(norm));
   const [scenes, evOf, scripts] = await Promise.all([
     getScenes(), eventOfScene(), getScripts(maxChapter === undefined ? undefined : "main"),
   ]);
@@ -1517,6 +1522,7 @@ app.get("/api/character-voice", async (c) => {
   let matchedLines = 0;
   for (const scene of scenes) {
     if (!withinChapter(scene, maxChapter)) continue;
+    if (variantNames && !variantNames.has(norm(scene.nikke ?? ""))) continue;
     const { groupId, category = "etc" } = scene;
     const sc = scripts.get(groupId);
     if (!sc || !sc.sns.some(name => names.has(name))) continue;

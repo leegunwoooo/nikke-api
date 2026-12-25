@@ -166,7 +166,7 @@ GET /api/patches?from=20261030080410319&to=20261221002730256
 | `GET /api/nikkes/:id/spine.gif` | 로비 애니메이션 GIF로 302 리다이렉트 — `?skin=` 코스튬 선택, `?anim=` 애니메이션(`idle` 대기, `action` 터치 리액션) |
 | `GET /api/scenes` | 씬 목록 — `?category=`(`main`/`event`/`sudden`/`attractive`/`favorite`/`library`) `?nikke=` `?q=` `?limit=`/`?offset=`/`?page=` |
 | `GET /api/scenes/:groupId` | 씬 대본과 음성. `offset`·`limit`으로 이어 읽거나 `around`·`radius`로 앞뒤 문맥 조회 |
-| `GET /api/character-voice` | 화자별 대사 표본·호칭·말끝 빈도. [예시](API.md#get-apicharacter-voice) |
+| `GET /api/character-voice` | 화자별(이격은 자기 호감도 씬 기준) 대사 표본·호칭·말끝 빈도. [예시](API.md#get-apicharacter-voice) |
 | `GET /api/arena` · `/api/arena/rewards` · `/api/infra-core` · `/api/consumables` · `/api/boost-buffs` | [아레나·인프라 코어·소비 아이템·부스트 조건](API.md#아레나와-성장-조건) |
 | `GET /api/skills/:id/chain` | [발동 조건별 시작 ID와 연쇄 효과 관계](API.md#스킬-효과-연결) |
 | `GET /api/catalog/changes` · `/api/catalog/history` | [수집본 증분 동기화와 필드 이력](API.md#증분-동기화와-필드-이력) |
