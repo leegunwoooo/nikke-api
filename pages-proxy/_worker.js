@@ -26926,9 +26926,9 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     "get_character_voice",
     {
       title: "Get character voice lines",
-      description: "Sample Korean dialogue across scenes and categories, with source lines, previous speaker, heuristic endings and address counts. Exact speaker unless family is true. Returns up to 60 lines (default 18).",
+      description: "Sample Korean dialogue across scenes and categories, with source lines, previous speaker, heuristic endings and address counts. Exact speaker unless family is true. Scripts label an alternate version (\uC774\uACA9) with its base name, so a full \uC774\uACA9 name (e.g. \uB77C\uD53C : \uB808\uB4DC \uD6C4\uB4DC) covers only that version's own affection scenes; its main story and event lines are under the base name. Returns up to 60 lines (default 18).",
       inputSchema: object({
-        speaker: string2().describe("Character name (Korean, e.g. \uB77C\uD53C)"),
+        speaker: string2().describe("Character name (Korean, e.g. \uB77C\uD53C or \uB77C\uD53C : \uB808\uB4DC \uD6C4\uB4DC)"),
         family: boolean2().default(false).describe("Include other versions of the character"),
         maxChapter: MAX_CHAPTER,
         limit: number2().int().min(1).max(60).default(18),
@@ -27860,7 +27860,7 @@ function buildOpenapi(pkgVersion) {
           summary: "\uCE74\uD14C\uACE0\uB9AC\uBCC4 \uB300\uC0AC \uD45C\uBCF8\uACFC \uD638\uCE6D\xB7\uB9D0\uB05D \uBE48\uB3C4",
           parameters: [
             maxChapter,
-            { name: "speaker", in: "query", required: true, schema: { type: "string" } },
+            { name: "speaker", in: "query", required: true, schema: { type: "string" }, description: "\uD55C\uAD6D\uC5B4 \uD654\uC790 \uC774\uB984. \uC774\uACA9 \uC804\uCCB4 \uC774\uB984\uC774\uBA74 \uADF8 \uC774\uACA9\uC758 \uD638\uAC10\uB3C4 \uC52C\uB9CC \uC9D1\uACC4" },
             { name: "withSpeaker", in: "query", schema: { type: "string" }, description: "\uBC14\uB85C \uC55E \uC904\uC758 \uD654\uC790" },
             { name: "family", in: "query", schema: { type: "string", enum: ["1", "true"] } },
             { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 60, default: 18 } }
@@ -29774,7 +29774,9 @@ async function createApp(storage, options = {}) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 60) return c.json({ error: "invalid limit" }, 400);
     if (maxChapter !== void 0 && !validChapter(maxChapter)) return c.json({ error: "invalid maxChapter" }, 400);
     const fam = truthy(c.req.query("family")) ? families.byName(speaker) : void 0;
-    const names = new Set((fam ? families.names(fam) : [speaker]).map(norm));
+    const variant = fam ? void 0 : characters.find(({ name }) => name.ko && baseName(name.ko) !== name.ko && Object.values(name).some((v) => norm(v) === norm(speaker)));
+    const variantNames = variant && new Set(Object.values(variant.name).map(norm));
+    const names = new Set((fam ? families.names(fam) : [variant ? baseName(variant.name.ko) : speaker]).map(norm));
     const [scenes, evOf, scripts] = await Promise.all([
       getScenes(),
       eventOfScene(),
@@ -29786,6 +29788,7 @@ async function createApp(storage, options = {}) {
     let matchedLines = 0;
     for (const scene of scenes) {
       if (!withinChapter(scene, maxChapter)) continue;
+      if (variantNames && !variantNames.has(norm(scene.nikke ?? ""))) continue;
       const { groupId, category = "etc" } = scene;
       const sc = scripts.get(groupId);
       if (!sc || !sc.sns.some((name) => names.has(name))) continue;
@@ -31109,7 +31112,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "5b6d82e5c945";
+var BUILD_ID = false ? void 0 : "a8b2b15bdf94";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;

@@ -658,9 +658,9 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
     {
       title: "Get character voice lines",
       description:
-        "Sample Korean dialogue across scenes and categories, with source lines, previous speaker, heuristic endings and address counts. Exact speaker unless family is true. Returns up to 60 lines (default 18).",
+        "Sample Korean dialogue across scenes and categories, with source lines, previous speaker, heuristic endings and address counts. Exact speaker unless family is true. Scripts label an alternate version (이격) with its base name, so a full 이격 name (e.g. 라피 : 레드 후드) covers only that version's own affection scenes; its main story and event lines are under the base name. Returns up to 60 lines (default 18).",
       inputSchema: z.object({
-        speaker: z.string().describe("Character name (Korean, e.g. 라피)"),
+        speaker: z.string().describe("Character name (Korean, e.g. 라피 or 라피 : 레드 후드)"),
         family: z.boolean().default(false).describe("Include other versions of the character"),
         maxChapter: MAX_CHAPTER,
         limit: z.number().int().min(1).max(60).default(18),

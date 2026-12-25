@@ -16,7 +16,7 @@ const SEPARATE: Record<number, string> = {
 };
 
 const key = (s: string) => s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-const baseName = (name: string) => name.split(/\s*:\s*/)[0];
+export const baseName = (name: string) => name.split(/\s*:\s*/)[0];
 
 export interface Family {
   /** base name in Korean, e.g. "라피" — also the family's id */

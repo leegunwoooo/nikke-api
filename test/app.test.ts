@@ -333,6 +333,20 @@ test("a failed line shard read is an error, not an empty result cached for good"
   for (const url of urls) assert.equal(((await (await flaky.request(url)).json()) as any).count, 1, url);
 });
 
+test("character-voice samples an alternate version from its own scenes, where scripts use the base name", async () => {
+  const lines = [{ speaker: "앵커", text: "메이드 앵커, 출격합니다." }, { speaker: "라피", text: "앵커?" }];
+  const variants = await appWith({ "scenes/attract_1_1.json": { groupId: "attract_1_1", lines } });
+  const voice = async (query: string) => (await (await variants.request(`/api/character-voice?speaker=${query}`)).json()) as any;
+  for (const name of ["앵커 : 이노센트 메이드", "Anchor: Innocent Maid"]) {
+    const d = await voice(encodeURIComponent(name));
+    assert.equal(d.matchedLines, 1, name);
+    assert.deepEqual(d.samples.map((q: any) => [q.groupId, q.line, q.speaker]), [["attract_1_1", 0, "앵커"]], name);
+  }
+  const all = (await voice("앵커")).matchedLines;
+  assert.ok(all > 1);
+  assert.equal((await voice(`${encodeURIComponent("앵커 : 이노센트 메이드")}&family=1`)).matchedLines, all);
+});
+
 test("a scene that fails to load is a 500, not a 404", async () => {
   const flaky = await appWith({ "scenes/d_main_01_01.json": new Error("scenes/d_main_01_01.json: HTTP 503") });
   assert.equal((await flaky.request("/api/scenes/d_main_01_01")).status, 500);

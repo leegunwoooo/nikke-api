@@ -1098,6 +1098,13 @@
           }
         },
         {
+          "name": "말투 표본 (이격)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/character-voice?speaker=라피 : 레드 후드"
+          }
+        },
+        {
           "name": "데이터 변경 내역",
           "request": {
             "method": "GET",

@@ -857,7 +857,7 @@ GET /api/events/event_BunnyX777/script?limit=1
 
 ## GET /api/character-voice
 
-`/api/character-voice?speaker=라피&withSpeaker=아니스&limit=12`는 아니스의 다음 줄에 나온 라피 대사를 찾습니다. 대화 상대를 추론하지 않습니다. 기본은 화자 정확히 일치이며 `family=1`은 이격도 포함합니다. `samples`는 씬마다 36자에 가장 가까운 대사 하나를 골라 카테고리를 번갈아 채웁니다(기본 18개, 최대 60개). `groupId`와 `line`으로 원문을 확인하세요. 전체 일치 대사에서 센 `endings`(말끝 한글 2~3자)와 `addresses`(호칭 후보)는 정규식 기반 추정치입니다.
+`/api/character-voice?speaker=라피&withSpeaker=아니스&limit=12`는 아니스의 다음 줄에 나온 라피 대사를 찾습니다. 대화 상대를 추론하지 않습니다. 기본은 화자 정확히 일치이며 `family=1`은 이격도 포함합니다. 대본은 이격의 대사도 원본 이름(`라피`)으로 표기하므로, `speaker=라피 : 레드 후드`처럼 이격 전체 이름을 넣으면 그 이격의 호감도 씬에서만 모읍니다. 메인·이벤트에 나온 이격 대사는 원본 이름으로 조회합니다. `samples`는 씬마다 36자에 가장 가까운 대사 하나를 골라 카테고리를 번갈아 채웁니다(기본 18개, 최대 60개). `groupId`와 `line`으로 원문을 확인하세요. 전체 일치 대사에서 센 `endings`(말끝 한글 2~3자)와 `addresses`(호칭 후보)는 정규식 기반 추정치입니다.
 
 ## GET /api/snapshots
 
