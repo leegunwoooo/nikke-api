@@ -1,3 +1,4 @@
+import { SORT_KEYS, validSort } from "../src/list-query.js";
 import { bounded as withDeadline } from "../src/read-cache.js";
 import { catalogRoutes } from "../src/catalog.js";
 import { getPath } from "hono/utils/url";
@@ -528,6 +529,12 @@ const router = {
     if (isGet) {
       url.searchParams.delete("refresh");
       for (const p of [...url.searchParams.keys()]) if (!ALLOWED_PARAMS.has(p)) url.searchParams.delete(p);
+      // Ignored sort hints must not create additional edge cache entries.
+      if (Object.hasOwn(SORT_KEYS, routePath) && !validSort(routePath,
+        url.searchParams.get("sort") ?? undefined, url.searchParams.get("order") ?? undefined)) {
+        url.searchParams.delete("sort");
+        url.searchParams.delete("order");
+      }
       callerArea = url.searchParams.has("area");
       url.searchParams.sort(); // param order shouldn't split the cache
       // fields order shouldn't either — ?fields=a,b and ?fields=b,a are the

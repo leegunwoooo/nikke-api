@@ -14,6 +14,14 @@ export const SORT_KEYS = {
   "/api/relics": ["groupId", "collection", "lines"],
 } as const;
 
+// Older clients could send arbitrary sort/order hints. Ignore the pair unless
+// the whole request is meaningful, both at the edge and in the REST handler.
+export function validSort(path: string, sort?: string, order?: string): sort is string {
+  if (!sort || !Object.hasOwn(SORT_KEYS, path)) return false;
+  const keys: readonly string[] = SORT_KEYS[path as keyof typeof SORT_KEYS];
+  return keys.includes(sort) && (order === undefined || order === "asc" || order === "desc");
+}
+
 export function ordered<T extends object>(rows: T[], key: string, desc: boolean): T[] {
   const value = (row: T) => (row as Record<string, string | number | null>)[key];
   return [...rows].sort((a, b) => {

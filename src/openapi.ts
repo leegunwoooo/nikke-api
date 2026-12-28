@@ -1051,10 +1051,9 @@ for (const [p, item] of Object.entries(openapi.paths) as [string, any][]) {
 for (const [path, keys] of Object.entries(SORT_KEYS)) {
   const op = (openapi.paths as Record<string, any>)[path].get;
   op.parameters.push(
-    { name: "sort", in: "query", schema: { type: "string", enum: keys }, description: "필터 후 페이지를 나누기 전에 정렬" },
-    { name: "order", in: "query", schema: { type: "string", enum: ["asc", "desc"] }, description: "sort 지정 시 기본 asc. 누락값은 항상 마지막" },
+    { name: "sort", in: "query", schema: { type: "string", enum: keys }, description: "필터 후 페이지를 나누기 전에 정렬. 지원하지 않는 키나 방향은 원본 순서 유지" },
+    { name: "order", in: "query", schema: { type: "string", enum: ["asc", "desc"] }, description: "sort 지정 시 기본 asc. 단독 order는 무시. 누락값은 항상 마지막" },
   );
-  op.responses["400"].description += " 또는 잘못된 sort·order (INVALID_SORT·INVALID_ORDER)";
 }
 
 // ?fields is supported only on the endpoints that apply pickFields

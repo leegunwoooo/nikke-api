@@ -828,3 +828,19 @@ test("background refresh keeps the current generation when the new stamp arrives
   assert.equal((await send(env, url)).headers.get("x-edge-cache"), "HIT");
   assert.equal(stub.distPaths.filter(p => p === "characters.json").length, 2);
 });
+
+test("ignored sorting hints share the default edge entry without masking paging errors", async t => {
+  const stub = stubFetch();
+  t.after(stub.restore);
+  edge.clear();
+  resetWorkerMemos();
+  const { env } = envOf();
+  const path = "/api/nikkes?limit=2&fields=id";
+  const original = await (await send(env, path)).json();
+  for (const hint of ["sort=invalid", "order=desc", "sort=id&order=invalid"]) {
+    const res = await send(env, path + "&" + hint);
+    assert.equal(res.headers.get("x-edge-cache"), "HIT");
+    assert.deepEqual(await res.json(), original);
+  }
+  assert.equal((await send(env, "/api/nikkes?order=desc&limit=0")).status, 400);
+});

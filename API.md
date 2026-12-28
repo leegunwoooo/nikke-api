@@ -1898,7 +1898,7 @@ Content-Type: application/json
 | `/api/archives` | id, eventId, startDate, endDate |
 | `/api/relics` | groupId, collection, lines |
 
-`GET /api/stages?sort=battlePower&order=desc&page=2&limit=10&fields=id`는 전투력 순위 11~20번째의 ID를 반환합니다. 위 12개 목록은 `page`와 `limit` 생략 시 전체가 기본입니다. `page`는 1부터 시작하고 `offset`보다 우선합니다. `page`만 지정하면 50개씩, `limit`은 최대 500개입니다. 지원하지 않는 정렬 키는 HTTP 400과 `code=INVALID_SORT`, 잘못된 방향 또는 단독 `order`는 HTTP 400과 `code=INVALID_ORDER`를 반환합니다. 스테이지 클리어 조합은 기존 `sort=low|high`를 사용합니다.
+`GET /api/stages?sort=battlePower&order=desc&page=2&limit=10&fields=id`는 전투력 순위 11~20번째의 ID를 반환합니다. 위 12개 목록은 `page`와 `limit` 생략 시 전체가 기본입니다. `page`는 1부터 시작하고 `offset`보다 우선합니다. `page`만 지정하면 50개씩, `limit`은 최대 500개입니다. REST에서 지원하지 않는 정렬 키, 잘못된 방향 또는 단독 `order`는 정렬 조건 전체를 무시하고 기존 순서를 유지합니다. 필터와 페이지 검증은 그대로 적용합니다. 스테이지 클리어 조합은 기존 `sort=low|high`를 사용합니다.
 
 ## 공통: 필드 선택 `?fields=`
 

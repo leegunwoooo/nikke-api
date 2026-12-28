@@ -4,6 +4,37 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
+// src/list-query.ts
+var SORT_KEYS = {
+  "/api/nikkes": ["id", "resourceId", "rarity", "class", "corporation"],
+  "/api/scenes": ["groupId", "category", "chapter", "lines"],
+  "/api/events": ["id", "title", "episodes", "totalLines"],
+  "/api/stages": ["id", "chapter", "mode", "battlePower"],
+  "/api/costumes": ["id", "grade", "costumeIndex"],
+  "/api/equips/options": ["id", "groupId", "rank"],
+  "/api/equips": ["id", "rare", "slot", "class"],
+  "/api/avatars": ["iconId", "resourceId", "costumeIndex"],
+  "/api/favorites": ["id", "rare"],
+  "/api/cubes": ["id"],
+  "/api/archives": ["id", "eventId", "startDate", "endDate"],
+  "/api/relics": ["groupId", "collection", "lines"]
+};
+function validSort(path2, sort, order2) {
+  if (!sort || !Object.hasOwn(SORT_KEYS, path2)) return false;
+  const keys = SORT_KEYS[path2];
+  return keys.includes(sort) && (order2 === void 0 || order2 === "asc" || order2 === "desc");
+}
+function ordered(rows, key2, desc) {
+  const value = (row) => row[key2];
+  return [...rows].sort((a, b) => {
+    const x = value(a), y = value(b);
+    if (x == null || y == null) return Number(x == null) - Number(y == null);
+    const sign = desc ? -1 : 1;
+    if (typeof x === "number" && typeof y === "number") return sign * (x - y);
+    return sign * (String(x) < String(y) ? -1 : String(x) > String(y) ? 1 : 0);
+  });
+}
+
 // src/read-cache.ts
 function bounded(load, message, ms = 3e4) {
   let timer;
@@ -383,32 +414,6 @@ var getQueryParams = (url2, key2) => {
   return _getQueryParam(url2, key2, true);
 };
 var decodeURIComponent_ = decodeURIComponent;
-
-// src/list-query.ts
-var SORT_KEYS = {
-  "/api/nikkes": ["id", "resourceId", "rarity", "class", "corporation"],
-  "/api/scenes": ["groupId", "category", "chapter", "lines"],
-  "/api/events": ["id", "title", "episodes", "totalLines"],
-  "/api/stages": ["id", "chapter", "mode", "battlePower"],
-  "/api/costumes": ["id", "grade", "costumeIndex"],
-  "/api/equips/options": ["id", "groupId", "rank"],
-  "/api/equips": ["id", "rare", "slot", "class"],
-  "/api/avatars": ["iconId", "resourceId", "costumeIndex"],
-  "/api/favorites": ["id", "rare"],
-  "/api/cubes": ["id"],
-  "/api/archives": ["id", "eventId", "startDate", "endDate"],
-  "/api/relics": ["groupId", "collection", "lines"]
-};
-function ordered(rows, key2, desc) {
-  const value = (row) => row[key2];
-  return [...rows].sort((a, b) => {
-    const x = value(a), y = value(b);
-    if (x == null || y == null) return Number(x == null) - Number(y == null);
-    const sign = desc ? -1 : 1;
-    if (typeof x === "number" && typeof y === "number") return sign * (x - y);
-    return sign * (String(x) < String(y) ? -1 : String(x) > String(y) ? 1 : 0);
-  });
-}
 
 // src/library.ts
 function route2(path2, summary, list = true, filters = []) {
@@ -28843,10 +28848,9 @@ function buildOpenapi(pkgVersion) {
   for (const [path2, keys] of Object.entries(SORT_KEYS)) {
     const op = openapi.paths[path2].get;
     op.parameters.push(
-      { name: "sort", in: "query", schema: { type: "string", enum: keys }, description: "\uD544\uD130 \uD6C4 \uD398\uC774\uC9C0\uB97C \uB098\uB204\uAE30 \uC804\uC5D0 \uC815\uB82C" },
-      { name: "order", in: "query", schema: { type: "string", enum: ["asc", "desc"] }, description: "sort \uC9C0\uC815 \uC2DC \uAE30\uBCF8 asc. \uB204\uB77D\uAC12\uC740 \uD56D\uC0C1 \uB9C8\uC9C0\uB9C9" }
+      { name: "sort", in: "query", schema: { type: "string", enum: keys }, description: "\uD544\uD130 \uD6C4 \uD398\uC774\uC9C0\uB97C \uB098\uB204\uAE30 \uC804\uC5D0 \uC815\uB82C. \uC9C0\uC6D0\uD558\uC9C0 \uC54A\uB294 \uD0A4\uB098 \uBC29\uD5A5\uC740 \uC6D0\uBCF8 \uC21C\uC11C \uC720\uC9C0" },
+      { name: "order", in: "query", schema: { type: "string", enum: ["asc", "desc"] }, description: "sort \uC9C0\uC815 \uC2DC \uAE30\uBCF8 asc. \uB2E8\uB3C5 order\uB294 \uBB34\uC2DC. \uB204\uB77D\uAC12\uC740 \uD56D\uC0C1 \uB9C8\uC9C0\uB9C9" }
     );
-    op.responses["400"].description += " \uB610\uB294 \uC798\uBABB\uB41C sort\xB7order (INVALID_SORT\xB7INVALID_ORDER)";
   }
   const fieldsParam = {
     name: "fields",
@@ -28989,14 +28993,10 @@ function pageQuery(c, defaultSize) {
 }
 function listPage(c, path2, rows) {
   const { sort, order: order2 } = c.req.query();
-  const keys = SORT_KEYS[path2];
-  if (sort !== void 0 && !keys.includes(sort)) return { error: "invalid sort", code: "INVALID_SORT" };
-  if (order2 !== void 0 && (!sort || order2 !== "asc" && order2 !== "desc"))
-    return { error: "invalid order", code: "INVALID_ORDER" };
   const count = rows.length;
   const pg = pageQuery(c, count);
   if ("error" in pg) return { error: pg.error };
-  const list = sort ? ordered(rows, sort, order2 === "desc") : rows;
+  const list = validSort(path2, sort, order2) ? ordered(rows, sort, order2 === "desc") : rows;
   return {
     meta: { count, offset: pg.off, ...pg.page ? { page: pg.page, totalPages: Math.ceil(count / pg.lim) } : {} },
     rows: list.slice(pg.off, pg.off + pg.lim)
@@ -31551,7 +31551,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "db3a3369d3f4";
+var BUILD_ID = false ? void 0 : "5eee06a20a47";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
@@ -31989,6 +31989,14 @@ var router = {
     if (isGet) {
       url2.searchParams.delete("refresh");
       for (const p of [...url2.searchParams.keys()]) if (!ALLOWED_PARAMS.has(p)) url2.searchParams.delete(p);
+      if (Object.hasOwn(SORT_KEYS, routePath) && !validSort(
+        routePath,
+        url2.searchParams.get("sort") ?? void 0,
+        url2.searchParams.get("order") ?? void 0
+      )) {
+        url2.searchParams.delete("sort");
+        url2.searchParams.delete("order");
+      }
       callerArea = url2.searchParams.has("area");
       url2.searchParams.sort();
       const f = url2.searchParams.getAll("fields");

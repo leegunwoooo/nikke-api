@@ -172,10 +172,11 @@ test("every sortable list supports the documented page and projection contract",
     const data: any = await result.json();
     assert.equal(data.page, 1, url);
     assert.equal(data.totalPages, data.count, url);
+    const original = await (await app.request(url)).json();
     for (const bad of ["sort=unknown", "order=desc", "sort=" + key + "&order=bad"]) {
       const response = await app.request(url + "?" + bad);
-      assert.equal(response.status, 400, url + bad);
-      assert.equal((await response.json() as any).code, bad === "sort=unknown" ? "INVALID_SORT" : "INVALID_ORDER");
+      assert.equal(response.status, 200, url + bad);
+      assert.deepEqual(await response.json(), original, url + bad);
     }
   }
 });

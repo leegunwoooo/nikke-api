@@ -304,7 +304,7 @@
         {
           "name": "성우 역검색",
           "request": {
-            "description": "데이터 갱신 중 버전이 어긋나면 캐릭터 파일 기준으로 응답하며 해당 결과는 캐시하지 않습니다.",
+            "description": "ID 내림차순으로 조회합니다. 정렬 키나 방향이 잘못되면 기존 순서를 유지합니다. 데이터 갱신 중 버전이 어긋나면 캐릭터 파일 기준으로 응답하며 해당 결과는 캐시하지 않습니다.",
             "method": "GET",
             "url": "{{baseUrl}}/api/nikkes?cv=김보나&voiceLang=ko&sort=id&order=desc&fields=id,name"
           }

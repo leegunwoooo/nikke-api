@@ -1,4 +1,4 @@
-import { ordered, SORT_KEYS } from "./list-query.js";
+import { ordered, SORT_KEYS, validSort } from "./list-query.js";
 import { bounded, recentJson } from "./read-cache.js";
 import { libraryRoutes, readLibrary } from "./library.js";
 import { campaignRoutes } from "./campaign.js";
@@ -100,14 +100,10 @@ function pageQuery(c: Context, defaultSize: number) {
 // Filter first, then order the full result before slicing and projecting fields.
 function listPage<T extends object>(c: Context, path: keyof typeof SORT_KEYS, rows: T[]) {
   const { sort, order } = c.req.query();
-  const keys: readonly string[] = SORT_KEYS[path];
-  if (sort !== undefined && !keys.includes(sort)) return { error: "invalid sort", code: "INVALID_SORT" } as const;
-  if (order !== undefined && (!sort || (order !== "asc" && order !== "desc")))
-    return { error: "invalid order", code: "INVALID_ORDER" } as const;
   const count = rows.length;
   const pg = pageQuery(c, count);
   if ("error" in pg) return { error: pg.error };
-  const list = sort ? ordered(rows, sort, order === "desc") : rows;
+  const list = validSort(path, sort, order) ? ordered(rows, sort, order === "desc") : rows;
   return {
     meta: { count, offset: pg.off, ...(pg.page ? { page: pg.page, totalPages: Math.ceil(count / pg.lim) } : {}) },
     rows: list.slice(pg.off, pg.off + pg.lim),
