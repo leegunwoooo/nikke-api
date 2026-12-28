@@ -1,3 +1,4 @@
+import { campaignRoutes } from "./campaign.js";
 import { createHash } from "node:crypto";
 import { catalogDelta, indexCatalog, pointerValue } from "./catalog-diff.js";
 import { catalogRoutes, syncTables, effectChain, filterCatalog, type CatalogRow } from "./catalog.js";
@@ -750,7 +751,7 @@ app.get("/", (c) =>
     source: "Unofficial — data © SHIFT UP / Level Infinite",
     syncedAt: characterData.syncedAt,
     endpoints: {
-      ...Object.fromEntries(catalogRoutes.map(r => ["GET " + r.path, r.summary])),
+      ...Object.fromEntries([...catalogRoutes, ...campaignRoutes].map(r => ["GET " + r.path, r.summary])),
       "GET /api/nikkes":
         "list; filters: q, element, class, burst, corporation, weapon, rarity; limit/offset pagination",
       "GET /api/nikkes/:id": "detail by id / resourceId / name (fuzzy)",
@@ -1871,6 +1872,52 @@ app.get("/api/story/next", async (c) => {
   const missed = done.size ? entries.slice(0, Math.max(pos, 0)).filter((e) => e.kind !== "main" && e.required && e.inData && !isDone(e)) : [];
   return c.json({ position: pos >= 0 ? entries[pos] : null, next, missed, sources: ROUTE_SOURCES });
 });
+
+const campaignIndex = memo(() => storage.readJson<{ revision: string; missing: number[]; powerMismatch: number[] }>("campaign/index.json"));
+const campaignModels = memo(() => storage.readJson<CatalogRow[]>("campaign/models.json"));
+const campaignReverse = memo(() => storage.readJson<Record<number, number[]>>("campaign/reverse.json"));
+for (const route of campaignRoutes) {
+  app.get(route.path, async c => {
+    const param = c.req.param("id");
+    const unavailable = () => c.json({ error: "campaign data unavailable" }, 503);
+    const absent = () => c.json({ error: "not found" }, 404);
+    if (route.list) {
+      const paging = pageQuery(c, 0);
+      if ("error" in paging) return c.json({ error: paging.error }, 400);
+    }
+    const index = await campaignIndex().catch(() => null);
+    if (!index) return unavailable();
+    const { revision } = index;
+    if (route.path.startsWith("/api/stages/")) {
+      const stageId = await stageIdFromParam(param ?? "");
+      if (!stageId || !(await getStageRows()).some(s => s.id === stageId)) return absent();
+      if (index.missing.includes(stageId)) return unavailable();
+      const shard = await storage.readJson<Record<number, Record<string, unknown>>>(
+        "campaign/stage-" + Math.floor(stageId / 1000) + ".json").catch(() => null);
+      const key = route.path.split("/").at(-1)!;
+      const row = shard?.[stageId];
+      if (!row || !(key in row)) return unavailable();
+      const meta = { revision, stageId, powerMismatch: index.powerMismatch.includes(stageId) };
+      return route.list ? paged(c, "rows", row[key] as unknown[], meta, fieldsOf(c))
+        : c.json({ ...meta, [key]: row[key] });
+    }
+    const id = Number(param);
+    if (param !== undefined && (!/^[1-9][0-9]*$/.test(param) || !Number.isSafeInteger(id))) return absent();
+    if (route.path === "/api/monsters/:id/stages") {
+      const reverse = await campaignReverse().catch(() => null);
+      if (!reverse) return unavailable();
+      if (!reverse[id]) return absent();
+      const ids = new Set(reverse[id]);
+      return paged(c, "rows", (await getStageRows()).filter(s => ids.has(s.id)),
+        { revision, monsterId: id, missingStages: index.missing.length }, fieldsOf(c));
+    }
+    const models = await campaignModels().catch(() => null);
+    if (!models) return unavailable();
+    if (route.list) return paged(c, "rows", models, { revision }, fieldsOf(c));
+    const model = models.find(r => r.id === id);
+    return model ? c.json({ revision, model }) : absent();
+  });
+}
 
 app.get("/api/stages", async (c) => {
   const { q, chapter, mode, limit, offset } = c.req.query();

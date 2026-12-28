@@ -12,7 +12,7 @@ export const catalogRoutes = [
   route("infra-core", "인프라 코어 등급별 경험치와 기능", ["Grade"]),
   route("consumables", "소비 아이템의 사용 조건과 수치", ["id", "ItemType", "ItemSubType", "ItemRare", "UseType"]),
   route("boost-buffs", "부스트 버프 조건", ["id", "GroupId", "ConditionType", "ConditionId"]),
-  route("monsters", "소환표에 연결된 몬스터", ["id", "MonsterModelId", "UiGrade"]),
+  route("monsters", "몬스터 원본 목록", ["id", "MonsterModelId", "UiGrade"]),
   route("monsters", "몬스터 원본 수치와 스킬 연결", [], "detail", "monsters/:id"),
   route("monster-skills", "몬스터가 사용하는 스킬", [], "monster", "monsters/:id/skills"),
   route("monster-parts", "모델별 몬스터 부위", [], "monster", "monsters/:id/parts"),

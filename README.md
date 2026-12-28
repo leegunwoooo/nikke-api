@@ -10,6 +10,8 @@
 > - [`content/favorite-stories/`](content/favorite-stories/README.md)의 애장품 스토리: 공개 영상 화면에서 옮겨 적어 이 저장소에 보관합니다.
 > - `library` 카테고리의 스토리: 커뮤니티 기록 [Nikke Forbidden Library](https://github.com/VoMiRin/Nikke-Forbidden-Library)에서 가져와 API 형식으로 변환해 제공합니다. 미수록 스토리 임시 대본 규칙은 [`content/library-stories/`](content/library-stories/README.md)에 있습니다.
 > - 스킬 효과는 [SkyXMoon/NikkeAssets 글로벌 공개 테이블](https://github.com/SkyXMoon/NikkeAssets/tree/51c01a56d9c3a2962e77f1adf3e582256492c8cf/global/staticdata/json)을 참조합니다. 공개 도감의 스킬과 연결되는 발동 조건·수치·식별자만 제공합니다.
+> - 캠페인 전투·적 편성·웨이브·보상과 랩처 모델은 [Nikke Library 공개 데이터](https://github.com/coolguydlm123/nikke-library/tree/gh-pages/api)에서 필요한 필드를 가져옵니다. 확인한 저장소에는 별도의 재배포 라이선스가 명시되어 있지 않습니다. 출처 표기가 재배포 허락을 의미하지 않습니다. 게임 자료의 권리는 원권리자에게 있으며, 권리자의 요청에 따라 해당 자료를 제외합니다.
+> - 매일 데이터 갱신 시 Nikke Library의 `gh-pages` 커밋 변경을 확인합니다. 신규 챕터·밸런스 변경은 원본 갱신과 API 빌드가 끝난 뒤 반영되므로 게임과 시차가 생길 수 있습니다. 각 캠페인 응답의 `revision`으로 출처 버전을 확인하세요.
 > - 버스트 컷신: [ArtHub](https://github.com/Talors1225/arthub-viewer-web)의 공개 Spine 리소스를 참조합니다. [검증된 URL 메타데이터](content/burst-cutscenes/README.md)를 보관하며, 뷰어는 배경과 캐릭터를 하나의 컷신으로 재생합니다. 원본 게임 파일은 저장소에 포함하지 않고, 뷰어 요청 시 목록에 있는 파일만 중계·캐시합니다.
 >
 > 상업적 이용을 금지하며, 권리자의 요청이 있을 경우 즉시 서비스를 중단합니다.
@@ -170,7 +172,9 @@ GET /api/patches?from=20261030080410319&to=20261221002730256
 | `GET /api/arena` · `/api/arena/rewards` · `/api/infra-core` · `/api/consumables` · `/api/boost-buffs` | [아레나·인프라 코어·소비 아이템·부스트 조건](API.md#아레나와-성장-조건) |
 | `GET /api/skills/:id/chain` | [발동 조건별 시작 ID와 연쇄 효과 관계](API.md#스킬-효과-연결) |
 | `GET /api/catalog/changes` · `/api/catalog/history` | [수집본 증분 동기화와 필드 이력](API.md#증분-동기화와-필드-이력) |
-| `GET /api/monsters` · `/api/monster-skills/:id` · `/api/covers` | [소환표 기준 몬스터·부위·스킬·엄폐물](API.md#몬스터와-강화-데이터) |
+| `GET /api/stages/:id/enemies` · `/waves` · `/battle` · `/rewards` | [캠페인 적 편성·등장 시간·전투 규칙·보상](API.md#캠페인-전투-데이터). 예시 `/api/stages/50-36/enemies` |
+| `GET /api/monsters/:id/stages` · `/api/monster-models` · `/api/monster-models/:id` | 랩처별 출현 스테이지, 모델 목록과 변형 ID |
+| `GET /api/monsters` · `/api/monster-skills/:id` · `/api/covers` | [몬스터·부위·스킬·엄폐물](API.md#몬스터와-강화-데이터) |
 | `GET /api/favorites/:id/probabilities` · `/api/favorites/:id/exp` · `/api/equips/exp` | 소장품·장비 강화 원본 수치 |
 | `GET /api/references/:id` · `/api/meta/effect-enums` · `/api/meta/coverage` | 내부 ID 역참조, 효과 코드와 미해석·결측 정보 |
 | `GET /api/effects` · `/api/skills/:id/effects` | [레벨별 버프·디버프와 효과 ID 역조회](#버프디버프-조회) |

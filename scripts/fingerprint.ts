@@ -1,3 +1,4 @@
+import { campaignRevision } from "./campaign.js";
 import crypto from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -84,11 +85,13 @@ async function main() {
     for (const f of readdirSync(dir).sort()) hash.update(readFileSync(path.join(dir, f)));
   }
   // so does moving the pinned story archive
+  hash.update(campaignRevision());
   hash.update(`${LIBRARY_REPO}@${LIBRARY_COMMIT}`);
   // build inputs that change dist without touching the CDN — editing them
   // must trigger a redeploy, not wait for the weekly forced one
   for (const f of [
     "scripts/build.ts",
+    "scripts/campaign.ts",
     "scripts/cubes.ts",
     "scripts/main-chapters.ts",
     "scripts/effects.ts",

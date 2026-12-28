@@ -1,3 +1,4 @@
+import { campaignRoutes } from "./campaign.js";
 import { catalogRoutes } from "./catalog.js";
 import { createMcpHandler, McpServer, ResourceNotFoundError, ResourceTemplate } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
@@ -123,7 +124,10 @@ const NIKKE_EXTRA = {
 // it spends the same shared account, so only the rate-limited
 // get_stage_lineups may call it; /api/tables is allowed but big raw
 // tables need ?limit/offset to fit a tool response
-const catalogPaths = catalogRoutes.map(r => new RegExp("^" + r.path.replace(":id", "[0-9]+") + "$"));
+const catalogPaths = [
+  ...campaignRoutes.map(r => new RegExp("^" + r.path.replace(":id", r.path.startsWith("/api/stages/") ? "[0-9]+(?:-[0-9]+)?" : "[0-9]+") + "$")),
+  ...catalogRoutes.map(r => new RegExp("^" + r.path.replace(":id", "[0-9]+") + "$")),
+];
 const API_GET_ALLOWED = /^\/api\/(stages(?!\/[^/]*\/)|costumes|equips|avatars|cubes|meta|cdn|tables|archives|relics|nikkes\/[^/?]+\/(spine|spine\.gif|burst|burst\.gif))(\/|\?|$)/;
 
 const READ_ONLY = { readOnlyHint: true, idempotentHint: true, openWorldHint: false } as const;
@@ -842,7 +846,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
     {
       title: "Call another read endpoint",
       description:
-        "Catalog (use limit=5 for skills and shots, snapshot from /api/meta/manifest). For archived buff and debuff records use /api/skills/:id/effects?level=1 or /api/effects?functionId=101030101. Use /api/meta/coverage for gaps and /api/meta/sources for pinned versions. Arena rewards use MinRank as id. Boost buffs expose conditions. Use /api/skills/:id/chain?level=1 for trigger roots and directed effect links. Use /api/catalog/changes?table=skills with from and snapshot for sync. /api/catalog/history needs table, key and a JSON pointer field. Monster and growth values are raw. Check sourceVersion and missing IDs: " + catalogRoutes.map(r => r.path).join(", ") + ". GET the endpoints without a dedicated tool: /api/stages (?chapter=&mode=), /api/stages/:id, /api/costumes (?nikke=&grade=), /api/costumes/:id, /api/equips, /api/equips/options, /api/cubes, /api/avatars, /api/meta/filters, /api/archives (?type=, in-game record-room hierarchy), /api/relics (?q=&category=lost_relics|event_lost_relics&collection=, 유실물 씬 + 컬렉션 롤업), /api/tables and /api/tables/:file (raw synced tables — tower_list, stage_list, CharacterLevelTable etc.; page big ones with ?limit=&offset=), /api/nikkes/:id/spine (asset urls; stand.gif = pre-rendered lobby idle gif) and /api/nikkes/:id/spine.gif?skin=&anim= (idle=로비 대기, action=터치 리액션) and /api/nikkes/:id/burst.gif?skin= (pre-rendered burst cutscene; both come back as a {redirect} to the jsDelivr file). Add lang=ko to flatten names. See /openapi.json for parameters.",
+        "Catalog (use limit=5 for skills and shots, snapshot from /api/meta/manifest). Campaign stage example /api/stages/50-36/waves. Monster IDs link to /api/monsters/:id/stages. Campaign paths: " + campaignRoutes.map(r => r.path).join(", ") + ". For archived buff and debuff records use /api/skills/:id/effects?level=1 or /api/effects?functionId=101030101. Use /api/meta/coverage for gaps and /api/meta/sources for pinned versions. Arena rewards use MinRank as id. Boost buffs expose conditions. Use /api/skills/:id/chain?level=1 for trigger roots and directed effect links. Use /api/catalog/changes?table=skills with from and snapshot for sync. /api/catalog/history needs table, key and a JSON pointer field. Monster and growth values are raw. Check sourceVersion and missing IDs: " + catalogRoutes.map(r => r.path).join(", ") + ". GET the endpoints without a dedicated tool: /api/stages (?chapter=&mode=), /api/stages/:id, /api/costumes (?nikke=&grade=), /api/costumes/:id, /api/equips, /api/equips/options, /api/cubes, /api/avatars, /api/meta/filters, /api/archives (?type=, in-game record-room hierarchy), /api/relics (?q=&category=lost_relics|event_lost_relics&collection=, 유실물 씬 + 컬렉션 롤업), /api/tables and /api/tables/:file (raw synced tables — tower_list, stage_list, CharacterLevelTable etc.; page big ones with ?limit=&offset=), /api/nikkes/:id/spine (asset urls; stand.gif = pre-rendered lobby idle gif) and /api/nikkes/:id/spine.gif?skin=&anim= (idle=로비 대기, action=터치 리액션) and /api/nikkes/:id/burst.gif?skin= (pre-rendered burst cutscene; both come back as a {redirect} to the jsDelivr file). Add lang=ko to flatten names. See /openapi.json for parameters.",
       inputSchema: z.object({
         path: z.string().startsWith("/api/").describe("Path with query string, e.g. /api/stages?chapter=1&lang=ko"),
       }),

@@ -1,0 +1,99 @@
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const repo = "https://github.com/coolguydlm123/nikke-library.git";
+const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", timeout: 180000 });
+
+export function campaignRevision() {
+  const sha = process.env.NIKKE_CAMPAIGN_REVISION || git("ls-remote", repo, "refs/heads/gh-pages").split(/\s/)[0];
+  if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error("Invalid Nikke Library revision");
+  return sha;
+}
+
+// Only materialize the public data files. Never run code from the data repository.
+export async function buildCampaign(raw: string, out: string) {
+  const dir = await mkdtemp(join(tmpdir(), "nikke-campaign-"));
+  try {
+    const revision = campaignRevision();
+    git("clone", "-q", "--depth=1", "--filter=blob:none", "--no-checkout", "-b", "gh-pages", repo, dir);
+    if (git("-C", dir, "rev-parse", "HEAD").trim() !== revision)
+      throw new Error("Nikke Library changed during refresh");
+    git("-C", dir, "sparse-checkout", "set", "--no-cone", "/api/stage/*__kind.campaign.json", "/api/monsters.json", "/api/stages.json");
+    git("-C", dir, "checkout", "-q");
+    await importCampaign(join(dir, "api"), raw, out, revision);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+type Enemy = { id: number; name: string; grade: string; element: string[]; stats?: Record<string, number> };
+type Spawn = Enemy & { count: number; from: number; to: number };
+type Item = { type: string; id: number; name: string; amount: number; chance: number };
+type Stage = {
+  id: number; mode: string; category: string; lv: number; cp: number; quickBattle: boolean;
+  battle: { mode: string; battleTime: number; repeat: boolean; distance: Record<string, number>;
+    targets: Enemy[]; enemies: Enemy[]; waves: Spawn[][]; spawnData: boolean };
+  reward: null | { userExp: number; characterExp: number; items: Item[] };
+};
+type Model = { id: number; name: string; grade: string; generation: string; attribute: string;
+  size: string; move: string; role: string };
+type Local = { id: number; chapter_id: number; chapter_mod: string; standard_battle_power: number; name_localkey: { name: string } };
+const json = async <T>(file: string): Promise<T> => JSON.parse(await readFile(file, "utf8"));
+
+export async function importCampaign(api: string, raw: string, out: string, revision: string) {
+  const root = join(out, "campaign");
+  await mkdir(root, { recursive: true });
+  const emit = (key: string, value: unknown) => writeFile(join(root, key + ".json"), JSON.stringify(value));
+  const stages = await json<Local[]>(join(raw, "stage_list.json"));
+  const catalog = await json<{ chapters: { modes: Record<string, { id: number }[]> }[] }>(join(api, "stages.json"));
+  const available = new Set(catalog.chapters.flatMap(c => Object.values(c.modes).flat().map(r => r.id)));
+  const monsters = await json<{ id: number; MonsterModelId: number }[]>(join(out, "catalog/monsters.json"));
+  const models = await json<Model[]>(join(api, "monsters.json"));
+  const byId = new Map(monsters.map(m => [m.id, m.MonsterModelId]));
+  const modelRows = models.map(({ id, name, grade, generation, attribute, size, move, role }) =>
+    ({ id, name, grade, generation, attribute, size, move, role,
+      monsterIds: monsters.filter(m => m.MonsterModelId === id).map(m => m.id) }));
+  if (!modelRows.length || !byId.size) throw new Error("Empty monster data");
+  await emit("models", modelRows);
+  const reverse: Record<number, number[]> = Object.fromEntries(monsters.map(m => [m.id, []]));
+  const shards = new Map<number, Record<number, unknown>>();
+  const missing: number[] = [], powerMismatch: number[] = [];
+  const unknown = new Set<number>();
+  for (const local of stages) {
+    const id = local.id;
+    if (!Number.isSafeInteger(id)) throw new Error("Invalid stage ID");
+    if (!available.has(id)) { missing.push(id); continue; }
+    const row = await json<Stage>(join(api, "stage/id." + id + "__kind.campaign.json"));
+    const b = row.battle;
+    if (row.id !== id || row.mode !== local.chapter_mod || !b?.enemies.length || !b.waves.length || !b.battleTime)
+      throw new Error("Invalid campaign stage " + id);
+    if (row.cp !== local.standard_battle_power) powerMismatch.push(id);
+    const enemies = b.enemies.map(({ id: monsterId, name, grade, element, stats }) => {
+      if (!Number.isSafeInteger(monsterId) || monsterId <= 0) throw new Error("Invalid enemy at " + id);
+      if (!byId.has(monsterId)) unknown.add(monsterId);
+      (reverse[monsterId] ??= []).push(id);
+      return { id: monsterId, name, grade, element, stats, modelId: byId.get(monsterId) ?? null };
+    });
+    const waves = b.waves.map((wave, i) => ({ wave: i + 1, spawns: wave.map(({ id, count, from, to }) => {
+      if (!enemies.some(e => e.id === id) || !Number.isInteger(count) || count < 1) throw new Error("Invalid spawn " + id);
+      return { monsterId: id, count, from, to };
+    }) }));
+    const key = Math.floor(id / 1000);
+    if (!shards.has(key)) shards.set(key, {});
+    const reward = row.reward;
+    shards.get(key)![id] = {
+      enemies, waves,
+      battle: { category: row.category, level: row.lv, quickBattle: row.quickBattle, mode: b.mode,
+        battleTime: b.battleTime, repeat: b.repeat, distance: b.distance, spawnData: b.spawnData,
+        targetIds: b.targets.map(t => t.id) },
+      rewards: reward && { userExp: reward.userExp, characterExp: reward.characterExp,
+        items: reward.items.map(({ type, id, name, amount, chance }) => ({ type, id, name, amount, chance })) },
+    };
+  }
+  if (!shards.size) throw new Error("No matching campaign stages");
+  for (const [key, rows] of shards) await emit("stage-" + key, rows);
+  await emit("reverse", reverse);
+  await emit("index", { revision, missing, powerMismatch, unknownMonsterIds: [...unknown], count: stages.length - missing.length });
+}

@@ -7,7 +7,7 @@ export const growthSources = {
   "infra-core": ["InfraCoreGradeTable"],
   "consumables": ["ItemConsumeTable"],
   "boost-buffs": ["BoostBuffTable"],
-  monsters: ["MonsterTable", "MonsterCallingListTable"],
+  monsters: ["MonsterTable"],
   "monster-skills": ["MonsterSkillTable"],
   "monster-parts": ["MonsterPartsTable"],
   "monster-stats": ["MonsterStatEnhanceTable"],
@@ -36,11 +36,7 @@ export async function loadGrowth(cache: string, favorites: Set<number>): Promise
     }
     return result;
   }
-  const calls = await archiveTable<{ MonsterId: number }>(cache, "MonsterCallingList");
-  const ids = new Set(Array.from(calls.values(), r => r.MonsterId));
-  const monsters = (await select("Monster", "ElementId MonsterModelId UiGrade HpRatio DefenceRatio AttackRatio PassiveSkillId SkillData StatenhanceId"))
-    .filter(m => ids.has(Number(m.id)));
-  if (monsters.length !== ids.size) throw new Error("Missing called monster");
+  const monsters = await select("Monster", "ElementId MonsterModelId UiGrade HpRatio DefenceRatio AttackRatio PassiveSkillId SkillData StatenhanceId");
   for (const monster of monsters) {
     monster.SkillData = (monster.SkillData as CatalogRow[]).filter(slot =>
       slot.SkillId || (slot.UseFunctionIdSkill as number[]).some(Boolean) || (slot.HurtFunctionIdSkill as number[]).some(Boolean));

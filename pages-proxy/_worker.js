@@ -17,7 +17,7 @@ var catalogRoutes = [
   route("infra-core", "\uC778\uD504\uB77C \uCF54\uC5B4 \uB4F1\uAE09\uBCC4 \uACBD\uD5D8\uCE58\uC640 \uAE30\uB2A5", ["Grade"]),
   route("consumables", "\uC18C\uBE44 \uC544\uC774\uD15C\uC758 \uC0AC\uC6A9 \uC870\uAC74\uACFC \uC218\uCE58", ["id", "ItemType", "ItemSubType", "ItemRare", "UseType"]),
   route("boost-buffs", "\uBD80\uC2A4\uD2B8 \uBC84\uD504 \uC870\uAC74", ["id", "GroupId", "ConditionType", "ConditionId"]),
-  route("monsters", "\uC18C\uD658\uD45C\uC5D0 \uC5F0\uACB0\uB41C \uBAAC\uC2A4\uD130", ["id", "MonsterModelId", "UiGrade"]),
+  route("monsters", "\uBAAC\uC2A4\uD130 \uC6D0\uBCF8 \uBAA9\uB85D", ["id", "MonsterModelId", "UiGrade"]),
   route("monsters", "\uBAAC\uC2A4\uD130 \uC6D0\uBCF8 \uC218\uCE58\uC640 \uC2A4\uD0AC \uC5F0\uACB0", [], "detail", "monsters/:id"),
   route("monster-skills", "\uBAAC\uC2A4\uD130\uAC00 \uC0AC\uC6A9\uD558\uB294 \uC2A4\uD0AC", [], "monster", "monsters/:id/skills"),
   route("monster-parts", "\uBAA8\uB378\uBCC4 \uBAAC\uC2A4\uD130 \uBD80\uC704", [], "monster", "monsters/:id/parts"),
@@ -357,6 +357,36 @@ var getQueryParams = (url2, key2) => {
   return _getQueryParam(url2, key2, true);
 };
 var decodeURIComponent_ = decodeURIComponent;
+
+// src/campaign.ts
+var campaignRoutes = [
+  { path: "/api/stages/:id/enemies", summary: "\uC2A4\uD14C\uC774\uC9C0\uC758 \uB7A9\uCC98 \uC885\uB958\uC640 \uCD94\uC815 \uB2A5\uB825\uCE58", list: true },
+  { path: "/api/stages/:id/waves", summary: "\uC6E8\uC774\uBE0C\uBCC4 \uB7A9\uCC98 \uC218\uC640 \uCD5C\uCD08\xB7\uCD5C\uC885 \uB4F1\uC7A5 \uC2DC\uAC01", list: true },
+  { path: "/api/stages/:id/battle", summary: "\uC804\uD22C \uADDC\uCE59, \uC81C\uD55C \uC2DC\uAC04, \uAC70\uB9AC\uBCC4 \uC218\uC640 \uBAA9\uD45C ID", list: false },
+  { path: "/api/stages/:id/rewards", summary: "\uC2A4\uD14C\uC774\uC9C0 \uBCF4\uC0C1\uACFC \uD655\uB960", list: false },
+  { path: "/api/monsters/:id/stages", summary: "\uD574\uB2F9 \uB7A9\uCC98\uAC00 \uB4F1\uC7A5\uD558\uB294 \uCEA0\uD398\uC778 \uC2A4\uD14C\uC774\uC9C0", list: true },
+  { path: "/api/monster-models", summary: "\uB7A9\uCC98 \uBAA8\uB378\uACFC \uBCC0\uD615 ID \uBAA9\uB85D", list: true },
+  { path: "/api/monster-models/:id", summary: "\uB7A9\uCC98 \uBAA8\uB378\uACFC \uBCC0\uD615 ID", list: false }
+];
+function campaignPaths(pagination) {
+  return Object.fromEntries(campaignRoutes.map(({ path: path2, summary, list }) => [
+    path2.replace(":id", "{id}"),
+    { get: { summary, tags: ["campaign"], parameters: [
+      ...path2.includes(":id") ? [{
+        name: "id",
+        in: "path",
+        required: true,
+        schema: path2.startsWith("/api/stages/") ? { type: "string", example: "50-36" } : { type: "integer", minimum: 1 }
+      }] : [],
+      ...list ? [...pagination, { name: "fields", in: "query", schema: { type: "string" } }] : []
+    ], responses: {
+      200: { description: list ? "revision, count, offset, rows" : "revision \uBC0F \uC0C1\uC138 \uC815\uBCF4" },
+      400: { description: "\uC798\uBABB\uB41C \uD398\uC774\uC9C0" },
+      404: { description: "\uB300\uC0C1 \uC5C6\uC74C" },
+      503: { description: "\uC790\uB8CC \uC900\uBE44 \uC804" }
+    } } }
+  ]));
+}
 
 // src/factory.ts
 import { createHash as createHash2 } from "node:crypto";
@@ -26474,7 +26504,10 @@ var NIKKE_EXTRA = {
   // icon/descriptionTemplate/values that the default response strips
   skillLevels: ""
 };
-var catalogPaths2 = catalogRoutes.map((r) => new RegExp("^" + r.path.replace(":id", "[0-9]+") + "$"));
+var catalogPaths2 = [
+  ...campaignRoutes.map((r) => new RegExp("^" + r.path.replace(":id", r.path.startsWith("/api/stages/") ? "[0-9]+(?:-[0-9]+)?" : "[0-9]+") + "$")),
+  ...catalogRoutes.map((r) => new RegExp("^" + r.path.replace(":id", "[0-9]+") + "$"))
+];
 var API_GET_ALLOWED = /^\/api\/(stages(?!\/[^/]*\/)|costumes|equips|avatars|cubes|meta|cdn|tables|archives|relics|nikkes\/[^/?]+\/(spine|spine\.gif|burst|burst\.gif))(\/|\?|$)/;
 var READ_ONLY = { readOnlyHint: true, idempotentHint: true, openWorldHint: false };
 var LIVE = { readOnlyHint: true, idempotentHint: true, openWorldHint: true };
@@ -27098,7 +27131,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     "api_get",
     {
       title: "Call another read endpoint",
-      description: "Catalog (use limit=5 for skills and shots, snapshot from /api/meta/manifest). For archived buff and debuff records use /api/skills/:id/effects?level=1 or /api/effects?functionId=101030101. Use /api/meta/coverage for gaps and /api/meta/sources for pinned versions. Arena rewards use MinRank as id. Boost buffs expose conditions. Use /api/skills/:id/chain?level=1 for trigger roots and directed effect links. Use /api/catalog/changes?table=skills with from and snapshot for sync. /api/catalog/history needs table, key and a JSON pointer field. Monster and growth values are raw. Check sourceVersion and missing IDs: " + catalogRoutes.map((r) => r.path).join(", ") + ". GET the endpoints without a dedicated tool: /api/stages (?chapter=&mode=), /api/stages/:id, /api/costumes (?nikke=&grade=), /api/costumes/:id, /api/equips, /api/equips/options, /api/cubes, /api/avatars, /api/meta/filters, /api/archives (?type=, in-game record-room hierarchy), /api/relics (?q=&category=lost_relics|event_lost_relics&collection=, \uC720\uC2E4\uBB3C \uC52C + \uCEEC\uB809\uC158 \uB864\uC5C5), /api/tables and /api/tables/:file (raw synced tables \u2014 tower_list, stage_list, CharacterLevelTable etc.; page big ones with ?limit=&offset=), /api/nikkes/:id/spine (asset urls; stand.gif = pre-rendered lobby idle gif) and /api/nikkes/:id/spine.gif?skin=&anim= (idle=\uB85C\uBE44 \uB300\uAE30, action=\uD130\uCE58 \uB9AC\uC561\uC158) and /api/nikkes/:id/burst.gif?skin= (pre-rendered burst cutscene; both come back as a {redirect} to the jsDelivr file). Add lang=ko to flatten names. See /openapi.json for parameters.",
+      description: "Catalog (use limit=5 for skills and shots, snapshot from /api/meta/manifest). Campaign stage example /api/stages/50-36/waves. Monster IDs link to /api/monsters/:id/stages. Campaign paths: " + campaignRoutes.map((r) => r.path).join(", ") + ". For archived buff and debuff records use /api/skills/:id/effects?level=1 or /api/effects?functionId=101030101. Use /api/meta/coverage for gaps and /api/meta/sources for pinned versions. Arena rewards use MinRank as id. Boost buffs expose conditions. Use /api/skills/:id/chain?level=1 for trigger roots and directed effect links. Use /api/catalog/changes?table=skills with from and snapshot for sync. /api/catalog/history needs table, key and a JSON pointer field. Monster and growth values are raw. Check sourceVersion and missing IDs: " + catalogRoutes.map((r) => r.path).join(", ") + ". GET the endpoints without a dedicated tool: /api/stages (?chapter=&mode=), /api/stages/:id, /api/costumes (?nikke=&grade=), /api/costumes/:id, /api/equips, /api/equips/options, /api/cubes, /api/avatars, /api/meta/filters, /api/archives (?type=, in-game record-room hierarchy), /api/relics (?q=&category=lost_relics|event_lost_relics&collection=, \uC720\uC2E4\uBB3C \uC52C + \uCEEC\uB809\uC158 \uB864\uC5C5), /api/tables and /api/tables/:file (raw synced tables \u2014 tower_list, stage_list, CharacterLevelTable etc.; page big ones with ?limit=&offset=), /api/nikkes/:id/spine (asset urls; stand.gif = pre-rendered lobby idle gif) and /api/nikkes/:id/spine.gif?skin=&anim= (idle=\uB85C\uBE44 \uB300\uAE30, action=\uD130\uCE58 \uB9AC\uC561\uC158) and /api/nikkes/:id/burst.gif?skin= (pre-rendered burst cutscene; both come back as a {redirect} to the jsDelivr file). Add lang=ko to flatten names. See /openapi.json for parameters.",
       inputSchema: object({
         path: string2().startsWith("/api/").describe("Path with query string, e.g. /api/stages?chapter=1&lang=ko")
       }),
@@ -27715,6 +27748,7 @@ function buildOpenapi(pkgVersion) {
     ],
     paths: {
       ...catalogPaths(historyParams),
+      ...campaignPaths(historyParams),
       "/api/nikkes": {
         get: {
           tags: ["nikkes"],
@@ -29128,7 +29162,7 @@ async function createApp(storage, options = {}) {
       source: "Unofficial \u2014 data \xA9 SHIFT UP / Level Infinite",
       syncedAt: characterData.syncedAt,
       endpoints: {
-        ...Object.fromEntries(catalogRoutes.map((r) => ["GET " + r.path, r.summary])),
+        ...Object.fromEntries([...catalogRoutes, ...campaignRoutes].map((r) => ["GET " + r.path, r.summary])),
         "GET /api/nikkes": "list; filters: q, element, class, burst, corporation, weapon, rarity; limit/offset pagination",
         "GET /api/nikkes/:id": "detail by id / resourceId / name (fuzzy)",
         "GET /api/meta/filters": "available filter values",
@@ -30089,6 +30123,56 @@ async function createApp(storage, options = {}) {
     const missed = done.size ? entries.slice(0, Math.max(pos, 0)).filter((e) => e.kind !== "main" && e.required && e.inData && !isDone(e)) : [];
     return c.json({ position: pos >= 0 ? entries[pos] : null, next, missed, sources: ROUTE_SOURCES });
   });
+  const campaignIndex = memo3(() => storage.readJson("campaign/index.json"));
+  const campaignModels = memo3(() => storage.readJson("campaign/models.json"));
+  const campaignReverse = memo3(() => storage.readJson("campaign/reverse.json"));
+  for (const route2 of campaignRoutes) {
+    app.get(route2.path, async (c) => {
+      const param = c.req.param("id");
+      const unavailable = () => c.json({ error: "campaign data unavailable" }, 503);
+      const absent = () => c.json({ error: "not found" }, 404);
+      if (route2.list) {
+        const paging = pageQuery(c, 0);
+        if ("error" in paging) return c.json({ error: paging.error }, 400);
+      }
+      const index = await campaignIndex().catch(() => null);
+      if (!index) return unavailable();
+      const { revision } = index;
+      if (route2.path.startsWith("/api/stages/")) {
+        const stageId = await stageIdFromParam(param ?? "");
+        if (!stageId || !(await getStageRows()).some((s) => s.id === stageId)) return absent();
+        if (index.missing.includes(stageId)) return unavailable();
+        const shard = await storage.readJson(
+          "campaign/stage-" + Math.floor(stageId / 1e3) + ".json"
+        ).catch(() => null);
+        const key2 = route2.path.split("/").at(-1);
+        const row = shard?.[stageId];
+        if (!row || !(key2 in row)) return unavailable();
+        const meta3 = { revision, stageId, powerMismatch: index.powerMismatch.includes(stageId) };
+        return route2.list ? paged(c, "rows", row[key2], meta3, fieldsOf(c)) : c.json({ ...meta3, [key2]: row[key2] });
+      }
+      const id = Number(param);
+      if (param !== void 0 && (!/^[1-9][0-9]*$/.test(param) || !Number.isSafeInteger(id))) return absent();
+      if (route2.path === "/api/monsters/:id/stages") {
+        const reverse = await campaignReverse().catch(() => null);
+        if (!reverse) return unavailable();
+        if (!reverse[id]) return absent();
+        const ids = new Set(reverse[id]);
+        return paged(
+          c,
+          "rows",
+          (await getStageRows()).filter((s) => ids.has(s.id)),
+          { revision, monsterId: id, missingStages: index.missing.length },
+          fieldsOf(c)
+        );
+      }
+      const models = await campaignModels().catch(() => null);
+      if (!models) return unavailable();
+      if (route2.list) return paged(c, "rows", models, { revision }, fieldsOf(c));
+      const model = models.find((r) => r.id === id);
+      return model ? c.json({ revision, model }) : absent();
+    });
+  }
   app.get("/api/stages", async (c) => {
     const { q, chapter, mode, limit, offset } = c.req.query();
     let list = await getStageRows();
@@ -31113,7 +31197,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "4a78d2dc0e98";
+var BUILD_ID = false ? void 0 : "4eaa3ae5f42f";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;

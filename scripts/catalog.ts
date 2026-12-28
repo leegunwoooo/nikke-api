@@ -147,6 +147,7 @@ export async function buildCatalog(
     const read = await priorArchive(previous);
     if (JSON.stringify((await read("meta/sources")).growth) !== JSON.stringify(effectSource)) throw error;
     console.warn("::warning::Reusing pinned growth tables", error.message);
+    if ((await read("meta/coverage")).monsterSelection !== "MonsterTable.Id") throw error;
     const restored = {} as Growth;
     const ids = new Set(favoriteIds);
     for (const key of Object.keys(growthSources) as (keyof Growth)[]) {
@@ -192,7 +193,7 @@ export async function buildCatalog(
   const metadata = describe({ ...combined, reverse });
   await emit("meta/effect-enums", { FunctionType: dictionary });
   await emit("meta/coverage", {
-    monsterSelection: "MonsterCallingList.MonsterId",
+    monsterSelection: "MonsterTable.Id",
     missingEffects: levels.map((rows, i) => ({
       level: i + 1, unavailableSkills: tables.skills.length - rows.length,
       missingFunctionIds: [...new Set(rows.flatMap(r => r.missing as number[]))],

@@ -1,3 +1,4 @@
+import { buildCampaign } from "./campaign.js";
 import { loadGrowth } from "./growth.js";
 import { loadEffects } from "./effects.js";
 import { buildCatalog } from "./catalog.js";
@@ -927,6 +928,8 @@ async function main() {
 
   await buildCatalog(RAW, OUT, characters, speakers, syncedAt, () => loadEffects(path.resolve("data/fx")),
     () => loadGrowth(path.resolve("data/fx"), new Set(favIndex.map(f => f.id))), process.env.NIKKE_PREVIOUS_DIST);
+
+  await buildCampaign(RAW, OUT);
 
   // gif manifests are committed under manifests/ (render-*.ts writes them) —
   // dist is rebuilt from scratch on every deploy, so they must be copied in

@@ -90,7 +90,7 @@
 | `GET /api/skills/:id/chain` | 스킬 효과 연결 관계 | `level` |
 | `GET /api/catalog/changes` | 수집본 증분 동기화 | `table`, `from`, `snapshot`, `key` |
 | `GET /api/catalog/history` | 필드별 수집 이력 | `table`, `key`, `field`, `snapshot` |
-| `GET /api/monsters` | 소환표에 연결된 몬스터 | `MonsterModelId`, `UiGrade`, `id` |
+| `GET /api/monsters` | 몬스터 원본 목록 | `MonsterModelId`, `UiGrade`, `id` |
 | `GET /api/monsters/:id` | 몬스터 수치와 스킬 연결 | — |
 | `GET /api/monsters/:id/skills` | 몬스터 사용 스킬 | — |
 | `GET /api/monsters/:id/parts` | 모델별 부위 | — |
@@ -148,11 +148,27 @@
 - `GET /api/catalog/history?table=skills&key=1010301&field=/skill_value_data/0/skill_value`는 지정한 필드의 수집 시점별 값을 최신순으로 반환합니다. `key`와 `field`는 필수입니다. JSON Pointer에서 배열은 0부터 세고 필드 이름의 `~`는 `~0`, `/`는 `~1`로 씁니다. 값이 그대로인 시점도 포함합니다. `snapshot`으로 시작 시점을 고정할 수 있습니다. 기본 5건, 최대 10건입니다.
 - 이력의 `status`는 `present`, `no-table`, `no-row`, `no-field`로 구분합니다. `null`도 존재하는 값입니다. 수집 파일 검증 실패는 503입니다.
 
+### 캠페인 전투 데이터
+
+[Nikke Library](https://github.com/coolguydlm123/nikke-library/tree/gh-pages/api)의 최신 수집본을 사용합니다. 모든 응답의 `revision`은 해당 저장소의 커밋입니다. 아래 경로는 카탈로그의 과거 `snapshot`을 지원하지 않습니다. 스테이지는 표시 번호(노말 우선) 또는 숫자 ID로 조회합니다. `powerMismatch`가 참이면 두 출처의 권장 전투력이 다릅니다. 목록은 `count`, `offset`, `rows`로 반환하며 `page`, `limit`, `offset`, `fields`를 지원합니다.
+
+| GET | 내용 |
+|---|---|
+| `/api/stages/50-36/enemies` | 등장하는 적 종류 목록. `id`는 몬스터 ID, `modelId`는 모델 ID입니다. 영문명·등급·속성과 원본에서 계산한 능력치 추정값을 제공합니다. |
+| `/api/stages/50-35/waves` | 웨이브 목록. `wave`는 1부터 시작하며 `spawns`에 몬스터별 `monsterId`, 수량 `count`, 최초·최종 등장 초 `from`·`to`를 담습니다. |
+| `/api/stages/6050044/battle` | `battle`에 레벨, 전투 방식, 제한 시간(초), 거리별 수, 반복·빠른 전투 여부와 목표 ID를 담습니다. |
+| `/api/stages/6050044/rewards` | `rewards`에 경험치, 아이템 수량과 원본 확률을 담습니다. 보상 자료가 없으면 `null`입니다. |
+| `/api/monsters/4520060131/stages` | 정확히 해당 변형이 등장한 스테이지 목록. `missingStages`는 편성 미수록 스테이지 수입니다. |
+| `/api/monster-models` | 영문명·분류·이동 방식·역할과 변형 ID 목록을 담은 모델 목록 |
+| `/api/monster-models/452006` | `model.monsterIds`로 개별 몬스터, 스킬, 부위, 성장표를 조회할 수 있습니다. |
+
+대상이 없으면 404, 데이터 갱신 전이거나 도감에 추가된 스테이지의 편성이 아직 없으면 503입니다. 신규 랩처의 수치 표가 미수록이면 `modelId`는 `null`입니다. 웨이브에 기록되지 않은 전투 중 소환물은 포함되지 않을 수 있습니다.
+
 ### 몬스터와 강화 데이터
 
 [SkyXMoon/NikkeAssets 글로벌 자료](https://github.com/SkyXMoon/NikkeAssets/tree/51c01a56d9c3a2962e77f1adf3e582256492c8cf/global/staticdata)의 수치와 식별자를 제공합니다. 원저작권은 SHIFT UP 등 권리자에게 있습니다. `/api/meta/sources`의 `growth`와 `effects`에서 고정한 버전과 커밋을 확인하세요. `syncedAt`은 API 빌드 시각이며 게임 최신 패치를 보장하지 않습니다.
 
-- `/api/monsters/1120010111`에서 `SkillData[].SkillId`를 찾아 `/api/monster-skills/111001`로 조회합니다. 소환표에 등장하는 ID만 수록합니다. 실제 출시 여부는 별도로 확인되지 않았습니다. 빈 슬롯은 제외하며 `skills`는 중복을 제거한 스킬 목록입니다. `PassiveSkillId`는 별도 원본 값입니다.
+- `/api/monsters/1120010111`에서 `SkillData[].SkillId`를 찾아 `/api/monster-skills/111001`로 조회합니다. 고정한 글로벌 MonsterTable의 모든 ID를 수록합니다. 실제 출시 여부는 별도로 확인되지 않았습니다. 빈 슬롯은 제외하며 `skills`는 중복을 제거한 스킬 목록입니다. `PassiveSkillId`는 별도 원본 값입니다.
 - `parts`는 `MonsterModelId`, `stats`는 `StatenhanceId`와 `GroupId`로 연결합니다. `?Lv=1`로 성장표의 1레벨을 찾습니다. 몬스터별 배율 적용 전 값입니다.
 - 소장품은 도감과 일치하는 ID만 수록합니다. `probabilities`는 `ProbabilityGroup`, `exp`는 `FavoriteRare` 기준입니다. `GreatSuccessRate`는 원본 정수이며 0도 그대로 제공합니다. 애장품 표시 단계는 `Level + 1`, 인형은 `Level`입니다.
 - `/api/references/111001?target=monster-skills.id`는 `/api/meta/references`에 등록된 양의 정수 참조를 조회합니다. 같은 숫자가 여러 대상에 쓰일 수 있어 `target`으로 구분합니다. `field`는 참조한 필드, `sourceId`는 해당 행의 식별자입니다. 효과는 `level`도 제공합니다.
