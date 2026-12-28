@@ -39,6 +39,8 @@
         {"name": "캠페인 보상", "request": {"method": "GET", "url": "{{baseUrl}}/api/stages/6050044/rewards"}},
         {"name": "랩처 출현 스테이지", "request": {"method": "GET", "url": "{{baseUrl}}/api/monsters/4520060131/stages"}},
         {"name": "랩처 모델 목록", "request": {"method": "GET", "url": "{{baseUrl}}/api/monster-models"}},
+        {"name": "숫자 원본 표시명", "request": {"method": "GET", "url": "{{baseUrl}}/api/monster-models/152013"}},
+        {"name": "프로비던스 대체 이미지", "request": {"method": "GET", "url": "{{baseUrl}}/api/monster-models/452092"}},
         {"name": "랩처 모델 상세", "request": {"method": "GET", "url": "{{baseUrl}}/api/monster-models/452006"}},
         {"name": "몬스터 원본 목록", "request": {"method": "GET", "url": "{{baseUrl}}/api/monsters?limit=5"}},
         {"name": "몬스터 수치와 스킬 연결", "request": {"method": "GET", "url": "{{baseUrl}}/api/monsters/1120010111"}},

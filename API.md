@@ -162,6 +162,8 @@
 | `/api/monster-models` | 영문명·분류·이동 방식·역할과 변형 ID 목록을 담은 모델 목록 |
 | `/api/monster-models/452006` | `model.monsterIds`로 개별 몬스터, 스킬, 부위, 성장표를 조회할 수 있습니다. |
 
+모델 152013의 `name`과 `nameKo`는 [원본 표시명](https://github.com/coolguydlm123/nikkecsvlibrary/blob/ea26fce6d5/Locale/Locale_Monster.csv) `"9810811510911663"`입니다. 숫자로 변환하면 정밀도를 잃을 수 있습니다. 모델 452092는 자체 아이콘이 없을 때 프로비던스 모델 452002의 아이콘을 사용합니다. 모델 목록·상세의 `imageFallback`은 대체 이미지를 사용한 경우에만 `true`입니다.
+
 모델 목록·상세와 스테이지 적 목록은 기존 영문 `name` 외에 비공식 한국어 `nameKo`와 해당 수집 커밋의 WebP 주소 `imageUrl`을 제공합니다. 이름이나 아이콘을 확인하지 못하면 해당 필드는 `null`입니다. `ko`에는 모델의 분류·세대·재질·크기·이동·역할 또는 적의 등급·속성 배열을 한국어로 담습니다. 예를 들어 `/api/stages/50-36/enemies?fields=nameKo,ko,imageUrl`로 표시용 필드만 조회할 수 있습니다.
 
 대상이 없으면 404, 데이터 갱신 전이거나 도감에 추가된 스테이지의 편성이 아직 없으면 503입니다. 신규 랩처의 수치 표가 미수록이면 `modelId`는 `null`입니다. 웨이브에 기록되지 않은 전투 중 소환물은 포함되지 않을 수 있습니다.

@@ -65,8 +65,22 @@ type Stage = {
     targets: Enemy[]; enemies: Enemy[]; waves: Spawn[][]; spawnData: boolean };
   reward: null | { userExp: number; characterExp: number; items: Item[] };
 };
-type Model = { icon?: string; id: number; name: string; grade: string; generation: string; attribute: string;
+type Model = { icon?: string | null; id: number; name: string; grade: string; generation: string; attribute: string;
   size: string; move: string; role: string };
+type DisplaySource = Pick<Model, "id" | "name" | "icon">;
+
+export function modelDisplay(model: DisplaySource, models: DisplaySource[], revision: string) {
+  // Locale_Monster:1520030131_appearance_name is numeric. Nikke Library substitutes the prefab.
+  const restore = model.id === 152013 && model.name === "bbg003_ce002";
+  const name = restore ? "9810811510911663" : model.name;
+  const own = imageUrl(revision, model.icon);
+  const fallback = !own && model.id === 452092 && name === "Providence"
+    ? imageUrl(revision, models.find(m => m.id === 452002 && m.name === name)?.icon)
+    : null;
+  return { name, nameKo: restore ? name : monsterNameKo(name),
+    imageUrl: own ?? fallback, imageFallback: fallback !== null };
+}
+
 type Local = { id: number; chapter_id: number; chapter_mod: string; standard_battle_power: number; name_localkey: { name: string } };
 const json = async <T>(file: string): Promise<T> => JSON.parse(await readFile(file, "utf8"));
 
@@ -81,7 +95,7 @@ export async function importCampaign(api: string, raw: string, out: string, revi
   const models = await json<Model[]>(join(api, "monsters.json"));
   const byId = new Map(monsters.map(m => [m.id, m.MonsterModelId]));
   const modelRows = models.map(({ id, name, icon, grade, generation, attribute, size, move, role }) =>
-    ({ id, name, nameKo: monsterNameKo(name), imageUrl: imageUrl(revision, icon), grade, generation, attribute, size, move, role,
+    ({ id, ...modelDisplay({ id, name, icon }, models, revision), grade, generation, attribute, size, move, role,
       ko: { grade: ko(grade), generation: ko(generation), attribute: ko(attribute), size: ko(size), move: ko(move), role: ko(role) },
       monsterIds: monsters.filter(m => m.MonsterModelId === id).map(m => m.id) }));
   if (!modelRows.length || !byId.size) throw new Error("Empty monster data");

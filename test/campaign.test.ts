@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { importCampaign, monsterNameKo } from "../scripts/campaign.js";
+import { importCampaign, modelDisplay, monsterNameKo } from "../scripts/campaign.js";
 import { createApp } from "../src/factory.js";
 import { fsStorage } from "../src/storage.js";
 
@@ -65,4 +65,20 @@ test("campaign joins, partial releases, paging and MCP", async t => {
   assert.deepEqual(JSON.parse(msg.result.content[0].text), waves);
   await save("stage/id.1__kind.campaign", { ...stage, id: 999 });
   await assert.rejects(importCampaign(dir, join(dir, "tables"), dir, "test"), /Invalid campaign/);
+});
+
+test("numeric appearance names and Providence artwork preserve source identity", () => {
+  const numeric = modelDisplay({ id: 152013, name: "bbg003_ce002" }, [], "rev");
+  assert.equal(numeric.name, "9810811510911663");
+  assert.equal(numeric.nameKo, numeric.name);
+  const primary = { id: 452002, name: "Providence", icon: "si_xbg002_zeus" };
+  const variant = { id: 452092, name: "Providence", icon: null };
+  const fallback = modelDisplay(variant, [primary], "rev");
+  assert.equal(fallback.imageFallback, true);
+  assert.equal(fallback.imageUrl, modelDisplay(primary, [], "rev").imageUrl);
+  const direct = modelDisplay({ ...variant, icon: "dedicated" }, [primary], "rev");
+  assert.equal(direct.imageFallback, false);
+  assert.ok(direct.imageUrl?.endsWith("/dedicated.webp"));
+  assert.equal(modelDisplay(variant, [], "rev").imageFallback, false);
+  assert.equal(modelDisplay({ ...variant, id: 1 }, [primary], "rev").imageUrl, null);
 });
