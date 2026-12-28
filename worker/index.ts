@@ -118,7 +118,10 @@ const getApp = async (env: Env, ctx?: ExecutionContext): Promise<App> => {
   // cold isolate — build now; learn the current stamp in the background so
   // revalidation has a baseline without a second request-path fetch
   appBuiltAt = now;
-  const built = bounded(createApp(httpStorage(host), { buildId: BUILD_ID, publicOrigin: env.PUBLIC_ORIGIN }));
+  const [syncedAt, version] = dataStamp?.split("|") ?? [];
+  const stamp = syncedAt && version && syncedAt !== "undefined" && version !== "undefined"
+    ? { syncedAt, version } : undefined;
+  const built = bounded(createApp(httpStorage(host), { stamp, buildId: BUILD_ID, publicOrigin: env.PUBLIC_ORIGIN }));
   appPromise = built;
   // a failed (or hung) build must not stay cached — a rejected appPromise
   // would 500 every request in this isolate until it's evicted; retry on the
@@ -569,7 +572,7 @@ const router = {
       const area = await getArea(env, target);
       if (area) url.searchParams.set("area", area);
     }
-    const blaCreds = needsCreds ? await getCreds(env) : undefined;
+    const blaCreds = needsCreds && !(isGet && routePath === "/mcp") ? await getCreds(env) : undefined;
     const app = await getApp(env, ctx);
 
     if (!isGet) {

@@ -549,6 +549,9 @@ test("search_lines finds dialogue and labels its event", async () => {
   const hit = (await tool("search_lines", { q: "우산!" })).json; // punctuation ignored
   assert.equal(hit.count, 1);
   assert.equal(hit.lines[0].speaker, "앵커");
+  const compact = (await tool("search_lines", { q: "우산!", speaker: "앵커", compact: true })).json;
+  const { scene, ...line } = hit.lines[0];
+  assert.deepEqual(compact, { ...hit, lines: [line] });
   assert.deepEqual(hit.lines[0].scene.event, { id: "event_firstaffection", title: "FIRST AFFECTION" });
   // speaker by a variant's name reaches the original's lines
   assert.equal((await tool("search_lines", { speaker: "앵커: 이노센트 메이드" })).json.count, 1);

@@ -137,7 +137,7 @@ const TARGET_AREA_MEMO_MAX = 512;
 
 export const resetTargetAreaMemo = () => targetAreaMemo.clear();
 
-export async function createApp(storage: Storage, options: { buildId?: string; publicOrigin?: string } = {}) {
+export async function createApp(storage: Storage, options: { stamp?: { syncedAt: string; version: string }; buildId?: string; publicOrigin?: string } = {}) {
   const origin = publicOrigin(options.publicOrigin);
 interface CharacterData {
   count: number;
@@ -146,18 +146,40 @@ interface CharacterData {
   characters: Nikke[];
 }
 
-const characterData: CharacterData = JSON.parse(
-  await storage.readText(path.join("characters.json")),
-);
-const characters = characterData.characters.map(withBurstCutscenes);
-const byId = new Map(characters.map((c) => [c.id, c]));
-const byResourceId = new Map(characters.map((c) => [c.resourceId, c]));
-const burstOwner = new Map<string, { nikke: Nikke; skinIndex: number }>();
-for (const n of characters) {
-  if (n.burstCutscene) burstOwner.set(n.burstCutscene.id, { nikke: n, skinIndex: 0 });
-  for (const co of n.costumes) if (co.burstCutscene) burstOwner.set(co.burstCutscene.id, { nikke: n, skinIndex: co.skinIndex });
+const loadCharacters = memo(async () => {
+  const characterData: CharacterData = JSON.parse(
+    await storage.readText(path.join("characters.json")),
+  );
+  if (options.stamp && (characterData.syncedAt !== options.stamp.syncedAt ||
+      (characterData.version && characterData.version !== options.stamp.version))) throw new Error("data stamp changed");
+  const characters = characterData.characters.map(withBurstCutscenes);
+  const byId = new Map(characters.map((c) => [c.id, c]));
+  const byResourceId = new Map(characters.map((c) => [c.resourceId, c]));
+  const burstOwner = new Map<string, { nikke: Nikke; skinIndex: number }>();
+  for (const n of characters) {
+    if (n.burstCutscene) burstOwner.set(n.burstCutscene.id, { nikke: n, skinIndex: 0 });
+    for (const co of n.costumes) if (co.burstCutscene) burstOwner.set(co.burstCutscene.id, { nikke: n, skinIndex: co.skinIndex });
+  }
+  const families = buildFamilies(characters);
+  // costume id → character + costume (built from the character list)
+  const costumeOwner = new Map<number, { nikke: Nikke; costume: Nikke["costumes"][number] }>();
+  for (const n of characters) {
+    for (const co of n.costumes) costumeOwner.set(co.id, { nikke: n, costume: co });
+  }
+  return { characters, byId, byResourceId, burstOwner, families, costumeOwner,
+    syncedAt: characterData.syncedAt, version: characterData.version };
+});
+let characters: Nikke[];
+let byId: Map<number, Nikke>, byResourceId: Map<number, Nikke>;
+let burstOwner: Map<string, { nikke: Nikke; skinIndex: number }>;
+let costumeOwner: Map<number, { nikke: Nikke; costume: Nikke["costumes"][number] }>;
+let families: ReturnType<typeof buildFamilies>;
+async function ensureCharacters() {
+  const loaded = await loadCharacters();
+  ({ characters, byId, byResourceId, burstOwner, families, costumeOwner } = loaded);
+  return { syncedAt: loaded.syncedAt, version: loaded.version };
 }
-const families = buildFamilies(characters);
+const characterData = options.stamp ?? await ensureCharacters();
 const detailCache = new Map<number, Promise<unknown>>();
 
 // null when the data has no detail file; a failed read rejects, so a response
@@ -227,6 +249,9 @@ function lazyIndex<T>(file: string): () => Promise<T[]> {
 }
 
 const getScenes = lazyIndex<SceneIndexEntry>("scenes.json");
+const sceneIndex = memo(async () => new Map((await getScenes()).map(s => [s.groupId, s])));
+const sceneTerms = memo(async () => new Map((await getScenes()).map(s =>
+  [s, [s.groupId, s.name, s.collection, s.libraryCategory].map(v => norm(v ?? ""))])));
 const getEvents = lazyIndex<EventEntry>("events.json");
 const getFavorites = lazyIndex<FavoriteIndexEntry>("favorites.json");
 const getCubes = lazyIndex<{ id: number; rare?: string; name: Record<string, string> }>(
@@ -329,12 +354,6 @@ let equipOptionMap: Record<string, {
 }> | null = null;
 
 let recycleMap: Map<number, { type?: string; subType?: string }> | null = null;
-
-// costume id → character + costume (built from the character list)
-const costumeOwner = new Map<number, { nikke: Nikke; costume: Nikke["costumes"][number] }>();
-for (const n of characters) {
-  for (const co of n.costumes) costumeOwner.set(co.id, { nikke: n, costume: co });
-}
 
 // dist data the route can't answer without — propagate read errors instead of
 // returning a fallback that memo() would then cache permanently
@@ -696,6 +715,18 @@ app.use("*", async (c, next) => {
   c.json = ((obj: unknown, ...rest: unknown[]) =>
     orig(localize(obj, lang), ...(rest as []))) as typeof c.json;
   await next();
+});
+
+// Default new routes to requiring character indexes. MCP dispatches its own REST requests.
+if (options.stamp) app.use("*", async (c, next) => {
+  const path = c.req.path;
+  const independent = ["/", "/openapi.json", "/docs", "/mcp", "/api/maps", "/api/towers", "/api/monsters"].includes(path)
+    || ((path === "/api/lines" || path === "/api/scenes") && !truthy(c.req.query("family")));
+  if (!characters && !independent) {
+    try { await ensureCharacters(); }
+    catch { return c.json({ error: "character data unavailable" }, 503); }
+  }
+  return next();
 });
 
 const burstTitle = (n: Nikke, co?: Nikke["costumes"][number]) =>
@@ -1131,8 +1162,14 @@ app.get("/api/scenes", async (c) => {
     list = list.filter((s) => s.nikke != null && hit(s.nikke));
   }
   if (q) {
-    const hit = partial(q, norm);
-    list = list.filter((s) => [s.groupId, s.name, s.collection, s.libraryCategory].some((v) => hit(v ?? "")));
+    const term = norm(q);
+    if (term) {
+      const terms = await sceneTerms();
+      list = list.filter(s => terms.get(s)?.some(v => v.includes(term)));
+    } else {
+      const hit = partial(q, norm);
+      list = list.filter(s => [s.groupId, s.name, s.collection, s.libraryCategory].some(v => hit(v ?? "")));
+    }
   }
   const total = list.length;
   const pg = pageQuery(c, total);
@@ -1189,10 +1226,9 @@ app.get("/api/events", async (c) => {
 app.get("/api/events/:id", async (c) => {
   const id = c.req.param("id");
   if (!/^[\w-]+$/.test(id)) return c.json({ error: "invalid id" }, 400);
-  const [eg, scenes] = await Promise.all([eventGroups(), getScenes()]);
+  const [eg, sceneIdx] = await Promise.all([eventGroups(), sceneIndex()]);
   const ev = eg.get(id);
   if (!ev) return c.json({ error: "not found" }, 404);
-  const sceneIdx = new Map(scenes.map((s) => [s.groupId, s]));
   return c.json(
     pickFields(
       {
@@ -1584,12 +1620,11 @@ app.get("/api/lines", async (c) => {
   }
   const fam = speaker && !exactSpeaker && truthy(c.req.query("family")) ? families.byName(speaker) : undefined;
   const speakers = fam ? new Set(families.names(fam).map(norm)) : undefined;
-  const [scenes, evOf, scripts] = await Promise.all([
-    getScenes(),
+  const [idx, evOf, scripts] = await Promise.all([
+    sceneIndex(),
     eventOfScene(),
     getScripts(maxChapter !== undefined && !category ? "main" : category),
   ]);
-  const idx = new Map(scenes.map((s) => [s.groupId, s]));
   // count every match but only materialize hits inside the requested page
   const pg0 = { page: page ? Number(page) : undefined, limit: limit ? Number(limit) : undefined, offset: offset ? Number(offset) : undefined };
   const hits: { groupId: string; line: number; speaker: string; text: string }[] = [];
@@ -1598,36 +1633,32 @@ app.get("/api/lines", async (c) => {
   // corpus (450k lines, ~78MB) for a query as short as one character
   const lim = pg0.limit ? Math.min(pg0.limit, 500) : 50;
   const off = pg0.page ? (pg0.page - 1) * lim : (pg0.offset ?? 0);
+  const matchesSpeaker = (name: string) =>
+    (!speaker || (speakers ? speakers.has(name) : exactSpeaker ? name === ns : name.includes(ns)))
+    && (!withSpeaker || name !== withSpeaker);
   for (const [g, sc] of scripts) {
     if (!withinChapter(idx.get(g), maxChapter)) continue;
-    if (!speaker && !withSpeaker && nq) {
-      // fast path — one indexOf scan over the joined normalized blob
-      let pos = 0;
-      while ((pos = sc.joint.indexOf(nq, pos)) !== -1) {
-        const i = lineOf(sc.off, pos);
-        if (count >= off && hits.length < lim)
-          hits.push({ groupId: g, line: i, speaker: sc.sp[sc.l[i][0]] ?? "", text: sc.l[i][1] });
-        count++;
-        pos = sc.off[i + 1] ?? sc.joint.length;
-      }
-      continue;
-    }
-
-    if (withSpeaker && !sc.l.some(([si]) => (sc.sns[si] ?? "") === withSpeaker)) continue;
-
-    sc.l.forEach(([si, t], i) => {
-      const nsLine = sc.sns[si] ?? "";
-      if (speaker && !(speakers ? speakers.has(nsLine) : exactSpeaker ? nsLine === ns : nsLine.includes(ns))) return;
-      if (withSpeaker && nsLine === withSpeaker) return;
-      if (nq) {
-        if (!searchNorm(t).includes(nq)) return;
-      } else if (punctuation && !t.replaceAll("…", "...").includes(punctuation)) {
-        return;
-      }
+    if (speaker && !sc.sns.some(matchesSpeaker)) continue;
+    if (withSpeaker && (!sc.sns.includes(withSpeaker) || !sc.l.some(([si]) => sc.sns[si] === withSpeaker))) continue;
+    const record = (i: number) => {
+      const [si, t] = sc.l[i];
+      if (!matchesSpeaker(sc.sns[si] ?? "")) return;
+      if (punctuation && !t.replaceAll("…", "...").includes(punctuation)) return;
       if (count >= off && hits.length < lim)
         hits.push({ groupId: g, line: i, speaker: sc.sp[si] ?? "", text: t });
       count++;
-    });
+    };
+    if (nq) {
+      // Advance by line even when its speaker is excluded.
+      let pos = 0;
+      while ((pos = sc.joint.indexOf(nq, pos)) !== -1) {
+        const i = lineOf(sc.off, pos);
+        record(i);
+        pos = sc.off[i + 1] ?? sc.joint.length;
+      }
+    } else {
+      for (let i = 0; i < sc.l.length; i++) record(i);
+    }
   }
   const pg = pageQuery(c, count);
   if ("error" in pg) return c.json({ error: pg.error }, 400);
@@ -1744,12 +1775,11 @@ app.get("/api/nikkes/:id/appearances", async (c) => {
   const { category, maxChapter } = c.req.query();
   if (maxChapter !== undefined && !validChapter(maxChapter)) return c.json({ error: "invalid maxChapter" }, 400);
   const speakers = new Set(families.names(fam).map(norm));
-  const [scenes, evOf, scripts] = await Promise.all([
-    getScenes(),
+  const [idx, evOf, scripts] = await Promise.all([
+    sceneIndex(),
     eventOfScene(),
     getScripts(maxChapter !== undefined && !category ? "main" : category),
   ]);
-  const idx = new Map(scenes.map((s) => [s.groupId, s]));
   const rows: { groupId: string; lines: number }[] = [];
   for (const [g, sc] of scripts) {
     if (!withinChapter(idx.get(g), maxChapter)) continue;

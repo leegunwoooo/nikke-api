@@ -27190,6 +27190,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
         q: string2().optional().describe("Text to find in the dialogue (Korean), punctuation ignored except punctuation-only searches with speaker"),
         speaker: string2().optional().describe("Only lines spoken by this character (Korean name, e.g. \uB77C\uD53C)"),
         exactSpeaker: boolean2().optional().describe("Match normalized speaker exactly, overriding family"),
+        compact: boolean2().optional().describe("Omit scene labels, keeping groupId, line, speaker and text"),
         withSpeaker: string2().optional().describe("A different speaker in the same scene (exact Korean name)"),
         maxChapter: MAX_CHAPTER,
         family: FAMILY,
@@ -27214,7 +27215,11 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
           category: a.category,
           limit: a.limit,
           offset: a.offset
-        })}`
+        })}`,
+        a.compact ? ({ lines, ...page }) => ({
+          ...page,
+          lines: lines.map(({ scene, ...hit }) => hit)
+        }) : void 0
       );
     }
   );
@@ -28921,18 +28926,46 @@ var targetAreaMemo = /* @__PURE__ */ new Map();
 var TARGET_AREA_MEMO_MAX = 512;
 async function createApp(storage, options = {}) {
   const origin = publicOrigin(options.publicOrigin);
-  const characterData = JSON.parse(
-    await storage.readText(path.join("characters.json"))
-  );
-  const characters = characterData.characters.map(withBurstCutscenes);
-  const byId = new Map(characters.map((c) => [c.id, c]));
-  const byResourceId = new Map(characters.map((c) => [c.resourceId, c]));
-  const burstOwner = /* @__PURE__ */ new Map();
-  for (const n of characters) {
-    if (n.burstCutscene) burstOwner.set(n.burstCutscene.id, { nikke: n, skinIndex: 0 });
-    for (const co of n.costumes) if (co.burstCutscene) burstOwner.set(co.burstCutscene.id, { nikke: n, skinIndex: co.skinIndex });
+  const loadCharacters = memo3(async () => {
+    const characterData2 = JSON.parse(
+      await storage.readText(path.join("characters.json"))
+    );
+    if (options.stamp && (characterData2.syncedAt !== options.stamp.syncedAt || characterData2.version && characterData2.version !== options.stamp.version)) throw new Error("data stamp changed");
+    const characters2 = characterData2.characters.map(withBurstCutscenes);
+    const byId2 = new Map(characters2.map((c) => [c.id, c]));
+    const byResourceId2 = new Map(characters2.map((c) => [c.resourceId, c]));
+    const burstOwner2 = /* @__PURE__ */ new Map();
+    for (const n of characters2) {
+      if (n.burstCutscene) burstOwner2.set(n.burstCutscene.id, { nikke: n, skinIndex: 0 });
+      for (const co of n.costumes) if (co.burstCutscene) burstOwner2.set(co.burstCutscene.id, { nikke: n, skinIndex: co.skinIndex });
+    }
+    const families2 = buildFamilies(characters2);
+    const costumeOwner2 = /* @__PURE__ */ new Map();
+    for (const n of characters2) {
+      for (const co of n.costumes) costumeOwner2.set(co.id, { nikke: n, costume: co });
+    }
+    return {
+      characters: characters2,
+      byId: byId2,
+      byResourceId: byResourceId2,
+      burstOwner: burstOwner2,
+      families: families2,
+      costumeOwner: costumeOwner2,
+      syncedAt: characterData2.syncedAt,
+      version: characterData2.version
+    };
+  });
+  let characters;
+  let byId, byResourceId;
+  let burstOwner;
+  let costumeOwner;
+  let families;
+  async function ensureCharacters() {
+    const loaded = await loadCharacters();
+    ({ characters, byId, byResourceId, burstOwner, families, costumeOwner } = loaded);
+    return { syncedAt: loaded.syncedAt, version: loaded.version };
   }
-  const families = buildFamilies(characters);
+  const characterData = options.stamp ?? await ensureCharacters();
   const detailCache = /* @__PURE__ */ new Map();
   async function readDetail(id) {
     let p = detailCache.get(id);
@@ -28956,6 +28989,8 @@ async function createApp(storage, options = {}) {
     return memo3(async () => JSON.parse(await storage.readText(path.join(file))));
   }
   const getScenes = lazyIndex("scenes.json");
+  const sceneIndex = memo3(async () => new Map((await getScenes()).map((s) => [s.groupId, s])));
+  const sceneTerms = memo3(async () => new Map((await getScenes()).map((s) => [s, [s.groupId, s.name, s.collection, s.libraryCategory].map((v) => norm(v ?? ""))])));
   const getEvents = lazyIndex("events.json");
   const getFavorites = lazyIndex("favorites.json");
   const getCubes = lazyIndex(
@@ -29026,10 +29061,6 @@ async function createApp(storage, options = {}) {
   let equipItemMap = null;
   let equipOptionMap = null;
   let recycleMap = null;
-  const costumeOwner = /* @__PURE__ */ new Map();
-  for (const n of characters) {
-    for (const co of n.costumes) costumeOwner.set(co.id, { nikke: n, costume: co });
-  }
   async function loadDistJson(file) {
     return JSON.parse(await storage.readText(path.join(file)));
   }
@@ -29318,6 +29349,18 @@ async function createApp(storage, options = {}) {
     const orig = c.json.bind(c);
     c.json = ((obj, ...rest) => orig(localize(obj, lang), ...rest));
     await next();
+  });
+  if (options.stamp) app.use("*", async (c, next) => {
+    const path2 = c.req.path;
+    const independent = ["/", "/openapi.json", "/docs", "/mcp", "/api/maps", "/api/towers", "/api/monsters"].includes(path2) || (path2 === "/api/lines" || path2 === "/api/scenes") && !truthy(c.req.query("family"));
+    if (!characters && !independent) {
+      try {
+        await ensureCharacters();
+      } catch {
+        return c.json({ error: "character data unavailable" }, 503);
+      }
+    }
+    return next();
   });
   const burstTitle = (n, co) => [n.name.ko ?? n.name.en, typeof co?.name === "string" ? co.name : co?.name?.ko ?? co?.name?.en].filter(Boolean).join(" \xB7 ") || "\uBC84\uC2A4\uD2B8 \uCEF7\uC52C";
   app.route("/", createBurstViewer((burst) => {
@@ -29711,8 +29754,14 @@ async function createApp(storage, options = {}) {
       list = list.filter((s) => s.nikke != null && hit(s.nikke));
     }
     if (q) {
-      const hit = partial2(q, norm);
-      list = list.filter((s) => [s.groupId, s.name, s.collection, s.libraryCategory].some((v) => hit(v ?? "")));
+      const term = norm(q);
+      if (term) {
+        const terms = await sceneTerms();
+        list = list.filter((s) => terms.get(s)?.some((v) => v.includes(term)));
+      } else {
+        const hit = partial2(q, norm);
+        list = list.filter((s) => [s.groupId, s.name, s.collection, s.libraryCategory].some((v) => hit(v ?? "")));
+      }
     }
     const total = list.length;
     const pg = pageQuery(c, total);
@@ -29761,10 +29810,9 @@ async function createApp(storage, options = {}) {
   app.get("/api/events/:id", async (c) => {
     const id = c.req.param("id");
     if (!/^[\w-]+$/.test(id)) return c.json({ error: "invalid id" }, 400);
-    const [eg, scenes] = await Promise.all([eventGroups(), getScenes()]);
+    const [eg, sceneIdx] = await Promise.all([eventGroups(), sceneIndex()]);
     const ev2 = eg.get(id);
     if (!ev2) return c.json({ error: "not found" }, 404);
-    const sceneIdx = new Map(scenes.map((s) => [s.groupId, s]));
     return c.json(
       pickFields(
         {
@@ -30086,44 +30134,39 @@ async function createApp(storage, options = {}) {
     }
     const fam = speaker && !exactSpeaker && truthy(c.req.query("family")) ? families.byName(speaker) : void 0;
     const speakers = fam ? new Set(families.names(fam).map(norm)) : void 0;
-    const [scenes, evOf, scripts] = await Promise.all([
-      getScenes(),
+    const [idx, evOf, scripts] = await Promise.all([
+      sceneIndex(),
       eventOfScene(),
       getScripts(maxChapter !== void 0 && !category ? "main" : category)
     ]);
-    const idx = new Map(scenes.map((s) => [s.groupId, s]));
     const pg0 = { page: page ? Number(page) : void 0, limit: limit ? Number(limit) : void 0, offset: offset ? Number(offset) : void 0 };
     const hits = [];
     let count = 0;
     const lim = pg0.limit ? Math.min(pg0.limit, 500) : 50;
     const off = pg0.page ? (pg0.page - 1) * lim : pg0.offset ?? 0;
+    const matchesSpeaker = (name) => (!speaker || (speakers ? speakers.has(name) : exactSpeaker ? name === ns : name.includes(ns))) && (!withSpeaker || name !== withSpeaker);
     for (const [g, sc] of scripts) {
       if (!withinChapter(idx.get(g), maxChapter)) continue;
-      if (!speaker && !withSpeaker && nq) {
-        let pos = 0;
-        while ((pos = sc.joint.indexOf(nq, pos)) !== -1) {
-          const i = lineOf(sc.off, pos);
-          if (count >= off && hits.length < lim)
-            hits.push({ groupId: g, line: i, speaker: sc.sp[sc.l[i][0]] ?? "", text: sc.l[i][1] });
-          count++;
-          pos = sc.off[i + 1] ?? sc.joint.length;
-        }
-        continue;
-      }
-      if (withSpeaker && !sc.l.some(([si]) => (sc.sns[si] ?? "") === withSpeaker)) continue;
-      sc.l.forEach(([si, t], i) => {
-        const nsLine = sc.sns[si] ?? "";
-        if (speaker && !(speakers ? speakers.has(nsLine) : exactSpeaker ? nsLine === ns : nsLine.includes(ns))) return;
-        if (withSpeaker && nsLine === withSpeaker) return;
-        if (nq) {
-          if (!searchNorm(t).includes(nq)) return;
-        } else if (punctuation && !t.replaceAll("\u2026", "...").includes(punctuation)) {
-          return;
-        }
+      if (speaker && !sc.sns.some(matchesSpeaker)) continue;
+      if (withSpeaker && (!sc.sns.includes(withSpeaker) || !sc.l.some(([si]) => sc.sns[si] === withSpeaker))) continue;
+      const record2 = (i) => {
+        const [si, t] = sc.l[i];
+        if (!matchesSpeaker(sc.sns[si] ?? "")) return;
+        if (punctuation && !t.replaceAll("\u2026", "...").includes(punctuation)) return;
         if (count >= off && hits.length < lim)
           hits.push({ groupId: g, line: i, speaker: sc.sp[si] ?? "", text: t });
         count++;
-      });
+      };
+      if (nq) {
+        let pos = 0;
+        while ((pos = sc.joint.indexOf(nq, pos)) !== -1) {
+          const i = lineOf(sc.off, pos);
+          record2(i);
+          pos = sc.off[i + 1] ?? sc.joint.length;
+        }
+      } else {
+        for (let i = 0; i < sc.l.length; i++) record2(i);
+      }
     }
     const pg = pageQuery(c, count);
     if ("error" in pg) return c.json({ error: pg.error }, 400);
@@ -30221,12 +30264,11 @@ async function createApp(storage, options = {}) {
     const { category, maxChapter } = c.req.query();
     if (maxChapter !== void 0 && !validChapter(maxChapter)) return c.json({ error: "invalid maxChapter" }, 400);
     const speakers = new Set(families.names(fam).map(norm));
-    const [scenes, evOf, scripts] = await Promise.all([
-      getScenes(),
+    const [idx, evOf, scripts] = await Promise.all([
+      sceneIndex(),
       eventOfScene(),
       getScripts(maxChapter !== void 0 && !category ? "main" : category)
     ]);
-    const idx = new Map(scenes.map((s) => [s.groupId, s]));
     const rows = [];
     for (const [g, sc] of scripts) {
       if (!withinChapter(idx.get(g), maxChapter)) continue;
@@ -31428,7 +31470,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "92ba72ea827d";
+var BUILD_ID = false ? void 0 : "bbdcc071f227";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
@@ -31458,14 +31500,14 @@ var getApp = async (env, ctx) => {
   const now = Date.now();
   if (appPromise && now - appBuiltAt < REVALIDATE_MS) return appPromise;
   if (appPromise) {
-    const check = revalidating ??= bounded(stampOf(host), "stamp timeout").then(async (stamp) => {
+    const check = revalidating ??= bounded(stampOf(host), "stamp timeout").then(async (stamp2) => {
       appBuiltAt = Date.now();
-      if (stamp !== null && stamp !== dataStamp) {
+      if (stamp2 !== null && stamp2 !== dataStamp) {
         const rebuilt = bounded2(createApp(httpStorage(host), { buildId: BUILD_ID, publicOrigin: env.PUBLIC_ORIGIN }));
         await rebuilt.then(
           () => {
             appPromise = rebuilt;
-            dataStamp = stamp;
+            dataStamp = stamp2;
           },
           () => {
           }
@@ -31480,7 +31522,9 @@ var getApp = async (env, ctx) => {
     return appPromise;
   }
   appBuiltAt = now;
-  const built = bounded2(createApp(httpStorage(host), { buildId: BUILD_ID, publicOrigin: env.PUBLIC_ORIGIN }));
+  const [syncedAt, version2] = dataStamp?.split("|") ?? [];
+  const stamp = syncedAt && version2 && syncedAt !== "undefined" && version2 !== "undefined" ? { syncedAt, version: version2 } : void 0;
+  const built = bounded2(createApp(httpStorage(host), { stamp, buildId: BUILD_ID, publicOrigin: env.PUBLIC_ORIGIN }));
   appPromise = built;
   built.catch(() => {
     if (appPromise === built) appPromise = void 0;
@@ -31884,7 +31928,7 @@ var router = {
       const area = await getArea(env, target);
       if (area) url2.searchParams.set("area", area);
     }
-    const blaCreds = needsCreds ? await getCreds(env) : void 0;
+    const blaCreds = needsCreds && !(isGet && routePath === "/mcp") ? await getCreds(env) : void 0;
     const app = await getApp(env, ctx);
     if (!isGet) {
       const res2 = await app.fetch(request, { blaCreds });

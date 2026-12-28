@@ -1836,7 +1836,7 @@ https://nikke-api.pages.dev/mcp
 | `search_favorites` / `get_favorite` | `/api/favorites`, `/api/favorites/:id` |
 | `get_user_profile` / `get_user_nikkes` / `get_user_nikke` | `/api/user/*` (서버에 BlablaLink 계정 필요, 인스턴스당 분당 30회) |
 | `read_event` | `/api/events/:id/script` |
-| `search_lines` | `/api/lines` |
+| `search_lines` | `/api/lines` · MCP 전용 `compact: true`는 각 행의 `scene`만 생략 |
 | `nikke_appearances` | `/api/nikkes/:id/appearances` |
 | `compare_nikkes` | `/api/nikkes/:id`를 2–4명에 대해 호출해 한 응답으로 묶음 |
 | `story_route` / `next_story` | `/api/story/route`, `/api/story/next` |

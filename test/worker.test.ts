@@ -117,6 +117,20 @@ async function send(env: any, pathAndQuery: string, headers: Record<string, stri
   return res;
 }
 
+test("cold docs use the stamp and concurrent character requests share one read", async () => {
+  const stub = stubFetch();
+  try {
+    const { env } = envOf();
+    assert.equal((await send(env, "/openapi.json")).status, 200);
+    assert.deepEqual(stub.distPaths, ["_stamp.json"]);
+    const responses = await Promise.all(["라피", "앵커"].map(q => send(env, "/api/nikkes?q=" + q)));
+    assert.deepEqual(responses.map(r => r.status), [200, 200]);
+    assert.equal(stub.distPaths.filter(p => p === "characters.json").length, 1);
+  } finally {
+    stub.restore();
+  }
+});
+
 const ALL_AREAS = [83, 81, 84, 82, 85];
 const has = (stub: { paths: string[] }, method: string) => stub.paths.some((u) => u.includes(method));
 

@@ -693,6 +693,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         q: z.string().optional().describe("Text to find in the dialogue (Korean), punctuation ignored except punctuation-only searches with speaker"),
         speaker: z.string().optional().describe("Only lines spoken by this character (Korean name, e.g. 라피)"),
         exactSpeaker: z.boolean().optional().describe("Match normalized speaker exactly, overriding family"),
+        compact: z.boolean().optional().describe("Omit scene labels, keeping groupId, line, speaker and text"),
         withSpeaker: z.string().optional().describe("A different speaker in the same scene (exact Korean name)"),
         maxChapter: MAX_CHAPTER,
         family: FAMILY,
@@ -709,6 +710,9 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         "search_lines",
         `/api/lines${qs({ q: a.q, speaker: a.speaker, exactSpeaker: a.exactSpeaker ? 1 : undefined,
           withSpeaker: a.withSpeaker, maxChapter: a.maxChapter, family: a.family && !a.exactSpeaker ? 1 : undefined, category: a.category, limit: a.limit, offset: a.offset })}`,
+        a.compact ? ({ lines, ...page }) => ({
+          ...page, lines: lines.map(({ scene, ...hit }: { scene: unknown }) => hit),
+        }) : undefined,
       );
     },
   );
