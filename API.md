@@ -149,6 +149,28 @@
 - `GET /api/catalog/history?table=skills&key=1010301&field=/skill_value_data/0/skill_value`는 지정한 필드의 수집 시점별 값을 최신순으로 반환합니다. `key`와 `field`는 필수입니다. JSON Pointer에서 배열은 0부터 세고 필드 이름의 `~`는 `~0`, `/`는 `~1`로 씁니다. 값이 그대로인 시점도 포함합니다. `snapshot`으로 시작 시점을 고정할 수 있습니다. 기본 5건, 최대 10건입니다.
 - 이력의 `status`는 `present`, `no-table`, `no-row`, `no-field`로 구분합니다. `null`도 존재하는 값입니다. 수집 파일 검증 실패는 503입니다.
 
+### 지도와 타워, 레이드, 성장 데이터
+
+[Nikke Library 공개 자료](https://github.com/coolguydlm123/nikke-library/tree/gh-pages/api)의 수집 버전은 응답의 `revision`입니다. 목록은 `rows`, `count`, `offset`을 반환하며 `page`, `limit`(기본 50, 최대 500), `offset`, `fields`를 지원합니다. 필터가 잘못된 숫자이면 400, 없는 ID는 404, 자료 준비 전에는 503입니다. 이 경로들은 현재 수집본만 조회합니다.
+
+| GET | 내용 |
+|---|---|
+| `/api/maps?chapter=50&mode=Normal` | 지도 목록. `kind=campaign` 또는 `event`, `chapter`(0부터), `mode`(Normal, Hard, Story)로 필터링합니다. |
+| `/api/maps/fcbg_cityforest_013` | `map`에 지도 요약과 난이도별 연결 정보 `versions`를 담습니다. |
+| `/api/maps/:id/relics` | 유실물 좌표, 종류, 보상과 원본에 있는 경우 씬 키. 대본은 기존 `/api/relics`에서 조회합니다. |
+| `/api/maps/:id/gates` | 게이트 번호 `no`와 개방 스위치의 `pid` 목록 `openedBy` |
+| `/api/maps/:id/switches` | 스위치 `pid`, 반복 여부와 열리는 게이트 번호 목록 `opens` |
+| `/api/maps/:id/stages` | 표시된 스테이지의 ID와 좌표. `/api/stages/:id`와 연결합니다. |
+| `/api/towers/:id/enemies` · `/waves` | `/api/towers?tower_type=elysion&floor=1`의 `stage_id`(예: 20001)를 사용합니다. 캠페인과 같은 적·웨이브 형식입니다. |
+| `/api/towers/:id/battle` · `/rewards` | `battle`은 제한 시간과 전투 규칙, `rewards`는 경험치와 아이템을 담습니다. `powerMismatch`는 타워 목록과 전투 원본의 권장 전투력 차이 여부입니다. |
+| `/api/raids/seasons?kind=solo` | `union`, `solo`, `intercept`, `museum`, `overclock` 그룹. 종류가 다른 동일 번호를 구별하기 위해 `id`에 종류를 붙이며 원본 ID는 `sourceId`입니다. |
+| `/api/raids/solo-1000045/bosses` | 보스와 원본에 수록된 난이도·단계·레벨. 요격전 등은 그룹별 필드가 다릅니다. |
+| `/api/overload/options` | 옵션별 확률·단계별 수치와 전투력. `slots`는 슬롯별 등장 확률(%)입니다. |
+| `/api/overload/costs` | `costs`에 개조(`modify`), 변경(`change`), 잠금(`lock`) 재료표를 담습니다. |
+| `/api/outpost/levels?level=1` | 전초기지 방어 레벨별 시간당 크레디트·배틀 데이터·지휘관 경험치·코어 더스트, 아이템 지급 주기(초), 최대 저장 시간 `storageHours`. 필터를 빼면 전체 레벨입니다. |
+
+지도 `pos`는 원본 공간 좌표 `[x,y,z]`입니다. 지도 이미지의 픽셀 좌표로 변환하지 않습니다. 원본 `ed25788b`에서 스테이지 6001005, 7001005, 8050041의 좌표는 미수록입니다.
+
 ### 캠페인 전투 데이터
 
 [Nikke Library](https://github.com/coolguydlm123/nikke-library/tree/gh-pages/api)의 최신 수집본을 사용합니다. 모든 응답의 `revision`은 해당 저장소의 커밋입니다. 아래 경로는 카탈로그의 과거 `snapshot`을 지원하지 않습니다. 스테이지는 표시 번호(노말 우선) 또는 숫자 ID로 조회합니다. `powerMismatch`가 참이면 두 출처의 권장 전투력이 다릅니다. 목록은 `count`, `offset`, `rows`로 반환하며 `page`, `limit`, `offset`, `fields`를 지원합니다.

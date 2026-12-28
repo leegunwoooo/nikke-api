@@ -1,3 +1,4 @@
+import { libraryRoutes, readLibrary } from "./library.js";
 import { campaignRoutes } from "./campaign.js";
 import { searchEffects } from "./effect-search.js";
 import { createHash } from "node:crypto";
@@ -752,7 +753,7 @@ app.get("/", (c) =>
     source: "Unofficial — data © SHIFT UP / Level Infinite",
     syncedAt: characterData.syncedAt,
     endpoints: {
-      ...Object.fromEntries([...catalogRoutes, ...campaignRoutes].map(r => ["GET " + r.path, r.summary])),
+      ...Object.fromEntries([...catalogRoutes, ...campaignRoutes, ...libraryRoutes].map(r => ["GET " + r.path, r.summary])),
       "GET /api/nikkes":
         "list; filters: q, element, class, burst, corporation, weapon, rarity; limit/offset pagination",
       "GET /api/nikkes/:id": "detail by id / resourceId / name (fuzzy)",
@@ -1879,6 +1880,19 @@ app.get("/api/story/next", async (c) => {
   const missed = done.size ? entries.slice(0, Math.max(pos, 0)).filter((e) => e.kind !== "main" && e.required && e.inData && !isDone(e)) : [];
   return c.json({ position: pos >= 0 ? entries[pos] : null, next, missed, sources: ROUTE_SOURCES });
 });
+
+for (const route of libraryRoutes) {
+  app.get(route.path, async c => {
+    if (route.list) {
+      const paging = pageQuery(c, 0);
+      if ("error" in paging) return c.json({ error: paging.error }, 400);
+    }
+    const data = await readLibrary(storage, route, c.req.param("id"), c.req.query()).catch(() => null);
+    if (!data) return c.json({ error: "library data unavailable" }, 503);
+    if ("error" in data) return c.json({ error: data.error }, data.status);
+    return "rows" in data ? paged(c, "rows", data.rows, data.meta, fieldsOf(c)) : c.json(data.detail);
+  });
+}
 
 const campaignIndex = memo(() => storage.readJson<{ revision: string; missing: number[]; powerMismatch: number[] }>("campaign/index.json"));
 const campaignModels = memo(() => storage.readJson<CatalogRow[]>("campaign/models.json"));

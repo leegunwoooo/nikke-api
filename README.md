@@ -10,7 +10,7 @@
 > - [`content/favorite-stories/`](content/favorite-stories/README.md)의 애장품 스토리: 공개 영상 화면에서 옮겨 적어 이 저장소에 보관합니다.
 > - `library` 카테고리의 스토리: 커뮤니티 기록 [Nikke Forbidden Library](https://github.com/VoMiRin/Nikke-Forbidden-Library)에서 가져와 API 형식으로 변환해 제공합니다. 미수록 스토리 임시 대본 규칙은 [`content/library-stories/`](content/library-stories/README.md)에 있습니다.
 > - 스킬 효과는 [SkyXMoon/NikkeAssets 글로벌 공개 테이블](https://github.com/SkyXMoon/NikkeAssets/tree/51c01a56d9c3a2962e77f1adf3e582256492c8cf/global/staticdata/json)을 참조합니다. 공개 도감의 스킬과 연결되는 발동 조건·수치·식별자만 제공합니다.
-> - 캠페인 전투·적 편성·웨이브·보상과 랩처 모델은 [Nikke Library 공개 데이터](https://github.com/coolguydlm123/nikke-library/tree/gh-pages/api)에서 필요한 필드를 가져옵니다. 확인한 저장소에는 별도의 재배포 라이선스가 명시되어 있지 않습니다. 출처 표기가 재배포 허락을 의미하지 않습니다. 게임 자료의 권리는 원권리자에게 있으며, 권리자의 요청에 따라 해당 자료를 제외합니다.
+> - 지도·유실물 좌표, 타워 전투, 레이드 목록, 오버로드, 전초기지 생산표, 캠페인 전투·적 편성·웨이브·보상과 랩처 모델은 [Nikke Library 공개 데이터](https://github.com/coolguydlm123/nikke-library/tree/gh-pages/api)에서 필요한 필드를 가져옵니다. 확인한 저장소에는 별도의 재배포 라이선스가 명시되어 있지 않습니다. 출처 표기가 재배포 허락을 의미하지 않습니다. 게임 자료의 권리는 원권리자에게 있으며, 권리자의 요청에 따라 해당 자료를 제외합니다.
 > - 랩처 모델과 스테이지 적 목록에 비공식 한국어 표기(`nameKo`, `ko`)와 [Nikke Library 이미지](https://github.com/coolguydlm123/nikke-library/tree/gh-pages/img/icons-monster) 링크(`imageUrl`)를 제공합니다. 한국어는 프로젝트 번역이며 실제 게임 표기와 다를 수 있습니다.
 > - 랩처 모델에서 `imageFallback: true`는 다른 변형의 대표 이미지를 사용했다는 뜻입니다. 숫자로 된 원본 표시명은 문자열로 유지합니다.
 > - 매일 데이터 갱신 시 Nikke Library의 `gh-pages` 커밋 변경을 확인합니다. 신규 챕터·밸런스 변경은 원본 갱신과 API 빌드가 끝난 뒤 반영되므로 게임과 시차가 생길 수 있습니다. 각 캠페인 응답의 `revision`으로 출처 버전을 확인하세요.
@@ -175,6 +175,10 @@ GET /api/patches?from=20261030080410319&to=20261221002730256
 | `GET /api/arena` · `/api/arena/rewards` · `/api/infra-core` · `/api/consumables` · `/api/boost-buffs` | [아레나·인프라 코어·소비 아이템·부스트 조건](API.md#아레나와-성장-조건) |
 | `GET /api/skills/:id/chain` | [발동 조건별 시작 ID와 연쇄 효과 관계](API.md#스킬-효과-연결) |
 | `GET /api/catalog/changes` · `/api/catalog/history` | [수집본 증분 동기화와 필드 이력](API.md#증분-동기화와-필드-이력) |
+| `GET /api/maps` · `/api/maps/:id` | [캠페인·이벤트 지도와 유실물·게이트·스위치·스테이지 좌표](API.md#지도와-타워-레이드-성장-데이터) |
+| `GET /api/towers/:id/enemies` · `/waves` · `/battle` · `/rewards` | 타워의 `stage_id`로 적 편성, 등장 시각, 전투 규칙, 보상 조회 |
+| `GET /api/raids/seasons` · `/api/raids/:id/bosses` | 레이드 그룹 및 보스·난이도 목록 |
+| `GET /api/overload/options` · `/api/overload/costs` · `/api/outpost/levels` | 오버로드 옵션과 변경 비용, 전초기지 레벨별 시간당 생산량 |
 | `GET /api/stages/:id/enemies` · `/waves` · `/battle` · `/rewards` | [캠페인 적 편성·등장 시간·전투 규칙·보상](API.md#캠페인-전투-데이터). 예시 `/api/stages/50-36/enemies` |
 | `GET /api/monsters/:id/stages` · `/api/monster-models` · `/api/monster-models/:id` | 랩처별 출현 스테이지, 모델 목록과 변형 ID |
 | `GET /api/monsters` · `/api/monster-skills/:id` · `/api/covers` | [몬스터·부위·스킬·엄폐물](API.md#몬스터와-강화-데이터) |

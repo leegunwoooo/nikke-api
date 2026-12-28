@@ -359,6 +359,77 @@ var getQueryParams = (url2, key2) => {
 };
 var decodeURIComponent_ = decodeURIComponent;
 
+// src/library.ts
+function route2(path2, summary, list = true, filters = []) {
+  return { path: "/api/" + path2, summary, list, filters };
+}
+var libraryRoutes = [
+  route2("maps", "\uCEA0\uD398\uC778 \uBC0F \uC774\uBCA4\uD2B8 \uC9C0\uB3C4 \uBAA9\uB85D", true, ["kind", "chapter", "mode"]),
+  route2("maps/:id", "\uC9C0\uB3C4 \uBA54\uD0C0\uB370\uC774\uD130\uC640 \uB09C\uC774\uB3C4 \uC5F0\uACB0", false),
+  route2("maps/:id/relics", "\uC720\uC2E4\uBB3C \uC88C\uD45C\uC640 \uBCF4\uC0C1"),
+  route2("maps/:id/gates", "\uAC8C\uC774\uD2B8 \uC88C\uD45C\uC640 \uAC1C\uBC29 \uC870\uAC74"),
+  route2("maps/:id/switches", "\uC2A4\uC704\uCE58 \uC88C\uD45C\uC640 \uB300\uC0C1 \uAC8C\uC774\uD2B8"),
+  route2("maps/:id/stages", "\uC9C0\uB3C4 \uB0B4 \uC2A4\uD14C\uC774\uC9C0 \uC704\uCE58"),
+  route2("towers/:id/enemies", "\uD0C0\uC6CC \uCE35\uBCC4 \uC801 \uBAA9\uB85D"),
+  route2("towers/:id/waves", "\uD0C0\uC6CC \uC6E8\uC774\uBE0C\uBCC4 \uC801\uACFC \uB4F1\uC7A5 \uC2DC\uAC01"),
+  route2("towers/:id/battle", "\uD0C0\uC6CC \uC804\uD22C \uADDC\uCE59\uACFC \uC2DC\uAC04", false),
+  route2("towers/:id/rewards", "\uD0C0\uC6CC \uBCF4\uC0C1", false),
+  route2("raids/seasons", "\uB808\uC774\uB4DC \uC2DC\uC98C \uBC0F \uC804\uD22C \uADF8\uB8F9", true, ["kind"]),
+  route2("raids/:id/bosses", "\uADF8\uB8F9\uBCC4 \uBCF4\uC2A4\uC640 \uB09C\uC774\uB3C4"),
+  route2("overload/options", "\uC624\uBC84\uB85C\uB4DC \uC635\uC158\uBCC4 \uD655\uB960\uACFC \uB808\uBCA8 \uC218\uCE58"),
+  route2("overload/costs", "\uC624\uBC84\uB85C\uB4DC \uAC1C\uC870\xB7\uBCC0\uACBD\xB7\uC7A0\uAE08 \uBE44\uC6A9", false),
+  route2("outpost/levels", "\uC804\uCD08\uAE30\uC9C0 \uBC29\uC5B4 \uB808\uBCA8\uBCC4 \uC2DC\uAC04\uB2F9 \uC0DD\uC0B0\uB7C9", true, ["level"])
+];
+var layers = { relics: "relic", gates: "gate", switches: "switch", stages: "stage" };
+async function readLibrary(storage, route3, id, query) {
+  const absent = { error: "not found", status: 404 };
+  const missing = { error: "library data unavailable", status: 503 };
+  const [, , section, part, child] = route3.path.split("/");
+  if (id !== void 0 && !/^[a-zA-Z0-9_-]+$/.test(id)) return absent;
+  const read = (key2) => storage.readJson("library/" + key2 + ".json");
+  const index = await read("index");
+  const { revision } = index;
+  const list = (rows2, extra2 = {}) => ({ rows: rows2, meta: { revision, ...extra2 } });
+  const detail = (data) => ({ detail: { revision, ...data } });
+  const filtered = (rows2, extra2) => {
+    for (const key2 of route3.filters) {
+      const value = query[key2];
+      if (value === void 0) continue;
+      if (key2 === "chapter" || key2 === "level") {
+        if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || key2 === "level" && !Number(value))
+          return { error: "invalid " + key2, status: 400 };
+        rows2 = rows2.filter((r) => r[key2] === Number(value));
+      } else rows2 = rows2.filter((r) => String(r[key2] ?? "").toLowerCase() === value.toLowerCase());
+    }
+    return list(rows2, extra2);
+  };
+  if (section === "maps") {
+    if (!part) return filtered(index.maps);
+    if (!index.maps.some((r) => r.id === id)) return absent;
+    const { markers, ...map } = await read("map-" + id);
+    return child ? list(markers.filter((r) => r.layer === layers[child]), { mapId: id }) : detail({ map });
+  }
+  if (section === "raids") {
+    if (part === "seasons") return filtered(index.seasons);
+    if (!index.seasons.some((s) => s.id === id)) return absent;
+    return list(await read("raid-" + id), { seasonId: id });
+  }
+  if (section === "towers") {
+    if (!id || !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) return absent;
+    const stageId = Number(id);
+    const towers = await storage.readJson("catalog/towers.json");
+    if (!towers.some((t) => t.stage_id === stageId)) return absent;
+    const shard = await read("tower-" + Math.floor(stageId / 100));
+    const row = shard[stageId];
+    if (!row || !(child in row)) return missing;
+    const meta3 = { stageId, powerMismatch: row.powerMismatch };
+    return route3.list ? list(row[child], meta3) : detail({ ...meta3, [child]: row[child] });
+  }
+  if (part === "costs") return detail({ costs: await read("costs") });
+  const { rows, ...extra } = await read(part);
+  return filtered(rows, extra);
+}
+
 // src/campaign.ts
 var campaignRoutes = [
   { path: "/api/stages/:id/enemies", summary: "\uC2A4\uD14C\uC774\uC9C0\uC758 \uB7A9\uCC98 \uC885\uB958\uC640 \uCD94\uC815 \uB2A5\uB825\uCE58", list: true },
@@ -370,15 +441,16 @@ var campaignRoutes = [
   { path: "/api/monster-models/:id", summary: "\uB7A9\uCC98 \uBAA8\uB378\uACFC \uBCC0\uD615 ID", list: false }
 ];
 function campaignPaths(pagination) {
-  return Object.fromEntries(campaignRoutes.map(({ path: path2, summary, list }) => [
+  return Object.fromEntries([...campaignRoutes.map((r) => ({ ...r, filters: [] })), ...libraryRoutes].map(({ path: path2, summary, list, filters }) => [
     path2.replace(":id", "{id}"),
     { get: { summary, tags: ["campaign"], parameters: [
       ...path2.includes(":id") ? [{
         name: "id",
         in: "path",
         required: true,
-        schema: path2.startsWith("/api/stages/") ? { type: "string", example: "50-36" } : { type: "integer", minimum: 1 }
+        schema: /^\/api\/(maps|raids)\//.test(path2) ? { type: "string" } : path2.startsWith("/api/stages/") ? { type: "string", example: "50-36" } : { type: "integer", minimum: 1 }
       }] : [],
+      ...filters.map((name) => ({ name, in: "query", schema: ["level", "chapter"].includes(name) ? { type: "integer", minimum: name === "level" ? 1 : 0 } : { type: "string" } })),
       ...list ? [...pagination, { name: "fields", in: "query", schema: { type: "string" } }] : []
     ], responses: {
       200: { description: list ? "revision, count, offset, rows" : "revision \uBC0F \uC0C1\uC138 \uC815\uBCF4" },
@@ -1191,7 +1263,7 @@ var HonoRequest = class {
    * ```
    */
   get matchedRoutes() {
-    return this.#matchResult[0].map(([[, route2]]) => route2);
+    return this.#matchResult[0].map(([[, route3]]) => route3);
   }
   /**
    * `routePath()` can retrieve the path registered within the handler
@@ -1210,7 +1282,7 @@ var HonoRequest = class {
    * ```
    */
   get routePath() {
-    return this.#matchResult[0].map(([[, route2]]) => route2)[this.routeIndex].path;
+    return this.#matchResult[0].map(([[, route3]]) => route3)[this.routeIndex].path;
   }
 };
 
@@ -9012,7 +9084,7 @@ function burstPlayback(animations, preferred, overlay, backgrounds, composite) {
   for (const name of [...extraBg, ...compBg.map((c) => c.animation), ...compOv.map((c) => c.animation)]) {
     if (!animations.some((a) => a.name === name)) throw new Error(`Missing layer animation: ${name}`);
   }
-  const layers = [
+  const layers2 = [
     ...background ? [{ role: "background", animation: background.name }] : [],
     ...extraBg.map((name) => ({ role: "background", animation: name })),
     ...compBg.map((c) => ({ role: "background", animation: c.animation, ...c.transform ? { transform: c.transform } : {} })),
@@ -9021,15 +9093,15 @@ function burstPlayback(animations, preferred, overlay, backgrounds, composite) {
   ];
   for (const name of overlay ?? []) {
     if (!animations.some((a) => a.name === name)) throw new Error(`Missing overlay animation: ${name}`);
-    layers.push({ role: "overlay", animation: name });
+    layers2.push({ role: "overlay", animation: name });
   }
   if (background && Math.abs(background.duration - duration3) > 0.02) {
     throw new Error(`Background timing needs review: ${main}, ${background.name}`);
   }
   return {
-    mode: layers.length > 1 ? "composite" : "single",
+    mode: layers2.length > 1 ? "composite" : "single",
     duration: duration3,
-    layers
+    layers: layers2
   };
 }
 
@@ -20705,15 +20777,15 @@ function stripHttpOws(value) {
   }
   return start === 0 && end === value.length ? value : value.slice(start, end);
 }
-function validateStandardRequestHeaders(request, route2) {
-  if (route2.messageKind !== "request") return;
-  const method = route2.message.method;
+function validateStandardRequestHeaders(request, route3) {
+  if (route3.messageKind !== "request") return;
+  const method = route3.message.method;
   if (request.protocolVersionHeader === void 0) {
-    const claimed = route2.classification.revision;
+    const claimed = route3.classification.revision;
     return crossCheckMismatch("version-header-missing", "(missing)", claimed === void 0 ? "the body carries a modern per-request envelope but the required MCP-Protocol-Version header is absent" : `the body envelope names protocol version ${claimed} but the required MCP-Protocol-Version header is absent`, "standard-header-validation");
   }
   if (request.mcpMethodHeader === void 0) return crossCheckMismatch("method-header-missing", "(missing)", `the body names method ${method} but the required Mcp-Method header is absent`, "standard-header-validation");
-  const source = mcpNameSource(method, route2.message.params);
+  const source = mcpNameSource(method, route3.message.params);
   if (source === void 0) return;
   const { field: sourceField, value: bodyValue } = source;
   if (request.mcpNameHeader === void 0) {
@@ -20857,8 +20929,8 @@ function classifyInboundRequest(request) {
   if (isPlainObject$2(body) && isJSONRPCNotification(body)) return classifyNotificationBody(request, body);
   return rejection("jsonrpc-shape", "invalid-json-rpc-body", 400, new ProtocolError(ProtocolErrorCode.InvalidRequest, "Bad Request: the request body is not a valid JSON-RPC message"), true);
 }
-function modernOnlyStrictRejection(route2, supportedVersions) {
-  switch (route2.reason) {
+function modernOnlyStrictRejection(route3, supportedVersions) {
+  switch (route3.reason) {
     case "http-method":
       return rejection("http-method", "modern-only-method-not-allowed", 405, new ProtocolError(-32e3, "Method not allowed."), true);
     case "batch":
@@ -20869,7 +20941,7 @@ function modernOnlyStrictRejection(route2, supportedVersions) {
       return;
     case "initialize":
     case "no-claim": {
-      const requested = route2.requestedVersion;
+      const requested = route3.requestedVersion;
       return rejection("era-classification", "modern-only-missing-envelope", 400, requested === void 0 ? new ProtocolError(ProtocolErrorCode.UnsupportedProtocolVersion, "Unsupported protocol version: the request did not name a protocol version", { supported: [...supportedVersions] }) : new UnsupportedProtocolVersionError({
         supported: [...supportedVersions],
         requested
@@ -26365,34 +26437,34 @@ function createMcpHandler(factory, options = {}) {
   });
   if (responseMode === "json") console.warn("responseMode: 'json' drops mid-call notifications. subscriptions/listen streams are always served over SSE regardless; other notifications emitted before a result are dropped.");
   const legacyHandler = legacy === "reject" ? void 0 : createLegacyStatelessFallback(factory, reportError, options.keepAliveMs, maxRequestBodySize);
-  async function serveModern(route2, request, authInfo) {
-    const claimedRevision = route2.classification.revision;
+  async function serveModern(route3, request, authInfo) {
+    const claimedRevision = route3.classification.revision;
     if (claimedRevision === void 0 || !SUPPORTED_MODERN_PROTOCOL_VERSIONS.includes(claimedRevision)) {
       const error2 = new UnsupportedProtocolVersionError({
         supported: [...SUPPORTED_MODERN_PROTOCOL_VERSIONS],
         requested: claimedRevision ?? "unknown"
       });
       reportError(error2);
-      return jsonRpcErrorResponse(400, error2.code, error2.message, error2.data, echoableRequestId(route2.message));
+      return jsonRpcErrorResponse(400, error2.code, error2.message, error2.data, echoableRequestId(route3.message));
     }
     const stdHeaderRejection = validateStandardRequestHeaders({
       httpMethod: request.method,
       ...standardHeadersOf(request)
-    }, route2);
+    }, route3);
     if (stdHeaderRejection !== void 0) {
       reportError(/* @__PURE__ */ new Error(`Rejected inbound request (${stdHeaderRejection.cell}): ${stdHeaderRejection.message}`));
-      return rejectionResponse(stdHeaderRejection, echoableRequestId(route2.message));
+      return rejectionResponse(stdHeaderRejection, echoableRequestId(route3.message));
     }
-    const meta3 = route2.messageKind === "request" ? requestMetaOf(route2.message.params) : void 0;
+    const meta3 = route3.messageKind === "request" ? requestMetaOf(route3.message.params) : void 0;
     const declaredClientCapabilities = meta3?.[CLIENT_CAPABILITIES_META_KEY];
-    if (route2.messageKind === "request") {
-      const required2 = requiredClientCapabilitiesForRequest(route2.message.method);
+    if (route3.messageKind === "request") {
+      const required2 = requiredClientCapabilitiesForRequest(route3.message.method);
       if (required2 !== void 0) {
         const missing = missingClientCapabilities(required2, declaredClientCapabilities);
         if (missing !== void 0) {
           const error2 = new MissingRequiredClientCapabilityError({ requiredCapabilities: missing });
           reportError(error2);
-          return jsonRpcErrorResponse(httpStatusForErrorCode(error2.code, "ladder"), error2.code, error2.message, error2.data, route2.message.id);
+          return jsonRpcErrorResponse(httpStatusForErrorCode(error2.code, "ladder"), error2.code, error2.message, error2.data, route3.message.id);
         }
       }
     }
@@ -26403,14 +26475,14 @@ function createMcpHandler(factory, options = {}) {
     });
     const server = product instanceof McpServer ? product.server : product;
     assertNotServing(server);
-    if (route2.messageKind === "request" && route2.message.method === "subscriptions/listen") {
+    if (route3.messageKind === "request" && route3.message.method === "subscriptions/listen") {
       const capabilities = server.getCapabilities();
       const serverInfo = serverIdentityOf(server);
       product.close().catch(reportError);
-      return listenRouter.serve(route2.message, request.signal, capabilities, serverInfo);
+      return listenRouter.serve(route3.message, request.signal, capabilities, serverInfo);
     }
-    if (route2.messageKind === "request" && route2.message.method === "tools/call" && product instanceof McpServer) {
-      const callParams = route2.message.params;
+    if (route3.messageKind === "request" && route3.message.method === "tools/call" && product instanceof McpServer) {
+      const callParams = route3.message.params;
       const toolName = typeof callParams?.name === "string" ? callParams.name : void 0;
       const inputSchema = toolName === void 0 ? void 0 : product.toolInputSchemaJson(toolName);
       if (inputSchema !== void 0) {
@@ -26420,13 +26492,13 @@ function createMcpHandler(factory, options = {}) {
           if (rejection2 !== void 0) {
             product.close().catch(reportError);
             reportError(/* @__PURE__ */ new Error(`Rejected inbound request (${rejection2.cell}): ${rejection2.message}`));
-            return rejectionResponse(rejection2, route2.message.id);
+            return rejectionResponse(rejection2, route3.message.id);
           }
         }
       }
     }
-    if (route2.messageKind === "request" && product instanceof McpServer) try {
-      const challenge = await findScopeChallenge([route2.message], authInfo, (context) => product.resolveScopeChallenge(context));
+    if (route3.messageKind === "request" && product instanceof McpServer) try {
+      const challenge = await findScopeChallenge([route3.message], authInfo, (context) => product.resolveScopeChallenge(context));
       if (challenge !== void 0) {
         product.close().catch(reportError);
         return createScopeChallengeResponse(challenge, scopeChallengeResourceMetadataUrl(authInfo));
@@ -26434,7 +26506,7 @@ function createMcpHandler(factory, options = {}) {
     } catch (error2) {
       product.close().catch(reportError);
       reportError(toError(error2));
-      return internalServerErrorResponse(route2.message.id);
+      return internalServerErrorResponse(route3.message.id);
     }
     assertNotServing(server);
     setNegotiatedProtocolVersion(server, claimedRevision);
@@ -26452,14 +26524,14 @@ function createMcpHandler(factory, options = {}) {
     };
     server.onclose = onExchangeClose;
     try {
-      const response = await invoke(product, route2.message, {
-        classification: route2.classification,
+      const response = await invoke(product, route3.message, {
+        classification: route3.classification,
         request,
         ...authInfo !== void 0 && { authInfo },
         ...responseMode !== void 0 && { responseMode },
         ...options.keepAliveMs !== void 0 && { keepAliveMs: options.keepAliveMs }
       });
-      if (route2.messageKind === "notification") queueMicrotask(() => void server.close().catch(() => {
+      if (route3.messageKind === "notification") queueMicrotask(() => void server.close().catch(() => {
       }));
       return response;
     } catch (error2) {
@@ -26468,15 +26540,15 @@ function createMcpHandler(factory, options = {}) {
       });
       inflight2.delete(server);
       reportError(toError(error2));
-      return internalServerErrorResponse(echoableRequestId(route2.message));
+      return internalServerErrorResponse(echoableRequestId(route3.message));
     }
   }
-  async function serveLegacyRoute(route2, forwardRequest, authInfo, parsedBody) {
+  async function serveLegacyRoute(route3, forwardRequest, authInfo, parsedBody) {
     if (legacyHandler !== void 0) return legacyHandler(forwardRequest, {
       ...authInfo !== void 0 && { authInfo },
       ...parsedBody !== void 0 && { parsedBody }
     });
-    const strict = modernOnlyStrictRejection(route2, SUPPORTED_MODERN_PROTOCOL_VERSIONS);
+    const strict = modernOnlyStrictRejection(route3, SUPPORTED_MODERN_PROTOCOL_VERSIONS);
     if (strict === void 0) return new Response(null, { status: 202 });
     reportError(/* @__PURE__ */ new Error(`Rejected 2025-era request on a modern-only endpoint (${strict.cell}): ${strict.message}`));
     return rejectionResponse(strict, echoableRequestId(parsedBody));
@@ -26611,6 +26683,7 @@ var NIKKE_EXTRA = {
   skillLevels: ""
 };
 var catalogPaths2 = [
+  ...libraryRoutes.map((r) => new RegExp("^" + r.path.replace(":id", "[a-zA-Z0-9_-]+") + "$")),
   ...campaignRoutes.map((r) => new RegExp("^" + r.path.replace(":id", r.path.startsWith("/api/stages/") ? "[0-9]+(?:-[0-9]+)?" : "[0-9]+") + "$")),
   ...catalogRoutes.map((r) => new RegExp("^" + r.path.replace(":id", "[0-9]+") + "$"))
 ];
@@ -27237,7 +27310,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     "api_get",
     {
       title: "Call another read endpoint",
-      description: "Catalog (use limit=5 for skills and shots, snapshot from /api/meta/manifest). Monster models and stage enemies include unofficial Korean nameKo, ko labels and imageUrl. Models flag substitute art with imageFallback=true. Campaign stage example /api/stages/50-36/waves. Monster IDs link to /api/monsters/:id/stages. Campaign paths: " + campaignRoutes.map((r) => r.path).join(", ") + ". Find characters matching ALL effect codes or Korean labels via /api/effect-nikkes?effects=1,2&level=1. See /api/meta/effect-enums. For archived buff and debuff records use /api/skills/:id/effects?level=1 or /api/effects?functionId=101030101. Use /api/meta/coverage for gaps and /api/meta/sources for pinned versions. Arena rewards use MinRank as id. Boost buffs expose conditions. Use /api/skills/:id/chain?level=1 for trigger roots and directed effect links. Use /api/catalog/changes?table=skills with from and snapshot for sync. /api/catalog/history needs table, key and a JSON pointer field. Monster and growth values are raw. Check sourceVersion and missing IDs: " + catalogRoutes.map((r) => r.path).join(", ") + ". GET the endpoints without a dedicated tool: /api/stages (?chapter=&mode=), /api/stages/:id, /api/costumes (?nikke=&grade=), /api/costumes/:id, /api/equips, /api/equips/options, /api/cubes, /api/avatars, /api/meta/filters, /api/archives (?type=, in-game record-room hierarchy), /api/relics (?q=&category=lost_relics|event_lost_relics&collection=, \uC720\uC2E4\uBB3C \uC52C + \uCEEC\uB809\uC158 \uB864\uC5C5), /api/tables and /api/tables/:file (raw synced tables \u2014 tower_list, stage_list, CharacterLevelTable etc.; page big ones with ?limit=&offset=), /api/nikkes/:id/spine (asset urls; stand.gif = pre-rendered lobby idle gif) and /api/nikkes/:id/spine.gif?skin=&anim= (idle=\uB85C\uBE44 \uB300\uAE30, action=\uD130\uCE58 \uB9AC\uC561\uC158) and /api/nikkes/:id/burst.gif?skin= (pre-rendered burst cutscene; both come back as a {redirect} to the jsDelivr file). Add lang=ko to flatten names. See /openapi.json for parameters.",
+      description: "Catalog (use limit=5 for skills and shots, snapshot from /api/meta/manifest). Monster models and stage enemies include unofficial Korean nameKo, ko labels and imageUrl. Models flag substitute art with imageFallback=true. Campaign stage example /api/stages/50-36/waves. Monster IDs link to /api/monsters/:id/stages. Use stage_id for towers, map id for relics and season id (solo-1000045) for raid bosses. Paths: " + [...campaignRoutes, ...libraryRoutes].map((r) => r.path).join(", ") + ". Find characters matching ALL effect codes or Korean labels via /api/effect-nikkes?effects=1,2&level=1. See /api/meta/effect-enums. For archived buff and debuff records use /api/skills/:id/effects?level=1 or /api/effects?functionId=101030101. Use /api/meta/coverage for gaps and /api/meta/sources for pinned versions. Arena rewards use MinRank as id. Boost buffs expose conditions. Use /api/skills/:id/chain?level=1 for trigger roots and directed effect links. Use /api/catalog/changes?table=skills with from and snapshot for sync. /api/catalog/history needs table, key and a JSON pointer field. Monster and growth values are raw. Check sourceVersion and missing IDs: " + catalogRoutes.map((r) => r.path).join(", ") + ". GET the endpoints without a dedicated tool: /api/stages (?chapter=&mode=), /api/stages/:id, /api/costumes (?nikke=&grade=), /api/costumes/:id, /api/equips, /api/equips/options, /api/cubes, /api/avatars, /api/meta/filters, /api/archives (?type=, in-game record-room hierarchy), /api/relics (?q=&category=lost_relics|event_lost_relics&collection=, \uC720\uC2E4\uBB3C \uC52C + \uCEEC\uB809\uC158 \uB864\uC5C5), /api/tables and /api/tables/:file (raw synced tables \u2014 tower_list, stage_list, CharacterLevelTable etc.; page big ones with ?limit=&offset=), /api/nikkes/:id/spine (asset urls; stand.gif = pre-rendered lobby idle gif) and /api/nikkes/:id/spine.gif?skin=&anim= (idle=\uB85C\uBE44 \uB300\uAE30, action=\uD130\uCE58 \uB9AC\uC561\uC158) and /api/nikkes/:id/burst.gif?skin= (pre-rendered burst cutscene; both come back as a {redirect} to the jsDelivr file). Add lang=ko to flatten names. See /openapi.json for parameters.",
       inputSchema: object({
         path: string2().startsWith("/api/").describe("Path with query string, e.g. /api/stages?chapter=1&lang=ko")
       }),
@@ -27495,13 +27568,13 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     async ({ id }) => {
       const started = Date.now();
       const [kind, key2] = [id.slice(0, id.indexOf(":")), id.slice(id.indexOf(":") + 1)];
-      const route2 = {
+      const route3 = {
         nikke: [`/api/nikkes/${enc(key2)}`, `?lang=ko&fields=${NIKKE_DEFAULT_FIELDS.join(",")}`, (d) => d],
         event: [`/api/events/${enc(key2)}`, "", (d) => d],
         scene: [`/api/scenes/${enc(key2)}`, "", shapeScene(false)],
         favorite: [`/api/favorites/${enc(key2)}`, "?lang=ko", (d) => d]
       };
-      const r = route2[kind];
+      const r = route3[kind];
       if (!key2 || !r) return text(JSON.stringify({ error: `unknown id "${id}" \u2014 use an id returned by search` }), true);
       const res = await api(r[0] + r[1]);
       if (!res.ok) {
@@ -29268,7 +29341,7 @@ async function createApp(storage, options = {}) {
       source: "Unofficial \u2014 data \xA9 SHIFT UP / Level Infinite",
       syncedAt: characterData.syncedAt,
       endpoints: {
-        ...Object.fromEntries([...catalogRoutes, ...campaignRoutes].map((r) => ["GET " + r.path, r.summary])),
+        ...Object.fromEntries([...catalogRoutes, ...campaignRoutes, ...libraryRoutes].map((r) => ["GET " + r.path, r.summary])),
         "GET /api/nikkes": "list; filters: q, element, class, burst, corporation, weapon, rarity; limit/offset pagination",
         "GET /api/nikkes/:id": "detail by id / resourceId / name (fuzzy)",
         "GET /api/meta/filters": "available filter values",
@@ -29416,22 +29489,22 @@ async function createApp(storage, options = {}) {
     }
   }
   const catalogLists = /* @__PURE__ */ new Map();
-  for (const route2 of catalogRoutes) {
-    if (!route2.file.includes("/") && route2.file !== "effects" && !catalogLists.has(route2.file))
-      catalogLists.set(route2.file, lazyIndex("catalog/" + route2.file + ".json"));
-    app.get(route2.path, async (c) => {
+  for (const route3 of catalogRoutes) {
+    if (!route3.file.includes("/") && route3.file !== "effects" && !catalogLists.has(route3.file))
+      catalogLists.set(route3.file, lazyIndex("catalog/" + route3.file + ".json"));
+    app.get(route3.path, async (c) => {
       const query = c.req.query();
       const id = c.req.param("id");
       if (id !== void 0 && (!/^[1-9][0-9]*$/.test(id) || !Number.isSafeInteger(Number(id))))
         return c.json({ error: "invalid id" }, 400);
       const level = query.level ?? "1";
-      if (route2.file === "effects" && !/^(?:[1-9]|10)$/.test(level))
+      if (route3.file === "effects" && !/^(?:[1-9]|10)$/.test(level))
         return c.json({ error: "invalid effect level" }, 400);
-      const key2 = route2.file === "effects" ? "effects-" + level : route2.file;
+      const key2 = route3.file === "effects" ? "effects-" + level : route3.file;
       const snapshot = query.snapshot;
       if (snapshot !== void 0 && !/^\d{17}$/.test(snapshot))
         return c.json({ error: "invalid snapshot" }, 400);
-      const comparison = route2.scope === "changes" || route2.scope === "history";
+      const comparison = route3.scope === "changes" || route3.scope === "history";
       const needVersion = comparison || snapshot || key2 === "meta/manifest" || key2 === "meta/sources";
       const latest = needVersion ? await catalogManifest().catch(() => null) : null;
       if (needVersion && !latest) return c.json({ error: "catalog unavailable" }, 503);
@@ -29441,7 +29514,7 @@ async function createApp(storage, options = {}) {
         version2 = await catalogVersion(latest, snapshot);
         if (!version2) return c.json({ error: "catalog unavailable" }, 503);
       }
-      if (comparison && latest && version2) return catalogComparison(c, latest, version2, route2.scope === "history");
+      if (comparison && latest && version2) return catalogComparison(c, latest, version2, route3.scope === "history");
       if (key2 === "meta/manifest") return c.json(version2);
       const readCatalog = (key3) => {
         const cached2 = catalogLists.get(key3);
@@ -29450,16 +29523,16 @@ async function createApp(storage, options = {}) {
       const data = await readCatalog(key2);
       if (!data) return c.json({ error: "catalog unavailable" }, 503);
       if (key2 === "meta/sources" && version2) return c.json({ ...data, syncedAt: version2.syncedAt });
-      if (route2.scope === "meta") return c.json(data);
+      if (route3.scope === "meta") return c.json(data);
       if (!Array.isArray(data)) return c.json({ error: "invalid catalog" }, 503);
-      if (route2.scope === "search") {
+      if (route3.scope === "search") {
         const hits = searchEffects(data, query);
         if (typeof hits === "string") return c.json({ error: hits }, 400);
         const results2 = hits.map((hit) => ({ ...hit, name: byId.get(hit.characterId)?.name }));
         return paged(c, "rows", results2, {}, fieldsOf(c));
       }
       let rows = data;
-      if (route2.scope === "monster") {
+      if (route3.scope === "monster") {
         const monsters = await readCatalog("monsters");
         if (!Array.isArray(monsters)) return c.json({ error: "catalog unavailable" }, 503);
         const monster = monsters.find((row) => row.id === Number(id));
@@ -29472,17 +29545,17 @@ async function createApp(storage, options = {}) {
         } else {
           rows = data.filter((row) => row.GroupId === monster.StatenhanceId);
         }
-      } else if (route2.scope === "detail" || route2.scope === "chain" || route2.scope === "references") {
+      } else if (route3.scope === "detail" || route3.scope === "chain" || route3.scope === "references") {
         const item = data.find((row) => row.id === Number(id));
-        if (!item) return c.json({ error: route2.file === "effects" ? "no definition for this skill and level" : "not found" }, 404);
-        if (route2.scope === "chain") return c.json(pickFields(effectChain(item), fieldsOf(c)));
-        if (route2.scope === "detail") return c.json(pickFields(item, fieldsOf(c)));
+        if (!item) return c.json({ error: route3.file === "effects" ? "no definition for this skill and level" : "not found" }, 404);
+        if (route3.scope === "chain") return c.json(pickFields(effectChain(item), fieldsOf(c)));
+        if (route3.scope === "detail") return c.json(pickFields(item, fieldsOf(c)));
         rows = item.references;
-      } else if (route2.scope === "variants") {
+      } else if (route3.scope === "variants") {
         rows = data.filter((row) => row.characterId === Number(id));
         if (!rows.length) return c.json({ error: "not found" }, 404);
       }
-      const results = filterCatalog(route2.filters, rows, query);
+      const results = filterCatalog(route3.filters, rows, query);
       if (typeof results === "string") return c.json({ error: results }, 400);
       return paged(c, "rows", results, {}, fieldsOf(c));
     });
@@ -30235,37 +30308,49 @@ async function createApp(storage, options = {}) {
     const missed = done.size ? entries.slice(0, Math.max(pos, 0)).filter((e) => e.kind !== "main" && e.required && e.inData && !isDone(e)) : [];
     return c.json({ position: pos >= 0 ? entries[pos] : null, next, missed, sources: ROUTE_SOURCES });
   });
+  for (const route3 of libraryRoutes) {
+    app.get(route3.path, async (c) => {
+      if (route3.list) {
+        const paging = pageQuery(c, 0);
+        if ("error" in paging) return c.json({ error: paging.error }, 400);
+      }
+      const data = await readLibrary(storage, route3, c.req.param("id"), c.req.query()).catch(() => null);
+      if (!data) return c.json({ error: "library data unavailable" }, 503);
+      if ("error" in data) return c.json({ error: data.error }, data.status);
+      return "rows" in data ? paged(c, "rows", data.rows, data.meta, fieldsOf(c)) : c.json(data.detail);
+    });
+  }
   const campaignIndex = memo3(() => storage.readJson("campaign/index.json"));
   const campaignModels = memo3(() => storage.readJson("campaign/models.json"));
   const campaignReverse = memo3(() => storage.readJson("campaign/reverse.json"));
-  for (const route2 of campaignRoutes) {
-    app.get(route2.path, async (c) => {
+  for (const route3 of campaignRoutes) {
+    app.get(route3.path, async (c) => {
       const param = c.req.param("id");
       const unavailable = () => c.json({ error: "campaign data unavailable" }, 503);
       const absent = () => c.json({ error: "not found" }, 404);
-      if (route2.list) {
+      if (route3.list) {
         const paging = pageQuery(c, 0);
         if ("error" in paging) return c.json({ error: paging.error }, 400);
       }
       const index = await campaignIndex().catch(() => null);
       if (!index) return unavailable();
       const { revision } = index;
-      if (route2.path.startsWith("/api/stages/")) {
+      if (route3.path.startsWith("/api/stages/")) {
         const stageId = await stageIdFromParam(param ?? "");
         if (!stageId || !(await getStageRows()).some((s) => s.id === stageId)) return absent();
         if (index.missing.includes(stageId)) return unavailable();
         const shard = await storage.readJson(
           "campaign/stage-" + Math.floor(stageId / 1e3) + ".json"
         ).catch(() => null);
-        const key2 = route2.path.split("/").at(-1);
+        const key2 = route3.path.split("/").at(-1);
         const row = shard?.[stageId];
         if (!row || !(key2 in row)) return unavailable();
         const meta3 = { revision, stageId, powerMismatch: index.powerMismatch.includes(stageId) };
-        return route2.list ? paged(c, "rows", row[key2], meta3, fieldsOf(c)) : c.json({ ...meta3, [key2]: row[key2] });
+        return route3.list ? paged(c, "rows", row[key2], meta3, fieldsOf(c)) : c.json({ ...meta3, [key2]: row[key2] });
       }
       const id = Number(param);
       if (param !== void 0 && (!/^[1-9][0-9]*$/.test(param) || !Number.isSafeInteger(id))) return absent();
-      if (route2.path === "/api/monsters/:id/stages") {
+      if (route3.path === "/api/monsters/:id/stages") {
         const reverse = await campaignReverse().catch(() => null);
         if (!reverse) return unavailable();
         if (!reverse[id]) return absent();
@@ -30280,7 +30365,7 @@ async function createApp(storage, options = {}) {
       }
       const models = await campaignModels().catch(() => null);
       if (!models) return unavailable();
-      if (route2.list) return paged(c, "rows", models, { revision }, fieldsOf(c));
+      if (route3.list) return paged(c, "rows", models, { revision }, fieldsOf(c));
       const model = models.find((r) => r.id === id);
       return model ? c.json({ revision, model }) : absent();
     });
@@ -31309,7 +31394,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "3676e84b817c";
+var BUILD_ID = false ? void 0 : "52e58e3f99b6";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
@@ -31593,7 +31678,7 @@ var throttled = async (env, request, group = "", shared = false) => {
 };
 var ALLOWED_PARAMS = /* @__PURE__ */ new Set([
   "snapshot",
-  ...catalogRoutes.flatMap((route2) => route2.filters),
+  ...catalogRoutes.flatMap((route3) => route3.filters),
   "q",
   "page",
   "limit",
