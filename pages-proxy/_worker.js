@@ -2581,7 +2581,7 @@ var cors = (options) => {
 };
 
 // src/factory.ts
-import path from "node:path";
+import { posix as path } from "node:path";
 
 // src/cache.ts
 import crypto2 from "node:crypto";
@@ -31113,7 +31113,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "0c87d1e0d437";
+var BUILD_ID = false ? void 0 : "4a78d2dc0e98";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;

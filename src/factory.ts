@@ -7,7 +7,8 @@ import { compareSnapshots, unpackSnapshot, type SnapshotIndex, type SnapshotRow 
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { cors } from "hono/cors";
-import path from "node:path";
+// Storage keys use URL separators even when the app runs on Windows.
+import { posix as path } from "node:path";
 import { cacheHeaders, USER_PATH } from "./cache.js";
 import { cdnUrl } from "./cdn.js";
 import { burstVoiceFor, getBurstCutscene, withBurstCutscenes, withBurstVoices, type DetailVoice } from "./burst.js";
