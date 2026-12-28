@@ -56,6 +56,7 @@
         {"name": "효과 코드별 설명 키와 해석", "request": {"method": "GET", "url": "{{baseUrl}}/api/meta/effect-enums"}},
         {"name": "수록 기준과 결측 정보", "request": {"method": "GET", "url": "{{baseUrl}}/api/meta/coverage"}},
         {"name": "라피 1번 스킬 10레벨 효과", "request": {"method": "GET", "url": "{{baseUrl}}/api/skills/2010101/effects?level=10"}},
+        {"name": "공격력 및 캐릭터 회복 효과 보유 니케", "request": {"method": "GET", "url": "{{baseUrl}}/api/effect-nikkes?effects=1,2&level=1"}},
         {"name": "효과 ID 역조회", "request": {"method": "GET", "url": "{{baseUrl}}/api/effects?functionId=201010101"}},
         {"name": "보관본 캐릭터 비교", "request": {"method": "GET", "url": "{{baseUrl}}/api/patches?from=20261030080410319&to=20261221002730256"}},
         {

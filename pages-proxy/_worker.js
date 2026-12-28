@@ -33,6 +33,7 @@ var catalogRoutes = [
   route("skills", "\uC2A4\uD0AC \uC6D0\uBCF8 \uACC4\uC218\uC640 \uBC1C\uB3D9 \uC124\uC815", ["id", "characterId", "favoriteId", "group_id", "functionId"]),
   route("skills", "\uC2A4\uD0AC \uB0B4\uBD80 \uC124\uC815 \uC0C1\uC138", [], "detail", "skills/:id"),
   route("skills", "\uC2A4\uD0AC\uC744 \uCC38\uC870\uD558\uB294 \uCE90\uB9AD\uD130\uC640 \uC18C\uC7A5\uD488", [], "references", "skills/:id/references"),
+  route("effects", "\uD6A8\uACFC \uCF54\uB4DC \uB610\uB294 \uD55C\uAD6D\uC5B4 \uBD84\uB958\uBA85(\uC27C\uD45C\uB85C \uAD6C\uBD84)\uC744 \uBAA8\uB450 \uAC00\uC9C4 \uB2C8\uCF00", ["effects", "buff", "level"], "search", "effect-nikkes"),
   route("effects", "\uC218\uC9D1 \uBC84\uC804\uBCC4 \uC2A4\uD0AC \uD6A8\uACFC\uC640 \uBC1C\uB3D9 \uC870\uAC74", ["id", "characterId", "favoriteId", "functionId", "functionType", "buff", "level"]),
   route("effects", "\uBC1C\uB3D9 \uC870\uAC74\uBCC4 \uC2DC\uC791 \uD6A8\uACFC\uC640 \uC5F0\uC1C4 \uC5F0\uACB0", ["level"], "chain", "skills/:id/chain"),
   route("effects", "\uAE30\uBCF8 \uC2A4\uD0AC ID\uC758 \uB808\uBCA8\uBCC4 \uD6A8\uACFC \uC815\uC758", ["level"], "detail", "skills/:id/effects"),
@@ -128,7 +129,7 @@ function catalogPaths(pagination) {
       ...filters.map((name) => ({
         name,
         in: "query",
-        required: name === "table" || scope === "history",
+        required: name === "effects" || name === "table" || scope === "history",
         schema: name === "table" ? { type: "string", enum: [...syncTables] } : name === "from" ? { type: "string", pattern: "^[0-9]{17}$" } : file === "effects" && name === "level" ? { type: "integer", minimum: 1, maximum: 10, default: 1 } : numeric.has(name) ? { type: "integer", minimum: 0 } : { type: "string" }
       })),
       ...scope === "meta" || comparison ? [] : [{ name: "fields", in: "query", schema: { type: "string" } }],
@@ -386,6 +387,111 @@ function campaignPaths(pagination) {
       503: { description: "\uC790\uB8CC \uC900\uBE44 \uC804" }
     } } }
   ]));
+}
+
+// src/effect-labels.ts
+var effectLabels = {
+  1: "\uACF5\uACA9\uB825",
+  2: "\uCE90\uB9AD\uD130 \uD68C\uBCF5",
+  3: "\uC5C4\uD3D0\uBB3C \uD68C\uBCF5",
+  4: "\uC8FC\uBAA9",
+  5: "\uD0C4\uC57D",
+  6: "\uAE30\uC808",
+  8: "\uC870\uC900\uC6D0",
+  9: "\uD06C\uB9AC\uD2F0\uCEEC \uD655\uB960",
+  10: "\uBC1C\uC0AC \uC218",
+  13: "\uC7AC\uC7A5\uC804 \uC2DC\uAC04",
+  14: "\uD0C4\uC57D\uB7C9",
+  15: "\uBC29\uC5B4\uB825",
+  16: "\uBC1C\uC0AC \uC18D\uB3C4",
+  37: "\uD53C\uD574 \uBA74\uC5ED",
+  40: "\uBD88\uC0AC",
+  42: "\uD53C\uD574 \uAC10\uC18C",
+  43: "\uD53C\uD574 \uBD84\uBC30",
+  51: "\uD06C\uB9AC\uD2F0\uCEEC \uD53C\uD574",
+  52: "\uD68C\uBCF5\uB7C9",
+  53: "\uD68C\uBCF5 \uACF5\uC720",
+  54: "\uAD00\uD1B5",
+  61: "\uCC28\uC9C0 \uC2DC\uAC04",
+  62: "\uCCB4\uB825 \uD761\uC218",
+  63: "\uCCB4\uB825",
+  75: "\uD53C\uD574",
+  80: "\uC18D\uC131 \uD53C\uD574 \uC99D\uAC00",
+  89: "\uB514\uBC84\uD504 \uBA74\uC5ED",
+  90: "\uBC84\uC2A4\uD2B8 \uC9C0\uC18D \uC2DC\uAC04 \uC99D\uAC00",
+  95: "\uCD94\uAC00 \uD53C\uD574",
+  99: "\uACF5\uACA9\uB825 \uBCF5\uC0AC",
+  101: "\uCCB4\uB825 \uBCF5\uC0AC",
+  105: "\uD604\uC7AC \uCCB4\uB825 \uBCC0\uACBD",
+  112: "\uBD80\uC704 \uD53C\uD574",
+  113: "\uBC1C\uC0AC\uCCB4 \uD53C\uD574",
+  149: "\uAD00\uD1B5 \uD53C\uD574",
+  155: "\uBCF4\uD638\uB9C9 \uCCB4\uB825",
+  172: "\uBCF4\uD638\uB9C9 \uD53C\uD574",
+  // Only unambiguous DescriptionLocalkey families in the public effect dictionary.
+  31: "\uC8FC\uBAA9 \uBE44\uC728",
+  86: "\uBC1C\uB2F9 \uBC1C\uC0AC \uC18D\uB3C4",
+  98: "\uC77C\uBC18 \uACF5\uACA9 \uD06C\uB9AC\uD2F0\uCEEC",
+  102: "\uCD08\uAE30 \uBC84\uC2A4\uD2B8 \uAC8C\uC774\uC9C0 \uCDA9\uC804 \uC18D\uB3C4",
+  107: "\uC740\uC2E0",
+  115: "\uD48D\uC555 \uD53C\uD574 \uAC10\uC18C",
+  116: "\uC804\uACA9 \uD53C\uD574 \uAC10\uC18C",
+  118: "\uC218\uB0C9 \uD53C\uD574 \uAC10\uC18C",
+  121: "\uC2A4\uD0AC 2 \uCD5C\uB300 \uCFE8\uD0C0\uC784",
+  122: "\uBC84\uC2A4\uD2B8 \uC2A4\uD0AC \uCD5C\uB300 \uCFE8\uD0C0\uC784",
+  128: "\uCD08\uACFC \uD68C\uBCF5 \uC800\uC7A5",
+  129: "\uCC28\uC9C0 \uC2DC\uAC04 \uD53C\uD574 \uC804\uD658",
+  139: "\uC801\uC815 \uC0AC\uAC70\uB9AC \uC0C1\uD55C",
+  140: "\uC801\uC815 \uC0AC\uAC70\uB9AC \uD558\uD55C",
+  145: "\uBD84\uBC30 \uD53C\uD574 \uC99D\uAC00",
+  159: "\uC7AC\uC7A5\uC804 \uC2DC\uAC04 \uACE0\uC815",
+  160: "\uBC29\uC5B4\uB825 \uBB34\uC2DC \uD53C\uD574 \uBE44\uC728",
+  163: "\uC8FC\uB294 \uD68C\uBCF5\uB7C9",
+  169: "\uC9C0\uC18D \uD53C\uD574 \uBE44\uC728",
+  174: "\uC7AC\uC7A5\uC804 \uD0C4\uD658 \uBE44\uC728",
+  184: "\uBC1C\uC0AC\uCCB4 \uD3ED\uBC1C \uD53C\uD574",
+  190: "\uC989\uBC1C \uC2A4\uD0AC \uB300\uC0C1 \uC218",
+  206: "\uAC15\uC81C \uC7AC\uC7A5\uC804",
+  209: "\uCC28\uC9C0 \uC2DC\uAC04 \uACE0\uC815",
+  211: "\uCD5C\uB300 \uC870\uC900 \uB300\uC0C1 \uC218",
+  212: "\uC21C\uCC28 \uACF5\uACA9 \uD53C\uD574"
+};
+
+// src/effect-search.ts
+var codes = new Map(Object.entries(effectLabels).map(([code, label]) => [label, Number(code)]));
+function searchEffects(rows, query) {
+  const requested = (query.effects ?? "").split(",").map((term) => term.trim());
+  const types = /* @__PURE__ */ new Set();
+  for (const term of requested) {
+    const code = /^(0|[1-9]\d*)$/.test(term) ? Number(term) : codes.get(term);
+    if (code === void 0 || !Number.isSafeInteger(code)) return "invalid effects";
+    types.add(code);
+  }
+  if (query.buff !== void 0 && !/^\d+$/.test(query.buff)) return "invalid buff";
+  const hits = /* @__PURE__ */ new Map();
+  for (const row of rows) {
+    const functions = row.functions.filter((fn) => types.has(fn.FunctionType) && (query.buff === void 0 || fn.Buff === Number(query.buff)));
+    if (!functions.length) continue;
+    for (const ref of row.references) {
+      if (typeof ref.characterId !== "number") continue;
+      const hit = hits.get(ref.characterId) ?? { found: /* @__PURE__ */ new Set(), matches: [] };
+      for (const fn of functions) {
+        const code = fn.FunctionType;
+        hit.found.add(code);
+        hit.matches.push({
+          ...ref,
+          skillId: row.id,
+          level: row.level,
+          functionId: fn.Id,
+          functionType: code,
+          label: effectLabels[code] ?? null,
+          buff: fn.Buff
+        });
+      }
+      hits.set(ref.characterId, hit);
+    }
+  }
+  return [...hits].filter(([, hit]) => hit.found.size === types.size).map(([characterId, hit]) => ({ characterId, matches: hit.matches }));
 }
 
 // src/factory.ts
@@ -27131,7 +27237,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     "api_get",
     {
       title: "Call another read endpoint",
-      description: "Catalog (use limit=5 for skills and shots, snapshot from /api/meta/manifest). Monster models and stage enemies include unofficial Korean nameKo, ko labels and imageUrl. Models flag substitute art with imageFallback=true. Campaign stage example /api/stages/50-36/waves. Monster IDs link to /api/monsters/:id/stages. Campaign paths: " + campaignRoutes.map((r) => r.path).join(", ") + ". For archived buff and debuff records use /api/skills/:id/effects?level=1 or /api/effects?functionId=101030101. Use /api/meta/coverage for gaps and /api/meta/sources for pinned versions. Arena rewards use MinRank as id. Boost buffs expose conditions. Use /api/skills/:id/chain?level=1 for trigger roots and directed effect links. Use /api/catalog/changes?table=skills with from and snapshot for sync. /api/catalog/history needs table, key and a JSON pointer field. Monster and growth values are raw. Check sourceVersion and missing IDs: " + catalogRoutes.map((r) => r.path).join(", ") + ". GET the endpoints without a dedicated tool: /api/stages (?chapter=&mode=), /api/stages/:id, /api/costumes (?nikke=&grade=), /api/costumes/:id, /api/equips, /api/equips/options, /api/cubes, /api/avatars, /api/meta/filters, /api/archives (?type=, in-game record-room hierarchy), /api/relics (?q=&category=lost_relics|event_lost_relics&collection=, \uC720\uC2E4\uBB3C \uC52C + \uCEEC\uB809\uC158 \uB864\uC5C5), /api/tables and /api/tables/:file (raw synced tables \u2014 tower_list, stage_list, CharacterLevelTable etc.; page big ones with ?limit=&offset=), /api/nikkes/:id/spine (asset urls; stand.gif = pre-rendered lobby idle gif) and /api/nikkes/:id/spine.gif?skin=&anim= (idle=\uB85C\uBE44 \uB300\uAE30, action=\uD130\uCE58 \uB9AC\uC561\uC158) and /api/nikkes/:id/burst.gif?skin= (pre-rendered burst cutscene; both come back as a {redirect} to the jsDelivr file). Add lang=ko to flatten names. See /openapi.json for parameters.",
+      description: "Catalog (use limit=5 for skills and shots, snapshot from /api/meta/manifest). Monster models and stage enemies include unofficial Korean nameKo, ko labels and imageUrl. Models flag substitute art with imageFallback=true. Campaign stage example /api/stages/50-36/waves. Monster IDs link to /api/monsters/:id/stages. Campaign paths: " + campaignRoutes.map((r) => r.path).join(", ") + ". Find characters matching ALL effect codes or Korean labels via /api/effect-nikkes?effects=1,2&level=1. See /api/meta/effect-enums. For archived buff and debuff records use /api/skills/:id/effects?level=1 or /api/effects?functionId=101030101. Use /api/meta/coverage for gaps and /api/meta/sources for pinned versions. Arena rewards use MinRank as id. Boost buffs expose conditions. Use /api/skills/:id/chain?level=1 for trigger roots and directed effect links. Use /api/catalog/changes?table=skills with from and snapshot for sync. /api/catalog/history needs table, key and a JSON pointer field. Monster and growth values are raw. Check sourceVersion and missing IDs: " + catalogRoutes.map((r) => r.path).join(", ") + ". GET the endpoints without a dedicated tool: /api/stages (?chapter=&mode=), /api/stages/:id, /api/costumes (?nikke=&grade=), /api/costumes/:id, /api/equips, /api/equips/options, /api/cubes, /api/avatars, /api/meta/filters, /api/archives (?type=, in-game record-room hierarchy), /api/relics (?q=&category=lost_relics|event_lost_relics&collection=, \uC720\uC2E4\uBB3C \uC52C + \uCEEC\uB809\uC158 \uB864\uC5C5), /api/tables and /api/tables/:file (raw synced tables \u2014 tower_list, stage_list, CharacterLevelTable etc.; page big ones with ?limit=&offset=), /api/nikkes/:id/spine (asset urls; stand.gif = pre-rendered lobby idle gif) and /api/nikkes/:id/spine.gif?skin=&anim= (idle=\uB85C\uBE44 \uB300\uAE30, action=\uD130\uCE58 \uB9AC\uC561\uC158) and /api/nikkes/:id/burst.gif?skin= (pre-rendered burst cutscene; both come back as a {redirect} to the jsDelivr file). Add lang=ko to flatten names. See /openapi.json for parameters.",
       inputSchema: object({
         path: string2().startsWith("/api/").describe("Path with query string, e.g. /api/stages?chapter=1&lang=ko")
       }),
@@ -29346,6 +29452,12 @@ async function createApp(storage, options = {}) {
       if (key2 === "meta/sources" && version2) return c.json({ ...data, syncedAt: version2.syncedAt });
       if (route2.scope === "meta") return c.json(data);
       if (!Array.isArray(data)) return c.json({ error: "invalid catalog" }, 503);
+      if (route2.scope === "search") {
+        const hits = searchEffects(data, query);
+        if (typeof hits === "string") return c.json({ error: hits }, 400);
+        const results2 = hits.map((hit) => ({ ...hit, name: byId.get(hit.characterId)?.name }));
+        return paged(c, "rows", results2, {}, fieldsOf(c));
+      }
       let rows = data;
       if (route2.scope === "monster") {
         const monsters = await readCatalog("monsters");
@@ -30276,7 +30388,7 @@ async function createApp(storage, options = {}) {
     if (res.code !== 0)
       return c.json({ error: res.msg ?? "upstream error", code: res.code }, 502);
     const now = Math.floor(Date.now() / 1e3);
-    const codes = (res.data?.cdk_redemption_list ?? []).map(
+    const codes2 = (res.data?.cdk_redemption_list ?? []).map(
       (e) => {
         const validStart = Number(e.valid_time_start) || null;
         const validEnd = Number(e.valid_time_end) || null;
@@ -30291,7 +30403,7 @@ async function createApp(storage, options = {}) {
         };
       }
     );
-    return c.json({ count: codes.length, codes: pickFields(codes, fieldsOf(c)) });
+    return c.json({ count: codes2.length, codes: pickFields(codes2, fieldsOf(c)) });
   });
   app.get("/api/costumes", async (c) => {
     const { q, grade, nikke, limit, offset } = c.req.query();
@@ -30857,8 +30969,8 @@ async function createApp(storage, options = {}) {
     const failed = results.find((r) => !r.ok && !AREA_PROBE_NOT_FOUND.has(r.code));
     if (failed && !candidates2[0]?.populated) return { error: true, code: failed.code };
     if (candidates2.length === 1) return { areaId: candidates2[0].area };
-    const codes = results.map((r) => r.ok ? 0 : r.code);
-    return { error: true, code: codes.find((c) => c !== 1303001) ?? codes[0] };
+    const codes2 = results.map((r) => r.ok ? 0 : r.code);
+    return { error: true, code: codes2.find((c) => c !== 1303001) ?? codes2[0] };
   };
   const findTargetArea = async (intlOpenId) => {
     const sweep = () => mapLimit(ROSTER_AREAS, 5, (a) => probeTargetArea(intlOpenId, a));
@@ -31035,9 +31147,9 @@ async function createApp(storage, options = {}) {
       const pg = pageQuery(c, selected.length);
       if ("error" in pg) return c.json({ error: pg.error }, 400);
       const page = selected.slice(pg.off, pg.off + pg.lim);
-      const codes = page.map((x) => x.ch.name_code);
+      const codes2 = page.map((x) => x.ch.name_code);
       const chunks = [];
-      for (let i = 0; i < codes.length; i += ROSTER_DETAIL_BATCH) chunks.push(codes.slice(i, i + ROSTER_DETAIL_BATCH));
+      for (let i = 0; i < codes2.length; i += ROSTER_DETAIL_BATCH) chunks.push(codes2.slice(i, i + ROSTER_DETAIL_BATCH));
       const details = await mapLimit(chunks, 3, async (name_codes) => {
         const d = await gameApi("Game", "GetUserCharacterDetails", { ...res.body, name_codes });
         if (d.code !== 0) throw new UserUpstreamError(d.code);
@@ -31088,14 +31200,14 @@ async function createApp(storage, options = {}) {
     const characters2 = roster.code === 0 ? roster.data?.characters ?? null : null;
     if (!characters2?.length)
       return { failedCode: roster.code ?? 0 };
-    const codes = characters2.map((x) => x.name_code);
+    const codes2 = characters2.map((x) => x.name_code);
     const outpostP = gameApi("Game", "GetUserProfileOutpostInfo", body).then((info) => {
       const outpost = publicOutpost(info);
       return outpost?.is_hide ? null : outpost;
     }).catch(() => null);
     const chunks = [];
-    for (let i = 0; i < codes.length; i += ROSTER_DETAIL_BATCH)
-      chunks.push(codes.slice(i, i + ROSTER_DETAIL_BATCH));
+    for (let i = 0; i < codes2.length; i += ROSTER_DETAIL_BATCH)
+      chunks.push(codes2.slice(i, i + ROSTER_DETAIL_BATCH));
     const results = await mapLimit(
       chunks,
       3,
@@ -31129,9 +31241,9 @@ async function createApp(storage, options = {}) {
         const failures = results;
         if (failures.some((f) => ROSTER_PRIVATE_CODES.has(f.failedCode)))
           return c.json({ error: "nikke list is private", reason: "private" }, 404);
-        const codes = failures.map((f) => f.failedCode);
-        const failed = codes.find((code) => code !== 0 && !AREA_PROBE_NOT_FOUND.has(code));
-        if (failed !== void 0 || !codes.includes(0)) return userUpstreamFailure(c, failed ?? codes[0]);
+        const codes2 = failures.map((f) => f.failedCode);
+        const failed = codes2.find((code) => code !== 0 && !AREA_PROBE_NOT_FOUND.has(code));
+        if (failed !== void 0 || !codes2.includes(0)) return userUpstreamFailure(c, failed ?? codes2[0]);
       }
       return c.json(
         pickFields({ intlOpenId: target.intlOpenId, areas }, fieldsOf(c))
@@ -31197,7 +31309,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "d4fc528e0586";
+var BUILD_ID = false ? void 0 : "3676e84b817c";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
