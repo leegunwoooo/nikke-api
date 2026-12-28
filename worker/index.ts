@@ -1,3 +1,4 @@
+import { bounded as withDeadline } from "../src/read-cache.js";
 import { catalogRoutes } from "../src/catalog.js";
 import { getPath } from "hono/utils/url";
 // Public GETs can be cached at the edge. User data always goes to the app
@@ -52,11 +53,7 @@ const BUILD_TIMEOUT_MS = 30_000;
 let appPromise: Promise<App> | undefined;
 let appBuiltAt = 0;
 let dataStamp = "";
-const bounded = <T>(p: Promise<T>, ms = BUILD_TIMEOUT_MS): Promise<T> =>
-  Promise.race([
-    p,
-    new Promise<never>((_, rej) => setTimeout(() => rej(new Error("app build timeout")), ms)),
-  ]);
+const bounded = <T>(p: Promise<T>) => withDeadline(p, "app build timeout", BUILD_TIMEOUT_MS);
 // the stamp is two fields — read the tiny _stamp.json instead of downloading
 // and parsing the ~800KB characters.json on every cold isolate + revalidation.
 // Data deploys from before the file existed 404: fall back to characters.json.
@@ -89,6 +86,7 @@ const dataVersionOf = (env: Env): Promise<string | null> => {
 // revalidation runs in the background — requests never wait on the stamp
 // fetch, and a data refresh still reaches long-lived isolates within
 // REVALIDATE_MS + one request
+let revalidating: Promise<void> | undefined;
 const getApp = async (env: Env, ctx?: ExecutionContext): Promise<App> => {
   const host = env.DIST_HOST ?? DATA_HOST;
   const now = Date.now();
@@ -96,7 +94,7 @@ const getApp = async (env: Env, ctx?: ExecutionContext): Promise<App> => {
   if (appPromise) {
     // warm isolate past the revalidation window — serve the current app
     // and refresh the stamp (and the app, if it changed) in the background
-    const check = stampOf(host).then(async (stamp) => {
+    const check = revalidating ??= withDeadline(stampOf(host), "stamp timeout").then(async (stamp) => {
       appBuiltAt = Date.now();
       if (stamp !== null && stamp !== dataStamp) {
         const rebuilt = bounded(createApp(httpStorage(host), { buildId: BUILD_ID, publicOrigin: env.PUBLIC_ORIGIN }));
@@ -112,7 +110,7 @@ const getApp = async (env: Env, ctx?: ExecutionContext): Promise<App> => {
           () => {},
         );
       }
-    });
+    }).finally(() => { revalidating = undefined; });
     if (ctx) ctx.waitUntil(check);
     else check.catch(() => {});
     return appPromise;

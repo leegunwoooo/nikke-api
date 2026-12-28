@@ -4,6 +4,31 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
+// src/read-cache.ts
+function bounded(load, message, ms = 3e4) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  return Promise.race([load, timeout]).finally(() => clearTimeout(timer));
+}
+function recentJson(load, limit) {
+  const entries = /* @__PURE__ */ new Map();
+  return function read(file) {
+    let pending = entries.get(file);
+    if (pending) entries.delete(file);
+    else {
+      pending = bounded(load(file), "load timeout").catch((error2) => {
+        if (entries.get(file) === pending) entries.delete(file);
+        throw error2;
+      });
+    }
+    entries.set(file, pending);
+    if (entries.size > limit) entries.delete(entries.keys().next().value);
+    return pending;
+  };
+}
+
 // src/catalog.ts
 function route(file, summary, filters = [], scope = "list", path2 = file) {
   return { path: "/api/" + path2, file, summary, filters, scope };
@@ -381,12 +406,12 @@ var libraryRoutes = [
   route2("outpost/levels", "\uC804\uCD08\uAE30\uC9C0 \uBC29\uC5B4 \uB808\uBCA8\uBCC4 \uC2DC\uAC04\uB2F9 \uC0DD\uC0B0\uB7C9", true, ["level"])
 ];
 var layers = { relics: "relic", gates: "gate", switches: "switch", stages: "stage" };
-async function readLibrary(storage, route3, id, query) {
+async function readLibrary(readJson, towerIds, route3, id, query) {
   const absent = { error: "not found", status: 404 };
   const missing = { error: "library data unavailable", status: 503 };
   const [, , section, part, child] = route3.path.split("/");
   if (id !== void 0 && !/^[a-zA-Z0-9_-]+$/.test(id)) return absent;
-  const read = (key2) => storage.readJson("library/" + key2 + ".json");
+  const read = (key2) => readJson("library/" + key2 + ".json");
   const index = await read("index");
   const { revision } = index;
   const list = (rows2, extra2 = {}) => ({ rows: rows2, meta: { revision, ...extra2 } });
@@ -417,8 +442,7 @@ async function readLibrary(storage, route3, id, query) {
   if (section === "towers") {
     if (!id || !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) return absent;
     const stageId = Number(id);
-    const towers = await storage.readJson("catalog/towers.json");
-    if (!towers.some((t) => t.stage_id === stageId)) return absent;
+    if (!(await towerIds()).has(stageId)) return absent;
     const shard = await read("tower-" + Math.floor(stageId / 100));
     const row = shard[stageId];
     if (!row || !(child in row)) return missing;
@@ -9499,19 +9523,18 @@ function fieldsOf(c) {
   return fields.length ? fields : void 0;
 }
 var BAD_KEY = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype", "toString", "hasOwnProperty", "valueOf"]);
-function pickOne(obj, fields) {
+function pickOne(obj, paths) {
   if (obj === null || typeof obj !== "object") return obj;
   const out = {};
-  for (const f of fields) {
-    const keys = f.split(".");
-    if (keys.some((k) => BAD_KEY.has(k))) continue;
+  for (const keys of paths) {
     let src = obj;
     for (const k of keys)
       src = src && typeof src === "object" && Object.hasOwn(src, k) ? src[k] : void 0;
     if (src === void 0) continue;
     let dst = out;
     let whole = false;
-    for (const k of keys.slice(0, -1)) {
+    for (let i = 0; i < keys.length - 1; i++) {
+      const k = keys[i];
       const v = dst[k];
       if (whole = Array.isArray(v)) break;
       dst = v !== null && typeof v === "object" ? v : dst[k] = {};
@@ -9522,7 +9545,8 @@ function pickOne(obj, fields) {
 }
 function pickFields(value, fields) {
   if (!fields) return value;
-  return Array.isArray(value) ? value.map((v) => pickOne(v, fields)) : pickOne(value, fields);
+  const paths = fields.map((f) => f.split(".")).filter((keys) => !keys.some((k) => BAD_KEY.has(k)));
+  return Array.isArray(value) ? value.map((v) => pickOne(v, paths)) : pickOne(value, paths);
 }
 var LOCALES = /* @__PURE__ */ new Set(["ko", "en", "ja", "zh-TW"]);
 var isLocalized = (o) => {
@@ -28840,13 +28864,10 @@ function httpStorage(base) {
 // src/factory.ts
 var memo3 = (fn) => {
   let p;
-  return () => p ??= Promise.race([
-    fn(),
-    // a fetch killed mid-flight (client abort / isolate teardown) would
-    // otherwise leave this promise pending forever — and every caller
-    // sharing it would hang too. Bound it so waiters retry instead.
-    new Promise((_, rej) => setTimeout(() => rej(new Error("load timeout")), 3e4))
-  ]).catch((e) => (p = void 0, Promise.reject(e)));
+  return () => p ??= bounded(fn(), "load timeout").catch((error2) => {
+    p = void 0;
+    throw error2;
+  });
 };
 var norm = (s) => s.normalize("NFC").toLowerCase().replace(/[\s:_\-·]/g, "");
 var truthy = (v) => v === "1" || v === "true";
@@ -28932,8 +28953,7 @@ async function createApp(storage, options = {}) {
     return details ? { ...withBurstVoices(n, details), details } : n;
   }
   function lazyIndex(file) {
-    let cached2;
-    return () => cached2 ??= storage.readText(path.join(file)).then((raw2) => JSON.parse(raw2)).catch((e) => (cached2 = void 0, Promise.reject(e)));
+    return memo3(async () => JSON.parse(await storage.readText(path.join(file))));
   }
   const getScenes = lazyIndex("scenes.json");
   const getEvents = lazyIndex("events.json");
@@ -29005,7 +29025,6 @@ async function createApp(storage, options = {}) {
   let cubeNameMap = null;
   let equipItemMap = null;
   let equipOptionMap = null;
-  let stageMap = null;
   let recycleMap = null;
   const costumeOwner = /* @__PURE__ */ new Map();
   for (const n of characters) {
@@ -29064,13 +29083,6 @@ async function createApp(storage, options = {}) {
       storyScenes: storyScenesOf(tid, scenes)
     };
   };
-  let stageRows = null;
-  const getStages = memo3(async () => {
-    if (!stageRows) {
-      stageRows = await loadDistJson(path.join("tables", "stage_list.json"));
-    }
-    return stageRows;
-  });
   const stageRow = (s) => ({
     id: s.id,
     chapter: s.chapter_id - 1,
@@ -29079,32 +29091,23 @@ async function createApp(storage, options = {}) {
     name: s.name_localkey?.name ?? "",
     scenarios: { enter: s.enter_scenario ?? null, exit: s.exit_scenario ?? null }
   });
-  let stageRowsNorm = null;
-  async function getStageRows() {
-    stageRowsNorm ??= (await getStages()).map(stageRow);
-    return stageRowsNorm;
-  }
+  const getStageRows = memo3(async () => (await loadDistJson("tables/stage_list.json")).map(stageRow));
+  const loadStageMap = memo3(async () => new Map((await getStageRows()).map((s) => [s.id, s])));
   const stageNorm = (s) => s.trim().toLowerCase().replace(/(^|\d)[\s:_\-·]+(?=\d|$)/g, "$1-").replace(/[\s:_·]|(?<!\d|^)-|-(?!\d|$)/g, "");
+  const stageNames = memo3(async () => new Map((await getStageRows()).map((s) => [s, stageNorm(s.name)])));
   const stageIdFromParam = async (param) => {
     if (/^\d+$/.test(param)) return Number(param);
     const nq = stageNorm(param);
     if (!nq) return null;
-    const hits = (await getStageRows()).filter((s) => {
-      const name = stageNorm(s.name);
-      return name.startsWith(nq) && !(/\d$/.test(nq) && /^\d/.test(name.slice(nq.length)));
-    });
-    if (!hits.length) return null;
-    return (hits.find((s) => s.mode === "Normal") ?? hits[0]).id;
+    const endsInDigit = /\d$/.test(nq);
+    let first = null;
+    for (const [s, name] of await stageNames()) {
+      if (!name.startsWith(nq) || endsInDigit && /\d/.test(name.charAt(nq.length))) continue;
+      if (s.mode === "Normal") return s.id;
+      first ??= s.id;
+    }
+    return first;
   };
-  const loadStageMap = memo3(async () => {
-    stageMap ??= new Map(
-      (await getStages()).map((s) => [
-        s.id,
-        { chapter: s.chapter_id - 1, mode: s.chapter_mod, name: s.name_localkey?.name ?? "" }
-      ])
-    );
-    return stageMap;
-  });
   const loadRecycleMap = async () => {
     if (recycleMap) return recycleMap;
     try {
@@ -29261,15 +29264,17 @@ async function createApp(storage, options = {}) {
     });
     return p;
   };
+  let nameIndex;
   function findByName(q) {
     const nq = norm(q);
     if (!nq) return [];
-    const matches = characters.filter((c) => Object.values(c.name).some((n) => norm(n).includes(nq)));
-    return matches.sort((a, b) => {
-      const ae = Object.values(a.name).some((n) => norm(n) === nq) ? 0 : 1;
-      const be = Object.values(b.name).some((n) => norm(n) === nq) ? 0 : 1;
-      return ae - be;
-    });
+    nameIndex ??= characters.map((character) => ({ character, names: Object.values(character.name).map(norm) }));
+    const exact = [], partial3 = [];
+    for (const { character, names } of nameIndex) {
+      if (names.includes(nq)) exact.push(character);
+      else if (names.some((name) => name.includes(nq))) partial3.push(character);
+    }
+    return exact.concat(partial3);
   }
   function resolveCharacter(key2) {
     if (/^\d+$/.test(key2)) {
@@ -29488,6 +29493,22 @@ async function createApp(storage, options = {}) {
       return unavailable();
     }
   }
+  const readEffects = recentJson((file) => storage.readJson(file), 1);
+  const monsterById = /* @__PURE__ */ new WeakMap();
+  const relatedByGroup = /* @__PURE__ */ new WeakMap();
+  function monsterRows(data, field, value) {
+    let groups = relatedByGroup.get(data);
+    if (!groups) {
+      groups = /* @__PURE__ */ new Map();
+      for (const row of data) {
+        const group = groups.get(row[field]);
+        if (group) group.push(row);
+        else groups.set(row[field], [row]);
+      }
+      relatedByGroup.set(data, groups);
+    }
+    return groups.get(value) ?? [];
+  }
   const catalogLists = /* @__PURE__ */ new Map();
   for (const route3 of catalogRoutes) {
     if (!route3.file.includes("/") && route3.file !== "effects" && !catalogLists.has(route3.file))
@@ -29518,9 +29539,12 @@ async function createApp(storage, options = {}) {
       if (key2 === "meta/manifest") return c.json(version2);
       const readCatalog = (key3) => {
         const cached2 = catalogLists.get(key3);
-        return (version2 && latest && version2 !== latest ? historicCatalog(version2, latest, key3) : cached2 ? cached2() : storage.readJson("catalog/" + key3 + ".json")).catch(() => null);
+        return (version2 && latest && version2 !== latest ? historicCatalog(version2, latest, key3) : cached2 ? cached2() : key3.startsWith("effects-") ? readEffects("catalog/" + key3 + ".json") : storage.readJson("catalog/" + key3 + ".json")).catch(() => null);
       };
-      const data = await readCatalog(key2);
+      const [data, monsters] = await Promise.all([
+        readCatalog(key2),
+        route3.scope === "monster" ? readCatalog("monsters") : null
+      ]);
       if (!data) return c.json({ error: "catalog unavailable" }, 503);
       if (key2 === "meta/sources" && version2) return c.json({ ...data, syncedAt: version2.syncedAt });
       if (route3.scope === "meta") return c.json(data);
@@ -29533,17 +29557,21 @@ async function createApp(storage, options = {}) {
       }
       let rows = data;
       if (route3.scope === "monster") {
-        const monsters = await readCatalog("monsters");
         if (!Array.isArray(monsters)) return c.json({ error: "catalog unavailable" }, 503);
-        const monster = monsters.find((row) => row.id === Number(id));
+        let index = monsterById.get(monsters);
+        if (!index) {
+          index = new Map(monsters.map((row) => [row.id, row]));
+          monsterById.set(monsters, index);
+        }
+        const monster = index.get(Number(id));
         if (!monster) return c.json({ error: "not found" }, 404);
         if (key2 === "monster-skills") {
           const skills = new Set(monster.SkillData.map((s) => s.SkillId));
           rows = data.filter((row) => skills.has(row.id));
         } else if (key2 === "monster-parts") {
-          rows = data.filter((row) => row.MonsterModelId === monster.MonsterModelId);
+          rows = monsterRows(data, "MonsterModelId", monster.MonsterModelId);
         } else {
-          rows = data.filter((row) => row.GroupId === monster.StatenhanceId);
+          rows = monsterRows(data, "GroupId", monster.StatenhanceId);
         }
       } else if (route3.scope === "detail" || route3.scope === "chain" || route3.scope === "references") {
         const item = data.find((row) => row.id === Number(id));
@@ -29645,7 +29673,7 @@ async function createApp(storage, options = {}) {
   app.get("/api/meta/filters", async (c) => {
     const uniq = (arr) => [...new Set(arr.filter((v) => v != null && v !== ""))];
     const [stages, costumes, { equipItemMap: items, equipOptionMap: options2 }] = await Promise.all([
-      getStages(),
+      getStageRows(),
       getCostumeMap(),
       loadEquipMaps()
     ]);
@@ -29656,8 +29684,8 @@ async function createApp(storage, options = {}) {
       corporations: uniq(characters.map((x) => x.corporation)),
       weapons: uniq(characters.map((x) => x.weapon.type)),
       rarities: uniq(characters.map((x) => x.rarity)),
-      stageModes: uniq(stages.map((s) => s.chapter_mod)),
-      stageChapters: uniq(stages.map((s) => s.chapter_id - 1)).sort((a, b) => a - b),
+      stageModes: uniq(stages.map((s) => s.mode)),
+      stageChapters: uniq(stages.map((s) => s.chapter)).sort((a, b) => a - b),
       costumeGrades: uniq(Object.values(costumes).map((x) => x.grade)),
       equipClasses: uniq(Object.values(items ?? {}).map((x) => x.class)),
       equipRares: uniq(Object.values(items ?? {}).map((x) => x.rare)),
@@ -30308,13 +30336,15 @@ async function createApp(storage, options = {}) {
     const missed = done.size ? entries.slice(0, Math.max(pos, 0)).filter((e) => e.kind !== "main" && e.required && e.inData && !isDone(e)) : [];
     return c.json({ position: pos >= 0 ? entries[pos] : null, next, missed, sources: ROUTE_SOURCES });
   });
+  const readShard = recentJson((file) => storage.readJson(file), 8);
+  const towerIds = memo3(async () => new Set((await catalogLists.get("towers")()).map((t) => t.stage_id)));
   for (const route3 of libraryRoutes) {
     app.get(route3.path, async (c) => {
       if (route3.list) {
         const paging = pageQuery(c, 0);
         if ("error" in paging) return c.json({ error: paging.error }, 400);
       }
-      const data = await readLibrary(storage, route3, c.req.param("id"), c.req.query()).catch(() => null);
+      const data = await readLibrary(readShard, towerIds, route3, c.req.param("id"), c.req.query()).catch(() => null);
       if (!data) return c.json({ error: "library data unavailable" }, 503);
       if ("error" in data) return c.json({ error: data.error }, data.status);
       return "rows" in data ? paged(c, "rows", data.rows, data.meta, fieldsOf(c)) : c.json(data.detail);
@@ -30337,9 +30367,9 @@ async function createApp(storage, options = {}) {
       const { revision } = index;
       if (route3.path.startsWith("/api/stages/")) {
         const stageId = await stageIdFromParam(param ?? "");
-        if (!stageId || !(await getStageRows()).some((s) => s.id === stageId)) return absent();
+        if (!stageId || !(await loadStageMap()).has(stageId)) return absent();
         if (index.missing.includes(stageId)) return unavailable();
-        const shard = await storage.readJson(
+        const shard = await readShard(
           "campaign/stage-" + Math.floor(stageId / 1e3) + ".json"
         ).catch(() => null);
         const key2 = route3.path.split("/").at(-1);
@@ -30378,10 +30408,14 @@ async function createApp(storage, options = {}) {
       if (Number.isNaN(ch2)) return c.json({ error: "invalid chapter" }, 400);
       list = list.filter((s) => s.chapter === ch2);
     }
-    if (mode) list = list.filter((s) => norm(s.mode) === norm(mode));
+    if (mode) {
+      const modeKey = norm(mode);
+      list = list.filter((s) => norm(s.mode) === modeKey);
+    }
     if (q) {
       const nq = norm(q) && stageNorm(q);
-      list = list.filter((s) => nq && stageNorm(s.name).includes(nq));
+      const names = await stageNames();
+      list = nq ? list.filter((s) => names.get(s).includes(nq)) : [];
     }
     const total = list.length;
     const pg = pageQuery(c, total);
@@ -30395,7 +30429,7 @@ async function createApp(storage, options = {}) {
   });
   app.get("/api/stages/:id", async (c) => {
     const stageId = await stageIdFromParam(c.req.param("id"));
-    const s = stageId == null ? null : (await getStageRows()).find((x) => x.id === stageId);
+    const s = stageId == null ? null : (await loadStageMap()).get(stageId);
     if (!s) return c.json({ error: "not found" }, 404);
     return c.json(pickFields(s, fieldsOf(c)));
   });
@@ -31394,17 +31428,14 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "52e58e3f99b6";
+var BUILD_ID = false ? void 0 : "92ba72ea827d";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
 var appPromise;
 var appBuiltAt = 0;
 var dataStamp = "";
-var bounded = (p, ms = BUILD_TIMEOUT_MS) => Promise.race([
-  p,
-  new Promise((_, rej) => setTimeout(() => rej(new Error("app build timeout")), ms))
-]);
+var bounded2 = (p) => bounded(p, "app build timeout", BUILD_TIMEOUT_MS);
 var stampOf = (host) => fetch(`${host}/_stamp.json`).then((r) => {
   if (!r.ok) throw new Error(`_stamp.json ${r.status}`);
   return r.json();
@@ -31421,15 +31452,16 @@ var dataVersionOf = (env) => {
     return s;
   });
 };
+var revalidating;
 var getApp = async (env, ctx) => {
   const host = env.DIST_HOST ?? DATA_HOST;
   const now = Date.now();
   if (appPromise && now - appBuiltAt < REVALIDATE_MS) return appPromise;
   if (appPromise) {
-    const check = stampOf(host).then(async (stamp) => {
+    const check = revalidating ??= bounded(stampOf(host), "stamp timeout").then(async (stamp) => {
       appBuiltAt = Date.now();
       if (stamp !== null && stamp !== dataStamp) {
-        const rebuilt = bounded(createApp(httpStorage(host), { buildId: BUILD_ID, publicOrigin: env.PUBLIC_ORIGIN }));
+        const rebuilt = bounded2(createApp(httpStorage(host), { buildId: BUILD_ID, publicOrigin: env.PUBLIC_ORIGIN }));
         await rebuilt.then(
           () => {
             appPromise = rebuilt;
@@ -31439,6 +31471,8 @@ var getApp = async (env, ctx) => {
           }
         );
       }
+    }).finally(() => {
+      revalidating = void 0;
     });
     if (ctx) ctx.waitUntil(check);
     else check.catch(() => {
@@ -31446,7 +31480,7 @@ var getApp = async (env, ctx) => {
     return appPromise;
   }
   appBuiltAt = now;
-  const built = bounded(createApp(httpStorage(host), { buildId: BUILD_ID, publicOrigin: env.PUBLIC_ORIGIN }));
+  const built = bounded2(createApp(httpStorage(host), { buildId: BUILD_ID, publicOrigin: env.PUBLIC_ORIGIN }));
   appPromise = built;
   built.catch(() => {
     if (appPromise === built) appPromise = void 0;

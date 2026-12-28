@@ -1,3 +1,4 @@
+import { bounded, recentJson } from "./read-cache.js";
 import { libraryRoutes, readLibrary } from "./library.js";
 import { campaignRoutes } from "./campaign.js";
 import { searchEffects } from "./effect-search.js";
@@ -34,14 +35,10 @@ import { isMissingFile, type Storage } from "./storage.js";
 // themselves so a transient error never becomes a permanent cache entry
 const memo = <T>(fn: () => Promise<T>) => {
   let p: Promise<T> | undefined;
-  return () =>
-    (p ??= Promise.race([
-      fn(),
-      // a fetch killed mid-flight (client abort / isolate teardown) would
-      // otherwise leave this promise pending forever — and every caller
-      // sharing it would hang too. Bound it so waiters retry instead.
-      new Promise<never>((_, rej) => setTimeout(() => rej(new Error("load timeout")), 30_000)),
-    ]).catch((e) => ((p = undefined), Promise.reject(e))));
+  return () => p ??= bounded(fn(), "load timeout").catch(error => {
+    p = undefined;
+    throw error;
+  });
 };
 
 // NFC first: text copied on macOS arrives as decomposed Hangul, which no NFC
@@ -226,11 +223,7 @@ interface FavoriteIndexEntry {
 // a read failure must not become a permanent empty list: evict the promise and
 // propagate the error so the route returns 5xx instead of a fake empty 200
 function lazyIndex<T>(file: string): () => Promise<T[]> {
-  let cached: Promise<T[]> | undefined;
-  return () =>
-    (cached ??= storage.readText(path.join(file))
-      .then((raw) => JSON.parse(raw) as T[])
-      .catch((e) => ((cached = undefined), Promise.reject(e))));
+  return memo(async () => JSON.parse(await storage.readText(path.join(file))) as T[]);
 }
 
 const getScenes = lazyIndex<SceneIndexEntry>("scenes.json");
@@ -334,7 +327,7 @@ let equipItemMap: Record<string, {
 let equipOptionMap: Record<string, {
   groupId: number; rank: number; name: Record<string, string>;
 }> | null = null;
-let stageMap: Map<number, { chapter: number; mode: string; name: string }> | null = null;
+
 let recycleMap: Map<number, { type?: string; subType?: string }> | null = null;
 
 // costume id → character + costume (built from the character list)
@@ -414,14 +407,6 @@ const costumeRow = (tid: number, co: any, scenes: SceneIndexEntry[] = []) => {
   };
 };
 
-let stageRows: any[] | null = null;
-const getStages = memo(async () => {
-  if (!stageRows) {
-    stageRows = await loadDistJson<any[]>(path.join("tables", "stage_list.json"));
-  }
-  return stageRows;
-});
-
 // normalized shape served by /api/stages.
 // chapter_id counts the prologue as 1 ("0-1" -> 1, "44-36" -> 45) while the
 // game's own display and scene chapters are 0-based — subtract to match.
@@ -434,12 +419,9 @@ const stageRow = (s: any) => ({
   scenarios: { enter: s.enter_scenario ?? null, exit: s.exit_scenario ?? null },
 });
 
-// the raw table is ~4.4k rows — normalize once, not per request
-let stageRowsNorm: ReturnType<typeof stageRow>[] | null = null;
-async function getStageRows() {
-  stageRowsNorm ??= (await getStages()).map(stageRow);
-  return stageRowsNorm;
-}
+// Keep just the normalized rows, shared by profile lookups, lists and details.
+const getStageRows = memo(async () => (await loadDistJson<any[]>("tables/stage_list.json")).map(stageRow));
+const loadStageMap = memo(async () => new Map((await getStageRows()).map(s => [s.id, s])));
 
 // norm() drops the hyphen, which would make "21-1" and "2-11" the same stage.
 // A separator beside a digit is that hyphen however it was typed ("44_36",
@@ -449,30 +431,22 @@ const stageNorm = (s: string) =>
     .replace(/(^|\d)[\s:_\-·]+(?=\d|$)/g, "$1-")
     .replace(/[\s:_·]|(?<!\d|^)-|-(?!\d|$)/g, "");
 
-// a stage can be addressed by numeric id or by its display number — "44-36"
-// finds "44-36 BOSS" (Normal wins when Hard shares the same number)
+const stageNames = memo(async () => new Map((await getStageRows()).map(s => [s, stageNorm(s.name)])));
+
+// A short prefix can match several modes. Preserve source order and prefer Normal.
 const stageIdFromParam = async (param: string): Promise<number | null> => {
   if (/^\d+$/.test(param)) return Number(param);
   const nq = stageNorm(param);
   if (!nq) return null;
-  // a number has to end where the query's does — "1-1" is not "1-10"
-  const hits = (await getStageRows()).filter((s) => {
-    const name = stageNorm(s.name);
-    return name.startsWith(nq) && !(/\d$/.test(nq) && /^\d/.test(name.slice(nq.length)));
-  });
-  if (!hits.length) return null;
-  return (hits.find((s) => s.mode === "Normal") ?? hits[0]).id;
+  const endsInDigit = /\d$/.test(nq);
+  let first: number | null = null;
+  for (const [s, name] of await stageNames()) {
+    if (!name.startsWith(nq) || (endsInDigit && /\d/.test(name.charAt(nq.length)))) continue;
+    if (s.mode === "Normal") return s.id;
+    first ??= s.id;
+  }
+  return first;
 };
-
-const loadStageMap = memo(async () => {
-  stageMap ??= new Map(
-    (await getStages()).map((s) => [
-      s.id,
-      { chapter: s.chapter_id - 1, mode: s.chapter_mod, name: s.name_localkey?.name ?? "" },
-    ]),
-  );
-  return stageMap;
-});
 
 // optional table: without it the research types are null, and the next request
 // tries again
@@ -651,17 +625,17 @@ const startProfileLookups = () => {
   return p;
 };
 
+let nameIndex: { character: Nikke; names: string[] }[] | undefined;
 function findByName(q: string): Nikke[] {
   const nq = norm(q);
-  // a query that normalizes to nothing would otherwise match every name
   if (!nq) return [];
-  const matches = characters.filter((c) => Object.values(c.name).some((n) => norm(n).includes(nq)));
-  // exact matches first, then the rest
-  return matches.sort((a, b) => {
-    const ae = Object.values(a.name).some((n) => norm(n) === nq) ? 0 : 1;
-    const be = Object.values(b.name).some((n) => norm(n) === nq) ? 0 : 1;
-    return ae - be;
-  });
+  nameIndex ??= characters.map(character => ({ character, names: Object.values(character.name).map(norm) }));
+  const exact: Nikke[] = [], partial: Nikke[] = [];
+  for (const { character, names } of nameIndex) {
+    if (names.includes(nq)) exact.push(character);
+    else if (names.some(name => name.includes(nq))) partial.push(character);
+  }
+  return exact.concat(partial);
 }
 
 function resolveCharacter(key: string): Nikke | Nikke[] | undefined {
@@ -924,6 +898,24 @@ async function catalogComparison(c: Context, latest: CatalogManifest, version: C
   }
 }
 
+// Effect levels are large. Retain only the last level, and never mix in history.
+const readEffects = recentJson(file => storage.readJson(file), 1);
+// Index by source array identity so an archived snapshot cannot reuse current rows.
+const monsterById = new WeakMap<CatalogRow[], Map<unknown, CatalogRow>>();
+const relatedByGroup = new WeakMap<CatalogRow[], Map<unknown, CatalogRow[]>>();
+function monsterRows(data: CatalogRow[], field: "GroupId" | "MonsterModelId", value: unknown) {
+  let groups = relatedByGroup.get(data);
+  if (!groups) {
+    groups = new Map();
+    for (const row of data) {
+      const group = groups.get(row[field]);
+      if (group) group.push(row);
+      else groups.set(row[field], [row]);
+    }
+    relatedByGroup.set(data, groups);
+  }
+  return groups.get(value) ?? [];
+}
 const catalogLists = new Map<string, () => Promise<CatalogRow[]>>();
 for (const route of catalogRoutes) {
   if (!route.file.includes("/") && route.file !== "effects" && !catalogLists.has(route.file))
@@ -956,10 +948,13 @@ for (const route of catalogRoutes) {
       const cached = catalogLists.get(key);
       return (version && latest && version !== latest
         ? historicCatalog(version, latest, key)
-        : cached ? cached() : storage.readJson<CatalogRow[] | CatalogRow>("catalog/" + key + ".json")
+        : cached ? cached() : key.startsWith("effects-") ? readEffects<CatalogRow[]>("catalog/" + key + ".json")
+        : storage.readJson<CatalogRow[] | CatalogRow>("catalog/" + key + ".json")
       ).catch(() => null);
     };
-    const data = await readCatalog(key);
+    const [data, monsters] = await Promise.all([
+      readCatalog(key), route.scope === "monster" ? readCatalog("monsters") : null,
+    ]);
     if (!data) return c.json({ error: "catalog unavailable" }, 503);
     if (key === "meta/sources" && version) return c.json({ ...data, syncedAt: version.syncedAt });
     if (route.scope === "meta") return c.json(data);
@@ -972,17 +967,21 @@ for (const route of catalogRoutes) {
     }
     let rows = data;
     if (route.scope === "monster") {
-      const monsters = await readCatalog("monsters");
       if (!Array.isArray(monsters)) return c.json({ error: "catalog unavailable" }, 503);
-      const monster = monsters.find(row => row.id === Number(id));
+      let index = monsterById.get(monsters);
+      if (!index) {
+        index = new Map(monsters.map(row => [row.id, row]));
+        monsterById.set(monsters, index);
+      }
+      const monster = index.get(Number(id));
       if (!monster) return c.json({ error: "not found" }, 404);
       if (key === "monster-skills") {
         const skills = new Set((monster.SkillData as CatalogRow[]).map(s => s.SkillId));
         rows = data.filter(row => skills.has(row.id));
       } else if (key === "monster-parts") {
-        rows = data.filter(row => row.MonsterModelId === monster.MonsterModelId);
+        rows = monsterRows(data, "MonsterModelId", monster.MonsterModelId);
       } else {
-        rows = data.filter(row => row.GroupId === monster.StatenhanceId);
+        rows = monsterRows(data, "GroupId", monster.StatenhanceId);
       }
     } else if (route.scope === "detail" || route.scope === "chain" || route.scope === "references") {
       const item = data.find(row => row.id === Number(id));
@@ -1093,7 +1092,7 @@ app.get("/api/meta/filters", async (c) => {
   // 0 is a real value (the prologue's stage chapter), so only drop blanks
   const uniq = <T>(arr: (T | null | undefined)[]) => [...new Set(arr.filter((v) => v != null && v !== ""))] as T[];
   const [stages, costumes, { equipItemMap: items, equipOptionMap: options }] = await Promise.all([
-    getStages(),
+    getStageRows(),
     getCostumeMap(),
     loadEquipMaps(),
   ]);
@@ -1104,8 +1103,8 @@ app.get("/api/meta/filters", async (c) => {
     corporations: uniq(characters.map((x) => x.corporation)),
     weapons: uniq(characters.map((x) => x.weapon.type)),
     rarities: uniq(characters.map((x) => x.rarity)),
-    stageModes: uniq(stages.map((s: any) => s.chapter_mod)),
-    stageChapters: uniq(stages.map((s: any) => (s.chapter_id as number) - 1)).sort((a, b) => a - b),
+    stageModes: uniq(stages.map(s => s.mode)),
+    stageChapters: uniq(stages.map(s => s.chapter)).sort((a, b) => a - b),
     costumeGrades: uniq(Object.values(costumes).map((x: any) => x.grade)),
     equipClasses: uniq(Object.values(items ?? {}).map((x: any) => x.class)),
     equipRares: uniq(Object.values(items ?? {}).map((x: any) => x.rare)),
@@ -1881,13 +1880,16 @@ app.get("/api/story/next", async (c) => {
   return c.json({ position: pos >= 0 ? entries[pos] : null, next, missed, sources: ROUTE_SOURCES });
 });
 
+// Bounded working set for neighboring map, tower and campaign requests.
+const readShard = recentJson(file => storage.readJson(file), 8);
+const towerIds = memo(async () => new Set((await catalogLists.get("towers")!()).map(t => t.stage_id)));
 for (const route of libraryRoutes) {
   app.get(route.path, async c => {
     if (route.list) {
       const paging = pageQuery(c, 0);
       if ("error" in paging) return c.json({ error: paging.error }, 400);
     }
-    const data = await readLibrary(storage, route, c.req.param("id"), c.req.query()).catch(() => null);
+    const data = await readLibrary(readShard, towerIds, route, c.req.param("id"), c.req.query()).catch(() => null);
     if (!data) return c.json({ error: "library data unavailable" }, 503);
     if ("error" in data) return c.json({ error: data.error }, data.status);
     return "rows" in data ? paged(c, "rows", data.rows, data.meta, fieldsOf(c)) : c.json(data.detail);
@@ -1911,9 +1913,9 @@ for (const route of campaignRoutes) {
     const { revision } = index;
     if (route.path.startsWith("/api/stages/")) {
       const stageId = await stageIdFromParam(param ?? "");
-      if (!stageId || !(await getStageRows()).some(s => s.id === stageId)) return absent();
+      if (!stageId || !(await loadStageMap()).has(stageId)) return absent();
       if (index.missing.includes(stageId)) return unavailable();
-      const shard = await storage.readJson<Record<number, Record<string, unknown>>>(
+      const shard = await readShard<Record<number, Record<string, unknown>>>(
         "campaign/stage-" + Math.floor(stageId / 1000) + ".json").catch(() => null);
       const key = route.path.split("/").at(-1)!;
       const row = shard?.[stageId];
@@ -1948,10 +1950,14 @@ app.get("/api/stages", async (c) => {
     if (Number.isNaN(ch)) return c.json({ error: "invalid chapter" }, 400);
     list = list.filter((s) => s.chapter === ch);
   }
-  if (mode) list = list.filter((s) => norm(s.mode) === norm(mode));
+  if (mode) {
+    const modeKey = norm(mode);
+    list = list.filter(s => norm(s.mode) === modeKey);
+  }
   if (q) {
     const nq = norm(q) && stageNorm(q); // separators only match nothing
-    list = list.filter((s) => nq && stageNorm(s.name).includes(nq));
+    const names = await stageNames();
+    list = nq ? list.filter(s => names.get(s)!.includes(nq)) : [];
   }
   const total = list.length;
   const pg = pageQuery(c, total);
@@ -1966,7 +1972,7 @@ app.get("/api/stages", async (c) => {
 
 app.get("/api/stages/:id", async (c) => {
   const stageId = await stageIdFromParam(c.req.param("id"));
-  const s = stageId == null ? null : (await getStageRows()).find((x) => x.id === stageId);
+  const s = stageId == null ? null : (await loadStageMap()).get(stageId);
   if (!s) return c.json({ error: "not found" }, 404);
   return c.json(pickFields(s, fieldsOf(c)));
 });

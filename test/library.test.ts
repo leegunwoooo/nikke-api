@@ -14,7 +14,14 @@ test("library data joins maps, tower stages, raid groups and progression to REST
   for (const path of ["map", "catalog", "progression", "stage"]) await mkdir(join(dir, path));
   const save = (path: string, data: unknown) => writeFile(join(dir, path + ".json"), JSON.stringify(data));
   await save("characters", { characters: [], syncedAt: new Date().toISOString() });
-  const app = await createApp(fsStorage(dir));
+  const storage = fsStorage(dir);
+  const reads = new Map<string, number>();
+  const text = storage.readText.bind(storage);
+  storage.readText = file => {
+    reads.set(file, (reads.get(file) ?? 0) + 1);
+    return text(file);
+  };
+  const app = await createApp(storage);
   const get = async (path: string, status = 200) => {
     const response = await app.request("/api/" + path);
     assert.equal(response.status, status, path);
@@ -53,6 +60,10 @@ test("library data joins maps, tower stages, raid groups and progression to REST
   assert.equal((await get("towers/10001/rewards")).rewards.userExp, 1);
   await get("towers/10002/enemies", 503);
   await get("towers/1/enemies", 404);
+  assert.equal(reads.get("library/index.json"), 2); // first attempt before import failed
+  assert.equal(reads.get("library/map-test_0.json"), 1);
+  assert.equal(reads.get("library/tower-100.json"), 1);
+  assert.equal(reads.get("catalog/towers.json"), 1);
   assert.equal((await get("raids/seasons?kind=solo")).rows[0].id, "solo-1");
   assert.equal((await get("raids/union-1/bosses")).rows[0].name, "union");
   await get("raids/1/bosses", 404);

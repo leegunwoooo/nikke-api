@@ -26,13 +26,14 @@ export const libraryRoutes = [
 
 const layers: Record<string, string> = { relics: "relic", gates: "gate", switches: "switch", stages: "stage" };
 
-export async function readLibrary(storage: Storage, route: typeof libraryRoutes[number],
+export async function readLibrary(readJson: Storage["readJson"], towerIds: () => Promise<Set<unknown>>,
+  route: typeof libraryRoutes[number],
   id: string | undefined, query: Record<string, string>): Promise<Result> {
   const absent = { error: "not found", status: 404 } as const;
   const missing = { error: "library data unavailable", status: 503 } as const;
   const [, , section, part, child] = route.path.split("/");
   if (id !== undefined && !/^[a-zA-Z0-9_-]+$/.test(id)) return absent;
-  const read = <T>(key: string) => storage.readJson<T>("library/" + key + ".json");
+  const read = <T>(key: string) => readJson<T>("library/" + key + ".json");
   const index = await read<Index>("index");
   const { revision } = index;
   const list = (rows: unknown[], extra: Row = {}) => ({ rows, meta: { revision, ...extra } });
@@ -63,8 +64,7 @@ export async function readLibrary(storage: Storage, route: typeof libraryRoutes[
   if (section === "towers") {
     if (!id || !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) return absent;
     const stageId = Number(id);
-    const towers = await storage.readJson<{ stage_id: number }[]>("catalog/towers.json");
-    if (!towers.some(t => t.stage_id === stageId)) return absent;
+    if (!(await towerIds()).has(stageId)) return absent;
     const shard = await read<Record<number, Row>>("tower-" + Math.floor(stageId / 100));
     const row = shard[stageId];
     if (!row || !(child in row)) return missing;

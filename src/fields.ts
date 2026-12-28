@@ -13,19 +13,18 @@ export function fieldsOf(c: Context): string[] | undefined {
 // output tree (__proto__ & friends would mutate it)
 const BAD_KEY = new Set(["__proto__", "constructor", "prototype", "toString", "hasOwnProperty", "valueOf"]);
 
-function pickOne(obj: unknown, fields: string[]): unknown {
+function pickOne(obj: unknown, paths: string[][]): unknown {
   if (obj === null || typeof obj !== "object") return obj;
   const out: Record<string, unknown> = {};
-  for (const f of fields) {
-    const keys = f.split(".");
-    if (keys.some((k) => BAD_KEY.has(k))) continue;
+  for (const keys of paths) {
     let src: unknown = obj;
     for (const k of keys)
       src = src && typeof src === "object" && Object.hasOwn(src, k) ? (src as Record<string, unknown>)[k] : undefined;
     if (src === undefined) continue;
     let dst = out;
     let whole = false;
-    for (const k of keys.slice(0, -1)) {
+    for (let i = 0; i < keys.length - 1; i++) {
+      const k = keys[i];
       const v = dst[k];
       // only a list already picked whole is an array here, and it holds this path
       if ((whole = Array.isArray(v))) break;
@@ -39,7 +38,8 @@ function pickOne(obj: unknown, fields: string[]): unknown {
 /** trim an object (or each object of an array) to the given dot paths */
 export function pickFields<T>(value: T, fields?: string[]): T {
   if (!fields) return value;
-  return (Array.isArray(value) ? value.map((v) => pickOne(v, fields)) : pickOne(value, fields)) as T;
+  const paths = fields.map(f => f.split(".")).filter(keys => !keys.some(k => BAD_KEY.has(k)));
+  return (Array.isArray(value) ? value.map(v => pickOne(v, paths)) : pickOne(value, paths)) as T;
 }
 
 export const LOCALES = new Set(["ko", "en", "ja", "zh-TW"]);

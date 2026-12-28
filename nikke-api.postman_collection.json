@@ -41,6 +41,7 @@
         {"name": "스테이지 좌표", "request": {"method": "GET", "url": "{{baseUrl}}/api/maps/fcbg_cityforest_013/stages"}},
         {"name": "타워 적", "request": {"method": "GET", "url": "{{baseUrl}}/api/towers/10001/enemies"}},
         {"name": "타워 웨이브", "request": {"method": "GET", "url": "{{baseUrl}}/api/towers/10001/waves"}},
+        {"name": "같은 타워 층의 적 ID와 이름만 조회", "request": {"method": "GET", "url": "{{baseUrl}}/api/towers/10001/enemies?fields=id,nameKo"}},
         {"name": "타워 전투", "request": {"method": "GET", "url": "{{baseUrl}}/api/towers/10001/battle"}},
         {"name": "타워 보상", "request": {"method": "GET", "url": "{{baseUrl}}/api/towers/10001/rewards"}},
         {"name": "레이드 그룹", "request": {"method": "GET", "url": "{{baseUrl}}/api/raids/seasons?kind=solo"}},

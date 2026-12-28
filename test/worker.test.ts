@@ -733,3 +733,18 @@ test("edge guide responses skip old cache entries and use the configured public 
     stub.restore();
   }
 });
+
+test("concurrent misses in one revalidation window share a stamp check", async t => {
+  const stub = stubFetch();
+  t.after(stub.restore);
+  resetWorkerMemos();
+  edge.clear();
+  const { env } = envOf();
+  await send(env, "/api/nikkes?limit=1");
+  stub.distPaths.length = 0;
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now + 301_000);
+  const responses = await Promise.all([2, 3, 4].map(limit => send(env, "/api/nikkes?limit=" + limit)));
+  assert.ok(responses.every(r => r.status === 200));
+  assert.equal(stub.distPaths.filter(file => file === "_stamp.json").length, 1);
+});
