@@ -1581,3 +1581,24 @@ test("one hit per row, literal punctuation, exact speakers and chapter limits", 
   assert.equal((await lines("speaker=라피&maxChapter=0")).count, 1);
   assert.equal((await get("/api/lines?speaker=라피&maxChapter=-1")).status, 400);
 });
+
+test("line neighbors filter before paging and context stays inside the scene", async () => {
+  const local = await appWith({ "lines/main.json": {
+    sample: { sp: ["아니스", "라피", "네온"], l: [[0,"시작"],[1,"답"],[2,"끝"],[0,"다시"],[1,"답"],[2,"마침"]] },
+  } });
+  const query = async (params: string) =>
+    (await (await local.request("/api/lines?category=main&" + params)).json()) as any;
+  const both = "previousSpeaker=아니스&nextSpeaker=네온";
+  const page = await query("q=답&context=2&limit=1&offset=1&" + both);
+  assert.equal(page.count, 2);
+  assert.equal(page.lines[0].line, 4);
+  assert.deepEqual(page.lines[0].before.map((r: any) => r.line), [2, 3]);
+  assert.deepEqual(page.lines[0].after, [{ line: 5, speaker: "네온", text: "마침" }]);
+  assert.equal((await query("speaker=라피&" + both)).count, 2);
+  assert.equal((await query("speaker=라피&previousSpeaker=아니")).count, 0);
+  assert.equal((await query("q=답&nextSpeaker=라피")).count, 0);
+  assert.deepEqual((await query("q=시작&context=5")).lines[0].before, []);
+  assert.deepEqual(await query("q=답&context=0"), await query("q=답"));
+  for (const bad of ["context=6", "context=-1", "context=1.1", "previousSpeaker=", "nextSpeaker=%20"])
+    assert.equal((await get("/api/lines?q=답&" + bad)).status, 400);
+});

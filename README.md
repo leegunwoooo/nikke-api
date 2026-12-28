@@ -192,7 +192,7 @@ GET /api/patches?from=20261030080410319&to=20261221002730256
 | `GET /api/recruitments` | [한국 공식 라운지](https://game.naver.com/lounge/nikke/board/48) 공지에서 확인한 모집 기간·확률·재등장과 출처 |
 | `GET /api/effect-nikkes` | 효과로 니케 찾기. `?effects=공격력,캐릭터 회복`처럼 분류명 또는 코드를 쉼표로 나열하면 모두 가진 캐릭터와 근거 스킬을 반환 |
 | `GET /api/changes` | 직전 데이터 배포와 비교한 신규 캐릭터·씬·추가 대사 수 |
-| `GET /api/lines` | 대사 검색. MCP `search_lines`에서 `compact: true`로 장면 설명 생략 가능. `q` 또는 `speaker` 필수. `exactSpeaker`·`withSpeaker`·`maxChapter`·`category`·`family` `?limit=`(기본 50, 최대 500)/`?offset=`/`?page=` |
+| `GET /api/lines` | 대사 검색. MCP `search_lines`에서 `compact: true`로 장면 설명 생략 가능. `q` 또는 `speaker` 필수. `exactSpeaker`·`withSpeaker`·`previousSpeaker`·`nextSpeaker`·`context`(앞뒤 0~5줄)·`maxChapter`·`category`·`family` `?limit=`(기본 50, 최대 500)/`?offset=`/`?page=` |
 | `GET /api/nikkes/:id/appearances` | 캐릭터 등장 씬 — 대사 많은 순, 이벤트별 롤업 포함, `?category=` |
 | `GET /api/events` | 스토리 이벤트 목록 — `event_*` 씬 그룹 묶음, `?q=` `?limit=`/`?offset=`/`?page=` |
 | `GET /api/events/:id` | 이벤트 상세 — 에피소드별 씬 목록 |

@@ -1044,7 +1044,7 @@
           "name": "두 화자의 대사",
           "request": {
             "method": "GET",
-            "url": "{{baseUrl}}/api/lines?q=지휘관&speaker=라피&withSpeaker=아니스&exactSpeaker=1&maxChapter=10"
+            "url": "{{baseUrl}}/api/lines?q=지휘관&speaker=라피&withSpeaker=아니스&previousSpeaker=아니스&nextSpeaker=네온&context=2&exactSpeaker=1&maxChapter=10"
           }
         },
         {

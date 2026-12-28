@@ -936,3 +936,13 @@ test("get_nikke include reaches every section of the REST detail", async () => {
   const j = JSON.parse(result.content[0].text);
   assert.deepEqual([j.icons, j.skillIcons], [icons, skillIcons]);
 });
+
+test("search_lines keeps raw neighbors in compact mode and never jumps markers", async () => {
+  const args = { q: "우산", compact: true, context: 2 };
+  const hit = (await tool("search_lines", args)).json.lines[0];
+  assert.equal(hit.scene, undefined);
+  assert.deepEqual(hit.before.map((r: any) => r.line), [0, 1]);
+  assert.deepEqual(hit.after, []);
+  for (const filter of [{ previousSpeaker: "Narration" }, { nextSpeaker: "앵커" }])
+    assert.equal((await tool("search_lines", { ...args, ...filter })).json.count, 0);
+});

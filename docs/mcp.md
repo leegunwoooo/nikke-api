@@ -211,6 +211,8 @@ curl -X POST https://nikke-api.pages.dev/mcp \
 
 ### 대사 이어 읽기와 스포일러 제한
 
+`search_lines`에 `{"speaker":"라피","previousSpeaker":"아니스","context":2}`를 주면 직전 줄이 아니스인 결과와 앞뒤 2줄을 받습니다. `nextSpeaker`는 직후 줄을 검사합니다. 인접 화자는 이름 전체로 비교합니다. `context`는 0~5이며 1 이상이면 `compact: true`에서도 `before`와 `after`를 유지합니다. 같은 씬의 원본 순서이며 컷신 표시를 건너뛰거나 분기를 해석하지 않습니다.
+
 `search_lines`의 `groupId`와 `line`을 `get_scene`의 `groupId`와 `around`에 넣습니다. `radius`는 기본 5입니다. 전체 대본은 `around` 없이 `limit`과 `offset`으로 읽고, 다음 요청의 `offset`에는 `truncated.nextOffset` 또는 `nextOffset`을 넣습니다. `includeMedia`를 유지하면 컷신 마커와 음성 링크도 이어집니다.
 
 `search_scenes`, `get_scene`, `search_lines`, `nikke_appearances`, `get_character_voice`에 `maxChapter`를 지정하면 해당 장까지의 메인 스토리만 나옵니다. 호출별 옵션입니다.

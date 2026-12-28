@@ -27190,6 +27190,9 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
         q: string2().optional().describe("Text to find in the dialogue (Korean), punctuation ignored except punctuation-only searches with speaker"),
         speaker: string2().optional().describe("Only lines spoken by this character (Korean name, e.g. \uB77C\uD53C)"),
         exactSpeaker: boolean2().optional().describe("Match normalized speaker exactly, overriding family"),
+        previousSpeaker: string2().min(1).optional().describe("Exact speaker on the immediately preceding raw row in this scene"),
+        nextSpeaker: string2().min(1).optional().describe("Exact speaker on the immediately following raw row in this scene"),
+        context: number2().int().min(0).max(5).optional().describe("Include up to N raw rows on each side as before and after, including markers"),
         compact: boolean2().optional().describe("Omit scene labels, keeping groupId, line, speaker and text"),
         withSpeaker: string2().optional().describe("A different speaker in the same scene (exact Korean name)"),
         maxChapter: MAX_CHAPTER,
@@ -27209,6 +27212,9 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
           q: a.q,
           speaker: a.speaker,
           exactSpeaker: a.exactSpeaker ? 1 : void 0,
+          previousSpeaker: a.previousSpeaker,
+          nextSpeaker: a.nextSpeaker,
+          context: a.context,
           withSpeaker: a.withSpeaker,
           maxChapter: a.maxChapter,
           family: a.family && !a.exactSpeaker ? 1 : void 0,
@@ -28195,6 +28201,9 @@ function buildOpenapi(pkgVersion) {
             maxChapter,
             { name: "exactSpeaker", in: "query", schema: { type: "string", enum: ["1", "true"] }, description: "\uD654\uC790 \uC815\uD655\uD788 \uC77C\uCE58, family\uBCF4\uB2E4 \uC6B0\uC120" },
             { name: "withSpeaker", in: "query", schema: { type: "string" }, description: "\uAC19\uC740 \uC52C\uC758 \uB2E4\uB978 \uD654\uC790" },
+            { name: "previousSpeaker", in: "query", schema: { type: "string" }, description: "\uAC19\uC740 \uC52C \uC6D0\uBCF8 \uC9C1\uC804 \uC904\uC758 \uD654\uC790 \uC815\uD655\uD788 \uC77C\uCE58" },
+            { name: "nextSpeaker", in: "query", schema: { type: "string" }, description: "\uAC19\uC740 \uC52C \uC6D0\uBCF8 \uC9C1\uD6C4 \uC904\uC758 \uD654\uC790 \uC815\uD655\uD788 \uC77C\uCE58" },
+            { name: "context", in: "query", schema: { type: "integer", minimum: 0, maximum: 5, default: 0 }, description: "\uC55E\uB4A4 \uC6D0\uBCF8 N\uC904\uC744 before\uC640 after\uB85C \uBC18\uD658. 0\uC774\uBA74 \uC0DD\uB7B5" },
             { name: "q", in: "query", schema: { type: "string" }, description: "\uB300\uC0AC \uBCF8\uBB38 \uBD80\uBD84 \uC77C\uCE58. \uD654\uC790 \uC9C0\uC815 \uC2DC \uBB38\uC7A5\uBD80\uD638\uB9CC\uC73C\uB85C \uAC80\uC0C9 \uAC00\uB2A5" },
             { name: "speaker", in: "query", schema: { type: "string" }, description: "\uD654\uC790 \uC774\uB984 (\uD55C\uAD6D\uC5B4, \uAE30\uBCF8 \uBD80\uBD84 \uC77C\uCE58)" },
             { name: "family", in: "query", schema: { type: "string", enum: ["1", "true"] }, description: "\uD654\uC790\uB97C \uC6D0\uBCF8\xB7\uC774\uACA9 \uC804\uCCB4\uB85C \uD655\uC7A5" },
@@ -29407,7 +29416,7 @@ async function createApp(storage, options = {}) {
         "GET /api/nikkes/:id/cv-history": "recorded voice credits by character ID",
         "GET /api/changes": "character and scene additions since the preceding data release",
         "GET /api/character-voice": "Korean dialogue samples, endings and addresses by speaker",
-        "GET /api/lines": "dialogue search; q (text) and/or speaker, family, category; 50 per page by default",
+        "GET /api/lines": "dialogue search; q (text) and/or speaker, previousSpeaker, nextSpeaker, context, family, category; 50 per page by default",
         "GET /api/nikkes/:id/spine": "Spine animation asset URLs (stand/aim/cover) and burstCutscene, per costume; stand.gif points to a pre-rendered lobby idle gif",
         "GET /api/nikkes/:id/spine.gif?skin=&anim=": "302 redirect to a pre-rendered lobby animation gif on jsDelivr (idle, action)",
         "GET /api/nikkes/:id/burst": "Burst cutscene asset URLs, viewer links and pre-rendered gif links (base and exact costumes; missing = null)",
@@ -30117,6 +30126,12 @@ async function createApp(storage, options = {}) {
   });
   app.get("/api/lines", async (c) => {
     const { q, speaker, category, maxChapter } = c.req.query();
+    const { previousSpeaker, nextSpeaker, context } = c.req.query();
+    const prev = norm(previousSpeaker ?? ""), next = norm(nextSpeaker ?? "");
+    if (previousSpeaker !== void 0 && !prev) return c.json({ error: "invalid previousSpeaker" }, 400);
+    if (nextSpeaker !== void 0 && !next) return c.json({ error: "invalid nextSpeaker" }, 400);
+    if (context !== void 0 && !/^[0-5]$/.test(context)) return c.json({ error: "invalid context" }, 400);
+    const radius = Number(context ?? 0);
     const withSpeaker = norm(c.req.query("withSpeaker") ?? "");
     const exactSpeaker = truthy(c.req.query("exactSpeaker"));
     if (maxChapter !== void 0 && !validChapter(maxChapter)) return c.json({ error: "invalid maxChapter" }, 400);
@@ -30152,9 +30167,17 @@ async function createApp(storage, options = {}) {
       const record2 = (i) => {
         const [si, t] = sc.l[i];
         if (!matchesSpeaker(sc.sns[si] ?? "")) return;
+        if (prev && (!i || sc.sns[sc.l[i - 1][0]] !== prev)) return;
+        if (next && (i + 1 >= sc.l.length || sc.sns[sc.l[i + 1][0]] !== next)) return;
         if (punctuation && !t.replaceAll("\u2026", "...").includes(punctuation)) return;
-        if (count >= off && hits.length < lim)
-          hits.push({ groupId: g, line: i, speaker: sc.sp[si] ?? "", text: t });
+        if (count >= off && hits.length < lim) {
+          const hit = { groupId: g, line: i, speaker: sc.sp[si] ?? "", text: t };
+          if (!radius) hits.push(hit);
+          else {
+            const rows = (start, end) => sc.l.slice(start, end).map(([id, text2], j) => ({ line: start + j, speaker: sc.sp[id] ?? "", text: text2 }));
+            hits.push({ ...hit, before: rows(Math.max(0, i - radius), i), after: rows(i + 1, i + 1 + radius) });
+          }
+        }
         count++;
       };
       if (nq) {
@@ -31470,7 +31493,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "bbdcc071f227";
+var BUILD_ID = false ? void 0 : "32ea366196ab";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
@@ -31805,6 +31828,9 @@ var ALLOWED_PARAMS = /* @__PURE__ */ new Set([
   "maxChapter",
   "exactSpeaker",
   "withSpeaker",
+  "previousSpeaker",
+  "nextSpeaker",
+  "context",
   "from",
   "to",
   "voiceLang",

@@ -777,7 +777,7 @@ app.get("/", (c) =>
       "GET /api/nikkes/:id/cv-history": "recorded voice credits by character ID",
       "GET /api/changes": "character and scene additions since the preceding data release",
       "GET /api/character-voice": "Korean dialogue samples, endings and addresses by speaker",
-      "GET /api/lines": "dialogue search; q (text) and/or speaker, family, category; 50 per page by default",
+      "GET /api/lines": "dialogue search; q (text) and/or speaker, previousSpeaker, nextSpeaker, context, family, category; 50 per page by default",
       "GET /api/nikkes/:id/spine": "Spine animation asset URLs (stand/aim/cover) and burstCutscene, per costume; stand.gif points to a pre-rendered lobby idle gif",
       "GET /api/nikkes/:id/spine.gif?skin=&anim=": "302 redirect to a pre-rendered lobby animation gif on jsDelivr (idle, action)",
       "GET /api/nikkes/:id/burst": "Burst cutscene asset URLs, viewer links and pre-rendered gif links (base and exact costumes; missing = null)",
@@ -1601,6 +1601,12 @@ app.get("/api/character-voice", async (c) => {
 // with family=1, every version of them)
 app.get("/api/lines", async (c) => {
   const { q, speaker, category, maxChapter } = c.req.query();
+  const { previousSpeaker, nextSpeaker, context } = c.req.query();
+  const prev = norm(previousSpeaker ?? ""), next = norm(nextSpeaker ?? "");
+  if (previousSpeaker !== undefined && !prev) return c.json({ error: "invalid previousSpeaker" }, 400);
+  if (nextSpeaker !== undefined && !next) return c.json({ error: "invalid nextSpeaker" }, 400);
+  if (context !== undefined && !/^[0-5]$/.test(context)) return c.json({ error: "invalid context" }, 400);
+  const radius = Number(context ?? 0);
   const withSpeaker = norm(c.req.query("withSpeaker") ?? "");
   const exactSpeaker = truthy(c.req.query("exactSpeaker"));
   if (maxChapter !== undefined && !validChapter(maxChapter)) return c.json({ error: "invalid maxChapter" }, 400);
@@ -1627,7 +1633,8 @@ app.get("/api/lines", async (c) => {
   ]);
   // count every match but only materialize hits inside the requested page
   const pg0 = { page: page ? Number(page) : undefined, limit: limit ? Number(limit) : undefined, offset: offset ? Number(offset) : undefined };
-  const hits: { groupId: string; line: number; speaker: string; text: string }[] = [];
+  type Row = { line: number; speaker: string; text: string };
+  const hits: (Row & { groupId: string; before?: Row[]; after?: Row[] })[] = [];
   let count = 0;
   // always a page — unlike the other lists, the full result here is the whole
   // corpus (450k lines, ~78MB) for a query as short as one character
@@ -1643,9 +1650,19 @@ app.get("/api/lines", async (c) => {
     const record = (i: number) => {
       const [si, t] = sc.l[i];
       if (!matchesSpeaker(sc.sns[si] ?? "")) return;
+      if (prev && (!i || sc.sns[sc.l[i - 1][0]] !== prev)) return;
+      if (next && (i + 1 >= sc.l.length || sc.sns[sc.l[i + 1][0]] !== next)) return;
       if (punctuation && !t.replaceAll("…", "...").includes(punctuation)) return;
-      if (count >= off && hits.length < lim)
-        hits.push({ groupId: g, line: i, speaker: sc.sp[si] ?? "", text: t });
+      if (count >= off && hits.length < lim) {
+        const hit = { groupId: g, line: i, speaker: sc.sp[si] ?? "", text: t };
+        if (!radius) hits.push(hit);
+        else {
+          // Keep raw positions, including markers. Only expand the returned page.
+          const rows = (start: number, end: number) => sc.l.slice(start, end).map(([id, text], j) =>
+            ({ line: start + j, speaker: sc.sp[id] ?? "", text }));
+          hits.push({ ...hit, before: rows(Math.max(0, i - radius), i), after: rows(i + 1, i + 1 + radius) });
+        }
+      }
       count++;
     };
     if (nq) {
