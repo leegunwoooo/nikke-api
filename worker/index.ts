@@ -83,6 +83,12 @@ const dataVersionOf = (env: Env): Promise<string | null> => {
     return s;
   }));
 };
+function parseStamp(value: string) {
+  const [syncedAt, version] = value.split("|");
+  return syncedAt && version && syncedAt !== "undefined" && version !== "undefined"
+    ? { syncedAt, version } : undefined;
+}
+
 // revalidation runs in the background — requests never wait on the stamp
 // fetch, and a data refresh still reaches long-lived isolates within
 // REVALIDATE_MS + one request
@@ -94,16 +100,22 @@ const getApp = async (env: Env, ctx?: ExecutionContext): Promise<App> => {
   if (appPromise) {
     // warm isolate past the revalidation window — serve the current app
     // and refresh the stamp (and the app, if it changed) in the background
+    const current = appPromise;
     const check = revalidating ??= withDeadline(stampOf(host), "stamp timeout").then(async (stamp) => {
+      if (appPromise !== current) return;
       appBuiltAt = Date.now();
       if (stamp !== null && stamp !== dataStamp) {
-        const rebuilt = bounded(createApp(httpStorage(host), { buildId: BUILD_ID, publicOrigin: env.PUBLIC_ORIGIN }));
+        const rebuilt = bounded(createApp(httpStorage(host), {
+          stamp: parseStamp(stamp), verifyBeforeSwap: true,
+          buildId: BUILD_ID, publicOrigin: env.PUBLIC_ORIGIN,
+        }));
         // keep the rebuild inside waitUntil — ending the request earlier
         // would let the isolate die mid-rebuild and leave a pending appPromise.
         // A failed rebuild must not drop the working app: swap only on success
         // and retry on the next revalidation window (appBuiltAt was just reset).
         await rebuilt.then(
           () => {
+            if (appPromise !== current) return;
             appPromise = rebuilt;
             dataStamp = stamp;
           },
@@ -118,10 +130,16 @@ const getApp = async (env: Env, ctx?: ExecutionContext): Promise<App> => {
   // cold isolate — build now; learn the current stamp in the background so
   // revalidation has a baseline without a second request-path fetch
   appBuiltAt = now;
-  const [syncedAt, version] = dataStamp?.split("|") ?? [];
-  const stamp = syncedAt && version && syncedAt !== "undefined" && version !== "undefined"
-    ? { syncedAt, version } : undefined;
-  const built = bounded(createApp(httpStorage(host), { stamp, buildId: BUILD_ID, publicOrigin: env.PUBLIC_ORIGIN }));
+  const stamp = parseStamp(dataStamp);
+  const built = bounded(createApp(httpStorage(host), {
+    stamp, buildId: BUILD_ID, publicOrigin: env.PUBLIC_ORIGIN,
+    onStampMismatch() {
+      // An old in-flight reader must never evict a newer generation.
+      if (appPromise !== built) return;
+      appPromise = undefined;
+      dataStamp = "";
+    },
+  }));
   appPromise = built;
   // a failed (or hung) build must not stay cached — a rejected appPromise
   // would 500 every request in this isolate until it's evicted; retry on the
@@ -307,6 +325,8 @@ const areaMemo = new Map<string, { v: string; at: number }>();
 // to exercise a different KV state in the same process. The learned data stamp
 // must reset too, or only the first test in a process ever exercises stampOf.
 export const resetWorkerMemos = () => {
+  appPromise = undefined;
+  appBuiltAt = 0;
   credsMemo = undefined;
   keyMemo.clear();
   areaMemo.clear();
@@ -574,6 +594,7 @@ const router = {
     }
     const blaCreds = needsCreds && !(isGet && routePath === "/mcp") ? await getCreds(env) : undefined;
     const app = await getApp(env, ctx);
+    const generation = appPromise;
 
     if (!isGet) {
       const res = await app.fetch(request, { blaCreds });
@@ -626,7 +647,7 @@ const router = {
         return outgoing(stale, "STALE", publicLive, inm);
       }
     }
-    if (key && res.ok && (publicLive || !res.headers.get("cache-control")?.includes("no-store"))) {
+    if (key && generation === appPromise && res.ok && (publicLive || !res.headers.get("cache-control")?.includes("no-store"))) {
       const stored = new Response(res.clone().body, res);
       if (publicLive) stored.headers.set("Cache-Control", "public, max-age=" + LIVE_TTL + ", s-maxage=" + LIVE_TTL);
       // a clone for coalesced followers — `stored` itself is consumed by put

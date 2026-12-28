@@ -779,3 +779,52 @@ test("opposite list orders retain separate edge entries", async () => {
     stub.restore();
   }
 });
+
+test("a stale cold stamp serves character data uncached and recovers on the next request", async t => {
+  const stub = stubFetch();
+  t.after(stub.restore);
+  resetWorkerMemos();
+  edge.clear();
+  const fetchDist = globalThis.fetch;
+  let skew = true;
+  globalThis.fetch = async (input, init) => {
+    if (skew && String(input).endsWith("/_stamp.json"))
+      return Response.json({ version: "old", syncedAt: "2025-12-01T00:00:00Z" });
+    return fetchDist(input, init);
+  };
+  const { env } = envOf();
+  const url = "/api/nikkes?fields=id&limit=2";
+  const first = await send(env, url);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get("cache-control"), "no-store");
+  assert.equal(first.headers.get("etag"), null);
+  assert.equal(edge.size, 0);
+  skew = false;
+  const second = await send(env, url);
+  assert.equal(second.status, 200);
+  assert.deepEqual(await first.json(), await second.json());
+  assert.equal(second.headers.get("x-edge-cache"), "MISS");
+  assert.equal((await send(env, url)).headers.get("x-edge-cache"), "HIT");
+  assert.equal((await send(env, "/api/stages?limit=1")).status, 200);
+  assert.equal(stub.distPaths.filter(p => p === "_stamp.json").length, 1);
+  assert.equal(stub.distPaths.filter(p => p === "characters.json").length, 2);
+});
+
+test("background refresh keeps the current generation when the new stamp arrives first", async t => {
+  const stub = stubFetch();
+  t.after(stub.restore);
+  resetWorkerMemos();
+  edge.clear();
+  const { env } = envOf();
+  const url = "/api/nikkes?limit=1";
+  await send(env, url);
+  const fetchDist = globalThis.fetch;
+  globalThis.fetch = async (input, init) => String(input).endsWith("/_stamp.json")
+    ? Response.json({ syncedAt: "2027-01-01T00:00:00Z", version: "next" })
+    : fetchDist(input, init);
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now + 301_000);
+  assert.equal((await send(env, "/api/stages?limit=1")).status, 200);
+  assert.equal((await send(env, url)).headers.get("x-edge-cache"), "HIT");
+  assert.equal(stub.distPaths.filter(p => p === "characters.json").length, 2);
+});

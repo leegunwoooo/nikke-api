@@ -156,7 +156,16 @@ const TARGET_AREA_MEMO_MAX = 512;
 
 export const resetTargetAreaMemo = () => targetAreaMemo.clear();
 
-export async function createApp(storage: Storage, options: { stamp?: { syncedAt: string; version: string }; buildId?: string; publicOrigin?: string } = {}) {
+type ApiApp = Hono<{ Bindings: InternalBindings }>;
+interface AppOptions {
+  stamp?: { syncedAt: string; version: string };
+  verifyBeforeSwap?: boolean;
+  onStampMismatch?: () => void;
+  buildId?: string;
+  publicOrigin?: string;
+}
+
+export async function createApp(storage: Storage, options: AppOptions = {}): Promise<ApiApp> {
   const origin = publicOrigin(options.publicOrigin);
 interface CharacterData {
   count: number;
@@ -165,12 +174,23 @@ interface CharacterData {
   characters: Nikke[];
 }
 
+let fallback: Promise<ApiApp> | undefined;
 const loadCharacters = memo(async () => {
-  const characterData: CharacterData = JSON.parse(
-    await storage.readText(path.join("characters.json")),
-  );
+  const raw = await storage.readText("characters.json");
+  const characterData: CharacterData = JSON.parse(raw);
   if (options.stamp && (characterData.syncedAt !== options.stamp.syncedAt ||
-      (characterData.version && characterData.version !== options.stamp.version))) throw new Error("data stamp changed");
+      (characterData.version && characterData.version !== options.stamp.version))) {
+    if (options.verifyBeforeSwap) throw new Error("data stamp changed during refresh");
+    // A deploy can change the data between the two reads. Use an isolated app
+    // with the actual file, sharing neither the stale stamp nor its indexes.
+    options.onStampMismatch?.();
+    fallback = createApp({
+      ...storage,
+      readText: file => file === "characters.json" ? Promise.resolve(raw) : storage.readText(file),
+    }, { buildId: options.buildId, publicOrigin: options.publicOrigin });
+    await fallback;
+    return null;
+  }
   const characters = characterData.characters.map(withBurstCutscenes);
   const byId = new Map(characters.map((c) => [c.id, c]));
   const byResourceId = new Map(characters.map((c) => [c.resourceId, c]));
@@ -195,10 +215,12 @@ let costumeOwner: Map<number, { nikke: Nikke; costume: Nikke["costumes"][number]
 let families: ReturnType<typeof buildFamilies>;
 async function ensureCharacters() {
   const loaded = await loadCharacters();
+  if (!loaded) return;
   ({ characters, byId, byResourceId, burstOwner, families, costumeOwner } = loaded);
   return { syncedAt: loaded.syncedAt, version: loaded.version };
 }
-const characterData = options.stamp ?? await ensureCharacters();
+const characterData = options.stamp && !options.verifyBeforeSwap ? options.stamp : await ensureCharacters();
+if (!characterData) throw new Error("missing character metadata");
 const detailCache = new Map<number, Promise<unknown>>();
 
 // null when the data has no detail file; a failed read rejects, so a response
@@ -716,6 +738,29 @@ const wantsLang = (c: Context) => {
 
 const app = new Hono<{ Bindings: InternalBindings }>();
 app.use("*", cors());
+// Default new routes to requiring character indexes. MCP dispatches its own REST requests.
+if (options.stamp && !options.verifyBeforeSwap) app.use("*", async (c, next) => {
+  const path = c.req.path;
+  const independent = ["/", "/openapi.json", "/docs", "/mcp", "/api/maps", "/api/towers", "/api/monsters"].includes(path)
+    || ((path === "/api/lines" || path === "/api/scenes") && !truthy(c.req.query("family")));
+  if (!characters && !independent) {
+    try {
+      await ensureCharacters();
+      if (fallback) {
+        // Dispatch once, before the stale generation's ETag middleware runs.
+        const headers = new Headers(c.req.raw.headers);
+        headers.delete("if-none-match");
+        const res = await (await fallback).fetch(new Request(c.req.raw, { headers }), c.env);
+        const out = new Response(res.body, res);
+        out.headers.delete("etag");
+        out.headers.set("cache-control", "no-store");
+        return out;
+      }
+    } catch { return c.json({ error: "character data unavailable" }, 503); }
+  }
+  return next();
+});
+
 // a code deploy has to change the ETag too, not just a data deploy
 app.use("*", cacheHeaders(options.buildId ? `${characterData.syncedAt}|${options.buildId}` : characterData.syncedAt));
 
@@ -734,18 +779,6 @@ app.use("*", async (c, next) => {
   c.json = ((obj: unknown, ...rest: unknown[]) =>
     orig(localize(obj, lang), ...(rest as []))) as typeof c.json;
   await next();
-});
-
-// Default new routes to requiring character indexes. MCP dispatches its own REST requests.
-if (options.stamp) app.use("*", async (c, next) => {
-  const path = c.req.path;
-  const independent = ["/", "/openapi.json", "/docs", "/mcp", "/api/maps", "/api/towers", "/api/monsters"].includes(path)
-    || ((path === "/api/lines" || path === "/api/scenes") && !truthy(c.req.query("family")));
-  if (!characters && !independent) {
-    try { await ensureCharacters(); }
-    catch { return c.json({ error: "character data unavailable" }, 503); }
-  }
-  return next();
 });
 
 const burstTitle = (n: Nikke, co?: Nikke["costumes"][number]) =>

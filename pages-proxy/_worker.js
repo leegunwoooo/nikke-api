@@ -29022,11 +29022,20 @@ var targetAreaMemo = /* @__PURE__ */ new Map();
 var TARGET_AREA_MEMO_MAX = 512;
 async function createApp(storage, options = {}) {
   const origin = publicOrigin(options.publicOrigin);
+  let fallback;
   const loadCharacters = memo3(async () => {
-    const characterData2 = JSON.parse(
-      await storage.readText(path.join("characters.json"))
-    );
-    if (options.stamp && (characterData2.syncedAt !== options.stamp.syncedAt || characterData2.version && characterData2.version !== options.stamp.version)) throw new Error("data stamp changed");
+    const raw2 = await storage.readText("characters.json");
+    const characterData2 = JSON.parse(raw2);
+    if (options.stamp && (characterData2.syncedAt !== options.stamp.syncedAt || characterData2.version && characterData2.version !== options.stamp.version)) {
+      if (options.verifyBeforeSwap) throw new Error("data stamp changed during refresh");
+      options.onStampMismatch?.();
+      fallback = createApp({
+        ...storage,
+        readText: (file) => file === "characters.json" ? Promise.resolve(raw2) : storage.readText(file)
+      }, { buildId: options.buildId, publicOrigin: options.publicOrigin });
+      await fallback;
+      return null;
+    }
     const characters2 = characterData2.characters.map(withBurstCutscenes);
     const byId2 = new Map(characters2.map((c) => [c.id, c]));
     const byResourceId2 = new Map(characters2.map((c) => [c.resourceId, c]));
@@ -29058,10 +29067,12 @@ async function createApp(storage, options = {}) {
   let families;
   async function ensureCharacters() {
     const loaded = await loadCharacters();
+    if (!loaded) return;
     ({ characters, byId, byResourceId, burstOwner, families, costumeOwner } = loaded);
     return { syncedAt: loaded.syncedAt, version: loaded.version };
   }
-  const characterData = options.stamp ?? await ensureCharacters();
+  const characterData = options.stamp && !options.verifyBeforeSwap ? options.stamp : await ensureCharacters();
+  if (!characterData) throw new Error("missing character metadata");
   const detailCache = /* @__PURE__ */ new Map();
   async function readDetail(id) {
     let p = detailCache.get(id);
@@ -29434,6 +29445,27 @@ async function createApp(storage, options = {}) {
   };
   const app = new Hono2();
   app.use("*", cors());
+  if (options.stamp && !options.verifyBeforeSwap) app.use("*", async (c, next) => {
+    const path2 = c.req.path;
+    const independent = ["/", "/openapi.json", "/docs", "/mcp", "/api/maps", "/api/towers", "/api/monsters"].includes(path2) || (path2 === "/api/lines" || path2 === "/api/scenes") && !truthy(c.req.query("family"));
+    if (!characters && !independent) {
+      try {
+        await ensureCharacters();
+        if (fallback) {
+          const headers = new Headers(c.req.raw.headers);
+          headers.delete("if-none-match");
+          const res = await (await fallback).fetch(new Request(c.req.raw, { headers }), c.env);
+          const out = new Response(res.body, res);
+          out.headers.delete("etag");
+          out.headers.set("cache-control", "no-store");
+          return out;
+        }
+      } catch {
+        return c.json({ error: "character data unavailable" }, 503);
+      }
+    }
+    return next();
+  });
   app.use("*", cacheHeaders(options.buildId ? `${characterData.syncedAt}|${options.buildId}` : characterData.syncedAt));
   app.use("*", (c, next) => {
     const creds = c.env?.blaCreds;
@@ -29445,18 +29477,6 @@ async function createApp(storage, options = {}) {
     const orig = c.json.bind(c);
     c.json = ((obj, ...rest) => orig(localize(obj, lang), ...rest));
     await next();
-  });
-  if (options.stamp) app.use("*", async (c, next) => {
-    const path2 = c.req.path;
-    const independent = ["/", "/openapi.json", "/docs", "/mcp", "/api/maps", "/api/towers", "/api/monsters"].includes(path2) || (path2 === "/api/lines" || path2 === "/api/scenes") && !truthy(c.req.query("family"));
-    if (!characters && !independent) {
-      try {
-        await ensureCharacters();
-      } catch {
-        return c.json({ error: "character data unavailable" }, 503);
-      }
-    }
-    return next();
   });
   const burstTitle = (n, co) => [n.name.ko ?? n.name.en, typeof co?.name === "string" ? co.name : co?.name?.ko ?? co?.name?.en].filter(Boolean).join(" \xB7 ") || "\uBC84\uC2A4\uD2B8 \uCEF7\uC52C";
   app.route("/", createBurstViewer((burst) => {
@@ -31531,7 +31551,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "aa761b72d236";
+var BUILD_ID = false ? void 0 : "db3a3369d3f4";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
@@ -31555,18 +31575,30 @@ var dataVersionOf = (env) => {
     return s;
   });
 };
+function parseStamp(value) {
+  const [syncedAt, version2] = value.split("|");
+  return syncedAt && version2 && syncedAt !== "undefined" && version2 !== "undefined" ? { syncedAt, version: version2 } : void 0;
+}
 var revalidating;
 var getApp = async (env, ctx) => {
   const host = env.DIST_HOST ?? DATA_HOST;
   const now = Date.now();
   if (appPromise && now - appBuiltAt < REVALIDATE_MS) return appPromise;
   if (appPromise) {
+    const current = appPromise;
     const check = revalidating ??= bounded(stampOf(host), "stamp timeout").then(async (stamp2) => {
+      if (appPromise !== current) return;
       appBuiltAt = Date.now();
       if (stamp2 !== null && stamp2 !== dataStamp) {
-        const rebuilt = bounded2(createApp(httpStorage(host), { buildId: BUILD_ID, publicOrigin: env.PUBLIC_ORIGIN }));
+        const rebuilt = bounded2(createApp(httpStorage(host), {
+          stamp: parseStamp(stamp2),
+          verifyBeforeSwap: true,
+          buildId: BUILD_ID,
+          publicOrigin: env.PUBLIC_ORIGIN
+        }));
         await rebuilt.then(
           () => {
+            if (appPromise !== current) return;
             appPromise = rebuilt;
             dataStamp = stamp2;
           },
@@ -31583,9 +31615,17 @@ var getApp = async (env, ctx) => {
     return appPromise;
   }
   appBuiltAt = now;
-  const [syncedAt, version2] = dataStamp?.split("|") ?? [];
-  const stamp = syncedAt && version2 && syncedAt !== "undefined" && version2 !== "undefined" ? { syncedAt, version: version2 } : void 0;
-  const built = bounded2(createApp(httpStorage(host), { stamp, buildId: BUILD_ID, publicOrigin: env.PUBLIC_ORIGIN }));
+  const stamp = parseStamp(dataStamp);
+  const built = bounded2(createApp(httpStorage(host), {
+    stamp,
+    buildId: BUILD_ID,
+    publicOrigin: env.PUBLIC_ORIGIN,
+    onStampMismatch() {
+      if (appPromise !== built) return;
+      appPromise = void 0;
+      dataStamp = "";
+    }
+  }));
   appPromise = built;
   built.catch(() => {
     if (appPromise === built) appPromise = void 0;
@@ -31735,6 +31775,8 @@ var credsMemo;
 var keyMemo = /* @__PURE__ */ new Map();
 var areaMemo = /* @__PURE__ */ new Map();
 var resetWorkerMemos = () => {
+  appPromise = void 0;
+  appBuiltAt = 0;
   credsMemo = void 0;
   keyMemo.clear();
   areaMemo.clear();
@@ -31995,6 +32037,7 @@ var router = {
     }
     const blaCreds = needsCreds && !(isGet && routePath === "/mcp") ? await getCreds(env) : void 0;
     const app = await getApp(env, ctx);
+    const generation = appPromise;
     if (!isGet) {
       const res2 = await app.fetch(request, { blaCreds });
       track("PASS");
@@ -32037,7 +32080,7 @@ var router = {
         return outgoing(stale, "STALE", publicLive, inm);
       }
     }
-    if (key2 && res.ok && (publicLive || !res.headers.get("cache-control")?.includes("no-store"))) {
+    if (key2 && generation === appPromise && res.ok && (publicLive || !res.headers.get("cache-control")?.includes("no-store"))) {
       const stored = new Response(res.clone().body, res);
       if (publicLive) stored.headers.set("Cache-Control", "public, max-age=" + LIVE_TTL + ", s-maxage=" + LIVE_TTL);
       const shared = stored.clone();
