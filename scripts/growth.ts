@@ -1,3 +1,4 @@
+import { effectLabels as labels } from "../src/effect-labels.js";
 import { archiveTable } from "./effects.js";
 import type { CatalogRow } from "../src/catalog.js";
 
@@ -75,16 +76,6 @@ export async function loadGrowth(cache: string, favorites: Set<number>): Promise
 }
 
 export function effectDictionary(levels: CatalogRow[][]) {
-  const labels: Record<number, string> = {
-    1: "공격력", 2: "캐릭터 회복", 3: "엄폐물 회복", 4: "주목", 5: "탄약", 6: "기절",
-    8: "조준원", 9: "크리티컬 확률", 10: "발사 수", 13: "재장전 시간", 14: "탄약량",
-    15: "방어력", 16: "발사 속도", 37: "피해 면역", 40: "불사", 42: "피해 감소",
-    43: "피해 분배", 51: "크리티컬 피해", 52: "회복량", 53: "회복 공유", 54: "관통",
-    61: "차지 시간", 62: "체력 흡수", 63: "체력", 75: "피해", 80: "속성 피해 증가",
-    89: "디버프 면역", 90: "버스트 지속 시간 증가", 95: "추가 피해", 99: "공격력 복사",
-    101: "체력 복사", 105: "현재 체력 변경", 112: "부위 피해", 113: "발사체 피해",
-    149: "관통 피해", 155: "보호막 체력", 172: "보호막 피해",
-  };
   const keys = new Map<number, Set<string>>();
   for (const rows of levels) for (const row of rows) {
     for (const fn of row.functions as { FunctionType: number; DescriptionLocalkey?: string }[]) {

@@ -94,6 +94,7 @@ async function main() {
     "scripts/effects.ts",
     "scripts/catalog.ts",
     "scripts/growth.ts",
+    "src/effect-labels.ts",
     "scripts/backfill.ts",
     "scripts/library-stories.ts",
     "src/events.ts",
