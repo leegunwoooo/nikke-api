@@ -3,6 +3,9 @@ import type { MiddlewareHandler } from "hono";
 
 const CACHE_CONTROL = "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400";
 
+export const matchesETag = (header: string | null | undefined, etag: string) =>
+  header?.split(",").some((tag) => tag.trim() === etag);
+
 // live-upstream paths outside the /api/user prefix — shared with worker/index.ts.
 // the segment may be a numeric id or a "44-36" style stage number
 export const LINEUP_PATH = /^\/api\/stages\/[^/]+\/lineups$/;
@@ -41,7 +44,7 @@ export function cacheHeaders(version: string): MiddlewareHandler {
     if (c.res.status === 200) {
       c.header("ETag", etag);
       c.header("Cache-Control", CACHE_CONTROL);
-      if (c.req.header("If-None-Match") === etag) {
+      if (matchesETag(c.req.header("If-None-Match"), etag)) {
         c.res = c.body(null, 304, { ETag: etag, "Cache-Control": CACHE_CONTROL });
       }
     }

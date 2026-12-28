@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "nikke-api",
-    "description": "Unofficial NIKKE data API — https://github.com/leegunwoooo/nikke-api\n\n모든 엔드포인트에 공통으로 `lang`(ko|en|ja|zh-TW, 미지정 시 객체 전체)와 `fields`(응답 필드 선택, 쉼표 구분) 쿼리 파라미터를 사용할 수 있습니다 (302 리다이렉트인 /api/nikkes/:id/spine.gif 제외).",
+    "description": "Unofficial NIKKE data API — https://github.com/leegunwoooo/nikke-api\n\n모든 엔드포인트에 공통으로 `lang`(ko|en|ja|zh-TW, 미지정 시 객체 전체)와 `fields`(응답 필드 선택, 쉼표 구분) 쿼리 파라미터를 사용할 수 있습니다 (302 리다이렉트인 /api/nikkes/:id/spine.gif 제외).\n\n정적 200 응답의 ETag를 `If-None-Match`에 보내면 원본 서버와 워커 모두 304를 반환합니다. 여러 태그는 쉼표로 구분하며 하나만 일치해도 됩니다.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [

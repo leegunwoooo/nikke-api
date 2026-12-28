@@ -2586,6 +2586,7 @@ import path from "node:path";
 // src/cache.ts
 import crypto2 from "node:crypto";
 var CACHE_CONTROL = "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400";
+var matchesETag = (header, etag) => header?.split(",").some((tag) => tag.trim() === etag);
 var LINEUP_PATH = /^\/api\/stages\/[^/]+\/lineups$/;
 var USER_PATH = (pathname) => /^\/api\/user(?:\/|$)/.test(pathname);
 var GUIDE_PATH = (pathname) => /^\/(?:mcp|llms\.txt)\/?$/.test(pathname);
@@ -2605,7 +2606,7 @@ function cacheHeaders(version2) {
     if (c.res.status === 200) {
       c.header("ETag", etag);
       c.header("Cache-Control", CACHE_CONTROL);
-      if (c.req.header("If-None-Match") === etag) {
+      if (matchesETag(c.req.header("If-None-Match"), etag)) {
         c.res = c.body(null, 304, { ETag: etag, "Cache-Control": CACHE_CONTROL });
       }
     }
@@ -31112,7 +31113,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "a8b2b15bdf94";
+var BUILD_ID = false ? void 0 : "0c87d1e0d437";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
@@ -31455,7 +31456,14 @@ var ALLOWED_PARAMS = /* @__PURE__ */ new Set([
 ]);
 var inflight = /* @__PURE__ */ new Map();
 var pathGroup = (pathname) => pathname.split("/").slice(0, 3).join("/") || "/";
-var outgoing = (res, edge, noStore) => {
+var outgoing = (res, edge, noStore, ifNoneMatch) => {
+  const etag = res.headers.get("etag");
+  if (!noStore && res.status === 200 && etag && matchesETag(ifNoneMatch, etag)) {
+    const headers = new Headers({ etag, "x-edge-cache": edge });
+    const control = res.headers.get("cache-control");
+    if (control) headers.set("cache-control", control);
+    return new Response(null, { status: 304, headers });
+  }
   const out = new Response(res.body, res);
   out.headers.set("x-edge-cache", edge);
   if (noStore) out.headers.set("Cache-Control", "no-store");
@@ -31524,6 +31532,7 @@ var router = {
         if (v) url2.searchParams.set("fields", v);
       }
     }
+    const inm = request.headers.get("if-none-match");
     if (isGet && !bypassCache) {
       const pinned = url2.pathname.startsWith("/burst-assets/");
       const dv = pinned ? null : await dataVersionOf(env);
@@ -31540,18 +31549,13 @@ var router = {
         const hit = await edgeCache.match(key2);
         if (hit) {
           track("HIT");
-          const etag = hit.headers.get("etag");
-          const inm = request.headers.get("if-none-match");
-          if (etag && inm && inm.split(",").map((t) => t.trim()).includes(etag)) {
-            return new Response(null, { status: 304, headers: { etag, "x-edge-cache": "HIT" } });
-          }
-          return outgoing(hit, "HIT", publicLive);
+          return outgoing(hit, "HIT", publicLive, inm);
         }
         const pending = inflight.get(key2.url);
         if (pending) {
           try {
             track("HIT");
-            return outgoing((await pending).clone(), "HIT", publicLive);
+            return outgoing((await pending).clone(), "HIT", publicLive, inm);
           } catch {
             return json({ error: "origin unavailable" }, 502);
           }
@@ -31579,7 +31583,7 @@ var router = {
       if (pending) {
         try {
           track("HIT");
-          return outgoing((await pending).clone(), "HIT", publicLive);
+          return outgoing((await pending).clone(), "HIT", publicLive, inm);
         } catch {
           return json({ error: "origin unavailable" }, 502);
         }
@@ -31598,7 +31602,7 @@ var router = {
       if (settle2 && key2) inflight.delete(key2.url);
       const edge2 = stale ? "STALE" : bypassCache ? "PASS" : "MISS";
       track(edge2);
-      return outgoing(res, edge2, publicLive || bypassCache);
+      return outgoing(res, edge2, publicLive || bypassCache, inm);
     }
     if (publicLive && !res.ok && staleReq) {
       const stale = await edgeCache.match(staleReq).catch(() => void 0);
@@ -31606,7 +31610,7 @@ var router = {
         settle2?.(stale.clone());
         if (settle2 && key2) inflight.delete(key2.url);
         track("STALE");
-        return outgoing(stale, "STALE", publicLive);
+        return outgoing(stale, "STALE", publicLive, inm);
       }
     }
     if (key2 && res.ok && (publicLive || !res.headers.get("cache-control")?.includes("no-store"))) {
@@ -31640,7 +31644,7 @@ var router = {
     if (settle2 && key2) inflight.delete(key2.url);
     const edge = bypassCache ? "PASS" : "MISS";
     track(edge);
-    return outgoing(res, edge, publicLive || bypassCache);
+    return outgoing(res, edge, publicLive || bypassCache, inm);
   }
 };
 var index_default = {

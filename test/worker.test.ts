@@ -402,6 +402,32 @@ test("catalog filters survive the edge and use distinct cache keys", async () =>
   }
 });
 
+test("conditional GET on a miss stores the full response for later hits", async () => {
+  const stub = stubFetch();
+  try {
+    resetWorkerMemos();
+    edge.clear();
+    const { env } = envOf();
+    const path = "/api/nikkes/1";
+    const first = await send(env, path);
+    const etag = first.headers.get("etag");
+    assert.ok(etag);
+    edge.clear();
+    for (const state of ["MISS", "HIT"]) {
+      const res = await send(env, path, { "If-None-Match": `"old", ${etag}` });
+      assert.equal(res.status, 304);
+      assert.equal(res.headers.get("x-edge-cache"), state);
+      assert.equal(res.headers.get("etag"), etag);
+      assert.equal(await res.text(), "");
+    }
+    const full = await send(env, path);
+    assert.equal(full.headers.get("x-edge-cache"), "HIT");
+    assert.equal(await full.text(), await first.text());
+  } finally {
+    stub.restore();
+  }
+});
+
 // junk query params must not mint unique cache keys — ?x=1 and ?x=2 are the
 // same resource, so the second request has to be a HIT
 test("unknown query params are stripped before cache keying", async () => {

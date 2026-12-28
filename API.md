@@ -1884,7 +1884,7 @@ GET /api/favorites/200101?lang=en
 정적 데이터의 성공(200) 응답에 다음 헤더가 붙습니다.
 
 - `Cache-Control: public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400`
-- `ETag: W/"..."` — 데이터 버전(`syncedAt`) + 빌드 ID(배포된 워커 번들의 내용 해시) + 요청 URL 기준. 코드만 배포해도 값이 바뀝니다. `If-None-Match`로 요청하면 변경이 없을 때 `304 Not Modified`를 반환합니다.
+- `ETag: W/"..."` — 데이터 버전(`syncedAt`) + 빌드 ID(배포된 워커 번들의 내용 해시) + 요청 URL 기준. 코드만 배포해도 값이 바뀝니다. `If-None-Match` 목록(쉼표 구분)에 현재 ETag가 있으면 워커 캐시 적중 여부와 관계없이 `304 Not Modified`를 반환합니다.
 - 조건부(304) 처리는 리소스가 실제로 존재하는 **200 응답에만** 적용됩니다 — 유효하지 않은 경로는 올바른 태그를내도 `404`를 반환합니다.
 
 `/api/user`와 하위 경로는 매번 업스트림 공개 상태를 확인합니다. 사용자 API와 `/mcp`·`/llms.txt` 안내의 응답에는 `Cache-Control: no-store`가 붙고 엣지 캐시 및 ETag를 사용하지 않습니다. 공개 라이브 피드는 클라이언트에 `no-store`를 보내며 엣지에서 300초간 캐시합니다.

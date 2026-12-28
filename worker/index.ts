@@ -6,7 +6,7 @@ import { getPath } from "hono/utils/url";
 // country + ASN — coarse traffic attribution, no IPs).
 
 import { createApp } from "../src/factory.js";
-import { GUIDE_PATH, LINEUP_PATH, LIVE_PATH, USER_PATH } from "../src/cache.js";
+import { GUIDE_PATH, LINEUP_PATH, LIVE_PATH, matchesETag, USER_PATH } from "../src/cache.js";
 import { decodeOpenid, type BlaCreds } from "../src/blabla.js";
 import { publicOrigin } from "../src/public-origin.js";
 import { httpStorage } from "../src/storage.js";
@@ -420,7 +420,15 @@ const outgoing = (
   res: Response,
   edge: "HIT" | "MISS" | "PASS" | "STALE",
   noStore: boolean,
+  ifNoneMatch: string | null,
 ) => {
+  const etag = res.headers.get("etag");
+  if (!noStore && res.status === 200 && etag && matchesETag(ifNoneMatch, etag)) {
+    const headers = new Headers({ etag, "x-edge-cache": edge });
+    const control = res.headers.get("cache-control");
+    if (control) headers.set("cache-control", control);
+    return new Response(null, { status: 304, headers });
+  }
   const out = new Response(res.body, res);
   out.headers.set("x-edge-cache", edge);
   if (noStore) out.headers.set("Cache-Control", "no-store");
@@ -512,6 +520,7 @@ const router = {
         if (v) url.searchParams.set("fields", v);
       }
     }
+    const inm = request.headers.get("if-none-match");
     if (isGet && !bypassCache) {
       // version-scope the cache key — a data or code deploy must not let this
       // isolate keep serving pre-deploy bodies for the rest of their TTL.
@@ -534,14 +543,7 @@ const router = {
         const hit = await edgeCache.match(key);
         if (hit) {
           track("HIT");
-          // honor If-None-Match against the stored ETag — a matching tag
-          // means 304 instead of resending the whole body
-          const etag = hit.headers.get("etag");
-          const inm = request.headers.get("if-none-match");
-          if (etag && inm && inm.split(",").map((t) => t.trim()).includes(etag)) {
-            return new Response(null, { status: 304, headers: { etag, "x-edge-cache": "HIT" } });
-          }
-          return outgoing(hit, "HIT", publicLive);
+          return outgoing(hit, "HIT", publicLive, inm);
         }
         // followers share the leader's origin fetch rather than each paying
         // for one — the shared response behaves like a hit for them
@@ -549,7 +551,7 @@ const router = {
         if (pending) {
           try {
             track("HIT");
-            return outgoing((await pending).clone(), "HIT", publicLive);
+            return outgoing((await pending).clone(), "HIT", publicLive, inm);
           } catch {
             return json({ error: "origin unavailable" }, 502);
           }
@@ -589,7 +591,7 @@ const router = {
       if (pending) {
         try {
           track("HIT");
-          return outgoing((await pending).clone(), "HIT", publicLive);
+          return outgoing((await pending).clone(), "HIT", publicLive, inm);
         } catch {
           return json({ error: "origin unavailable" }, 502);
         }
@@ -597,7 +599,7 @@ const router = {
       inflight.set(key.url, new Promise<Response>((resolve) => (settle = resolve)));
     }
 
-    // a stale If-None-Match can't match the origin's version-derived ETag
+    // Cache and share the full response before evaluating each client's condition.
     const oh = new Headers(request.headers);
     oh.set("if-none-match", "");
     let res: Response;
@@ -610,7 +612,7 @@ const router = {
       if (settle && key) inflight.delete(key.url);
       const edge = stale ? "STALE" : bypassCache ? "PASS" : "MISS";
       track(edge);
-      return outgoing(res, edge, publicLive || bypassCache);
+      return outgoing(res, edge, publicLive || bypassCache, inm);
     }
     // live paths sit on a shared upstream account — when it rate-limits or
     // 5xxs, answer the last good copy rather than the error
@@ -620,7 +622,7 @@ const router = {
         settle?.(stale.clone());
         if (settle && key) inflight.delete(key.url);
         track("STALE");
-        return outgoing(stale, "STALE", publicLive);
+        return outgoing(stale, "STALE", publicLive, inm);
       }
     }
     if (key && res.ok && (publicLive || !res.headers.get("cache-control")?.includes("no-store"))) {
@@ -657,7 +659,7 @@ const router = {
     if (settle && key) inflight.delete(key.url);
     const edge = bypassCache ? "PASS" : "MISS";
     track(edge);
-    return outgoing(res, edge, publicLive || bypassCache);
+    return outgoing(res, edge, publicLive || bypassCache, inm);
   },
 };
 

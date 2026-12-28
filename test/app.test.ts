@@ -668,6 +668,8 @@ test("cache headers + conditional GET", async () => {
   assert.ok(etag?.startsWith('W/"'));
   assert.match(res.headers.get("Cache-Control") ?? "", /s-maxage=/);
   assert.equal((await get("/api/nikkes/1", { "If-None-Match": etag! })).status, 304);
+  assert.equal((await get("/api/nikkes/1", { "If-None-Match": `"old", ${etag}` })).status, 304);
+  assert.equal((await get("/api/nikkes/1", { "If-None-Match": '"old", "other"' })).status, 200);
   assert.notEqual(etag, (await get("/api/nikkes/2")).headers.get("ETag"));
   assert.equal((await get("/api/nikkes/nobody")).headers.get("Cache-Control"), null);
 
