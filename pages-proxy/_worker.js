@@ -384,6 +384,32 @@ var getQueryParams = (url2, key2) => {
 };
 var decodeURIComponent_ = decodeURIComponent;
 
+// src/list-query.ts
+var SORT_KEYS = {
+  "/api/nikkes": ["id", "resourceId", "rarity", "class", "corporation"],
+  "/api/scenes": ["groupId", "category", "chapter", "lines"],
+  "/api/events": ["id", "title", "episodes", "totalLines"],
+  "/api/stages": ["id", "chapter", "mode", "battlePower"],
+  "/api/costumes": ["id", "grade", "costumeIndex"],
+  "/api/equips/options": ["id", "groupId", "rank"],
+  "/api/equips": ["id", "rare", "slot", "class"],
+  "/api/avatars": ["iconId", "resourceId", "costumeIndex"],
+  "/api/favorites": ["id", "rare"],
+  "/api/cubes": ["id"],
+  "/api/archives": ["id", "eventId", "startDate", "endDate"],
+  "/api/relics": ["groupId", "collection", "lines"]
+};
+function ordered(rows, key2, desc) {
+  const value = (row) => row[key2];
+  return [...rows].sort((a, b) => {
+    const x = value(a), y = value(b);
+    if (x == null || y == null) return Number(x == null) - Number(y == null);
+    const sign = desc ? -1 : 1;
+    if (typeof x === "number" && typeof y === "number") return sign * (x - y);
+    return sign * (String(x) < String(y) ? -1 : String(x) > String(y) ? 1 : 0);
+  });
+}
+
 // src/library.ts
 function route2(path2, summary, list = true, filters = []) {
   return { path: "/api/" + path2, summary, list, filters };
@@ -26659,6 +26685,12 @@ var INSTRUCTIONS = `Unofficial NIKKE (GODDESS OF VICTORY: NIKKE) game data. Data
 var LANG = _enum(["ko", "en", "ja", "zh-TW"]).default("ko").describe("Language to flatten localized names/text into (default ko)");
 var FAMILY = boolean2().default(true).describe("Also cover the character's other versions (original + \uC774\uACA9). Default true");
 var MAX_CHAPTER = number2().int().nonnegative().optional().describe("Only main story through this chapter");
+var ROW_FIELDS = string2().optional().describe("Comma-separated fields per row, including dotted paths. Keeps page metadata.");
+var listOptions = (path2) => ({
+  fields: ROW_FIELDS,
+  sort: _enum(SORT_KEYS[path2]).optional(),
+  order: _enum(["asc", "desc"]).optional().describe("Requires sort, defaults to asc")
+});
 var LIMIT = number2().int().min(1).max(100).default(20);
 var OFFSET = number2().int().min(0).default(0);
 var BLABLAID = string2().min(1).describe("BlablaLink share id (base64 openid) or the whole share URL (https://www.blablalink.com/user?openid=...). Optional when the connector is registered via POST /mcp/register");
@@ -26896,7 +26928,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
   const historyPage = {
     limit: LIMIT,
     offset: OFFSET,
-    fields: string2().optional().describe("Comma-separated fields per row, including dotted paths. Keeps page metadata.")
+    fields: ROW_FIELDS
   };
   const nikkeId = number2().int().positive().optional().describe("Numeric character ID");
   server.registerTool("list_snapshots", {
@@ -26964,6 +26996,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
         voiceLang,
         ...FILTERS,
         family: FAMILY,
+        ...listOptions("/api/nikkes"),
         limit: LIMIT,
         offset: OFFSET,
         lang: LANG
@@ -26984,10 +27017,12 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
         corporation: a.corporation,
         weapon: a.weapon,
         rarity: a.rarity,
+        sort: a.sort,
+        order: a.order,
         limit: a.limit,
         offset: a.offset,
         lang: a.lang,
-        fields: "id,resourceId,name,rarity,class,burst,corporation,element,weapon"
+        fields: a.fields?.trim() || "id,resourceId,name,rarity,class,burst,corporation,element,weapon"
       })}`
     )
   );
@@ -27044,6 +27079,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
         category: _enum(SCENE_CATEGORIES).optional(),
         nikke: string2().optional().describe("Affection and favorite-item scenes of this character (name or id)"),
         family: FAMILY,
+        ...listOptions("/api/scenes"),
         limit: LIMIT,
         offset: OFFSET
       }),
@@ -27052,7 +27088,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     async (a) => call(
       api,
       "search_scenes",
-      `/api/scenes${qs({ q: a.q, maxChapter: a.maxChapter, category: a.category, nikke: a.nikke, family: a.family ? 1 : void 0, limit: a.limit, offset: a.offset })}`
+      `/api/scenes${qs({ q: a.q, maxChapter: a.maxChapter, category: a.category, nikke: a.nikke, family: a.family ? 1 : void 0, sort: a.sort, order: a.order, fields: a.fields, limit: a.limit, offset: a.offset })}`
     )
   );
   server.registerTool(
@@ -27085,6 +27121,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
       description: "Story events with title and episode count (get_event lists the scenes). q matches the event id or title, ignoring punctuation.",
       inputSchema: object({
         q: string2().optional(),
+        ...listOptions("/api/events"),
         limit: LIMIT,
         offset: OFFSET
       }),
@@ -27093,7 +27130,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     async (a) => call(
       api,
       "list_events",
-      `/api/events${qs({ q: a.q, limit: a.limit, offset: a.offset, fields: "id,title,episodes,totalLines,source,libraryCategory" })}`
+      `/api/events${qs({ q: a.q, sort: a.sort, order: a.order, limit: a.limit, offset: a.offset, fields: a.fields?.trim() || "id,title,episodes,totalLines,source,libraryCategory" })}`
     )
   );
   server.registerTool(
@@ -27115,6 +27152,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
         q: string2().optional(),
         rare: _enum(["SSR", "SR", "R"]).optional(),
         nikke: string2().optional().describe("Owner: character name (partial, any language), id or nameCode"),
+        ...listOptions("/api/favorites"),
         limit: LIMIT,
         offset: OFFSET,
         lang: LANG
@@ -27124,7 +27162,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     async (a) => call(
       api,
       "search_favorites",
-      `/api/favorites${qs({ q: a.q, rare: a.rare, nikke: a.nikke, limit: a.limit, offset: a.offset, lang: a.lang })}`
+      `/api/favorites${qs({ q: a.q, rare: a.rare, nikke: a.nikke, sort: a.sort, order: a.order, fields: a.fields, limit: a.limit, offset: a.offset, lang: a.lang })}`
     )
   );
   server.registerTool(
@@ -27157,6 +27195,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
       title: "Get data changes",
       description: "List new characters, new scenes and added dialogue counts since the previous data release with pagination. Use limit and offset to page through the change log.",
       inputSchema: object({
+        fields: ROW_FIELDS,
         limit: LIMIT,
         offset: OFFSET
       }),
@@ -27166,7 +27205,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
       return call(
         api,
         "get_data_changes",
-        `/api/changes${qs({ limit: a.limit, offset: a.offset })}`
+        `/api/changes${qs({ fields: a.fields, limit: a.limit, offset: a.offset })}`
       );
     }
   );
@@ -27209,6 +27248,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
         maxChapter: MAX_CHAPTER,
         family: FAMILY,
         category: _enum(SCENE_CATEGORIES).optional(),
+        fields: ROW_FIELDS,
         limit: LIMIT,
         offset: OFFSET
       }),
@@ -27230,6 +27270,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
           maxChapter: a.maxChapter,
           family: a.family && !a.exactSpeaker ? 1 : void 0,
           category: a.category,
+          fields: a.fields,
           limit: a.limit,
           offset: a.offset
         })}`,
@@ -27250,6 +27291,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
         nameOrId: string2().min(1).describe("Character name (any language) or id"),
         includeEvents: boolean2().optional().describe("Set false to omit event totals repeated on every page"),
         category: _enum(SCENE_CATEGORIES).optional(),
+        fields: ROW_FIELDS,
         limit: LIMIT,
         offset: OFFSET
       }),
@@ -27258,7 +27300,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     async (a) => call(
       api,
       "nikke_appearances",
-      `/api/nikkes/${enc(a.nameOrId)}/appearances${qs({ maxChapter: a.maxChapter, category: a.category, limit: a.limit, offset: a.offset })}`,
+      `/api/nikkes/${enc(a.nameOrId)}/appearances${qs({ maxChapter: a.maxChapter, category: a.category, fields: a.fields, limit: a.limit, offset: a.offset })}`,
       a.includeEvents === false ? ({ events, ...page }) => page : void 0
     )
   );
@@ -28798,6 +28840,14 @@ function buildOpenapi(pkgVersion) {
     for (const [status, description] of Object.entries(extraResponses[p] ?? {})) responses[status] ??= { description };
     if (parameters.some((q) => q.name === "limit")) responses["400"] ??= { description: "\uC798\uBABB\uB41C page\xB7limit\xB7offset" };
   }
+  for (const [path2, keys] of Object.entries(SORT_KEYS)) {
+    const op = openapi.paths[path2].get;
+    op.parameters.push(
+      { name: "sort", in: "query", schema: { type: "string", enum: keys }, description: "\uD544\uD130 \uD6C4 \uD398\uC774\uC9C0\uB97C \uB098\uB204\uAE30 \uC804\uC5D0 \uC815\uB82C" },
+      { name: "order", in: "query", schema: { type: "string", enum: ["asc", "desc"] }, description: "sort \uC9C0\uC815 \uC2DC \uAE30\uBCF8 asc. \uB204\uB77D\uAC12\uC740 \uD56D\uC0C1 \uB9C8\uC9C0\uB9C9" }
+    );
+    op.responses["400"].description += " \uB610\uB294 \uC798\uBABB\uB41C sort\xB7order (INVALID_SORT\xB7INVALID_ORDER)";
+  }
   const fieldsParam = {
     name: "fields",
     in: "query",
@@ -28805,6 +28855,9 @@ function buildOpenapi(pkgVersion) {
     description: "\uC751\uB2F5 \uD544\uB4DC \uC120\uD0DD \u2014 \uCF64\uB9C8 \uAD6C\uBD84, \uC810(.)\uC73C\uB85C \uC911\uCCA9. \uBAA9\uB85D\uC740 \uAC01 \uD56D\uBAA9\uC5D0 \uC801\uC6A9"
   };
   for (const p of [
+    "/api/changes",
+    "/api/lines",
+    "/api/nikkes/{id}/appearances",
     "/api/snapshots",
     "/api/snapshots/{id}",
     "/api/patches",
@@ -28928,11 +28981,26 @@ function resolvePaging(qs2, total) {
   if (!Number.isSafeInteger(off)) return { error: "invalid page" };
   return { off, lim, page: page ?? 0 };
 }
-function pageQuery(c, total) {
+function pageQuery(c, defaultSize) {
   return resolvePaging(
     { page: c.req.query("page"), limit: c.req.query("limit"), offset: c.req.query("offset") },
-    total
+    defaultSize
   );
+}
+function listPage(c, path2, rows) {
+  const { sort, order: order2 } = c.req.query();
+  const keys = SORT_KEYS[path2];
+  if (sort !== void 0 && !keys.includes(sort)) return { error: "invalid sort", code: "INVALID_SORT" };
+  if (order2 !== void 0 && (!sort || order2 !== "asc" && order2 !== "desc"))
+    return { error: "invalid order", code: "INVALID_ORDER" };
+  const count = rows.length;
+  const pg = pageQuery(c, count);
+  if ("error" in pg) return { error: pg.error };
+  const list = sort ? ordered(rows, sort, order2 === "desc") : rows;
+  return {
+    meta: { count, offset: pg.off, ...pg.page ? { page: pg.page, totalPages: Math.ceil(count / pg.lim) } : {} },
+    rows: list.slice(pg.off, pg.off + pg.lim)
+  };
 }
 function makeNikkeMatchers(charRef) {
   const matchesNikkeId = (query, ch2) => {
@@ -29701,16 +29769,13 @@ async function createApp(storage, options = {}) {
     if (corporation) list = list.filter((x) => n(x.corporation) === n(corporation));
     if (weapon) list = list.filter((x) => n(x.weapon.type ?? void 0) === n(weapon));
     if (rarity) list = list.filter((x) => n(x.rarity) === n(rarity));
-    const total = list.length;
-    const pg = pageQuery(c, total);
-    if ("error" in pg) return c.json({ error: pg.error }, 400);
+    const pg = listPage(c, "/api/nikkes", list);
+    if ("error" in pg) return c.json(pg, 400);
     const fields = fieldsOf(c);
     const bgm = wantsBurstGif(fields) ? await getBurstGifManifest().catch(() => null) : null;
-    const rows = list.slice(pg.off, pg.off + pg.lim);
+    const rows = pg.rows;
     return c.json({
-      count: total,
-      offset: pg.off,
-      ...pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {},
+      ...pg.meta,
       characters: pickFields(bgm ? rows.map((x) => withBurstGifs(x, bgm, x.resourceId)) : rows, fields)
     });
   });
@@ -29791,14 +29856,11 @@ async function createApp(storage, options = {}) {
         list = list.filter((s) => [s.groupId, s.name, s.collection, s.libraryCategory].some((v) => hit(v ?? "")));
       }
     }
-    const total = list.length;
-    const pg = pageQuery(c, total);
-    if ("error" in pg) return c.json({ error: pg.error }, 400);
+    const pg = listPage(c, "/api/scenes", list);
+    if ("error" in pg) return c.json(pg, 400);
     return c.json({
-      count: total,
-      offset: pg.off,
-      ...pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {},
-      scenes: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c))
+      ...pg.meta,
+      scenes: pickFields(pg.rows, fieldsOf(c))
     });
   });
   const eventGroups = memo3(async () => {
@@ -29825,14 +29887,11 @@ async function createApp(storage, options = {}) {
       const hit = partial2(q, searchNorm);
       list = list.filter((e) => hit(e.id) || hit(e.title));
     }
-    const total = list.length;
-    const pg = pageQuery(c, total);
-    if ("error" in pg) return c.json({ error: pg.error }, 400);
+    const pg = listPage(c, "/api/events", list);
+    if ("error" in pg) return c.json(pg, 400);
     return c.json({
-      count: total,
-      offset: pg.off,
-      ...pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {},
-      events: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c))
+      ...pg.meta,
+      events: pickFields(pg.rows, fieldsOf(c))
     });
   });
   app.get("/api/events/:id", async (c) => {
@@ -30037,10 +30096,9 @@ async function createApp(storage, options = {}) {
   const snapshotIndex = memo3(() => storage.readJson("snapshots/index.json"));
   const readSnapshot = async (id) => unpackSnapshot(await storage.readJson(`snapshots/${id}.json`));
   function paged(c, key2, rows, meta3 = {}, fields) {
-    const pg = pageQuery(c, rows.length);
+    const pg = pageQuery(c, 50);
     if ("error" in pg) return c.json({ error: pg.error }, 400);
-    const limit = c.req.query("limit") || pg.page ? pg.lim : 50;
-    return c.json({ ...meta3, count: rows.length, offset: pg.off, [key2]: pickFields(rows.slice(pg.off, pg.off + limit), fields) });
+    return c.json({ ...meta3, count: rows.length, offset: pg.off, [key2]: pickFields(rows.slice(pg.off, pg.off + pg.lim), fields) });
   }
   app.get("/api/snapshots", async (c) => {
     const index = await snapshotIndex().catch(() => null);
@@ -30084,11 +30142,7 @@ async function createApp(storage, options = {}) {
     const data = await storage.readJson("changes.json").catch(() => null);
     if (!data || data.to !== characterData.syncedAt)
       return c.json({ error: "changes unavailable for this data release" }, 503);
-    const count = data.changes.length;
-    const pg = pageQuery(c, count);
-    if ("error" in pg) return c.json({ error: pg.error }, 400);
-    const limit = c.req.query("limit") || pg.page ? pg.lim : 50;
-    return c.json({ from: data.from, to: data.to, count, offset: pg.off, changes: data.changes.slice(pg.off, pg.off + limit) });
+    return paged(c, "changes", data.changes, { from: data.from, to: data.to }, fieldsOf(c));
   });
   app.get("/api/character-voice", async (c) => {
     const { speaker, maxChapter, withSpeaker } = c.req.query();
@@ -30160,12 +30214,9 @@ async function createApp(storage, options = {}) {
     const punctuation = q && !nq ? q.trim().replaceAll("\u2026", "...") : "";
     const ns = speaker ? norm(speaker) : "";
     if (!nq && !ns || q && !q.trim() || speaker && !ns) return c.json({ error: "q or speaker required" }, 400);
-    const page = c.req.query("page"), limit = c.req.query("limit"), offset = c.req.query("offset");
-    for (const [k, v] of Object.entries({ page, limit, offset })) {
-      if (v !== void 0 && v !== "" && (!Number.isInteger(Number(v)) || Number(v) < (k === "offset" ? 0 : 1))) {
-        return c.json({ error: `invalid ${k}` }, 400);
-      }
-    }
+    const pg = pageQuery(c, 50);
+    if ("error" in pg) return c.json({ error: pg.error }, 400);
+    const { off, lim } = pg;
     const fam = speaker && !exactSpeaker && truthy(c.req.query("family")) ? families.byName(speaker) : void 0;
     const speakers = fam ? new Set(families.names(fam).map(norm)) : void 0;
     const [idx, evOf, scripts] = await Promise.all([
@@ -30173,11 +30224,8 @@ async function createApp(storage, options = {}) {
       eventOfScene(),
       getScripts(maxChapter !== void 0 && !category ? "main" : category)
     ]);
-    const pg0 = { page: page ? Number(page) : void 0, limit: limit ? Number(limit) : void 0, offset: offset ? Number(offset) : void 0 };
     const hits = [];
     let count = 0;
-    const lim = pg0.limit ? Math.min(pg0.limit, 500) : 50;
-    const off = pg0.page ? (pg0.page - 1) * lim : pg0.offset ?? 0;
     const matchesSpeaker = (name) => (!speaker || (speakers ? speakers.has(name) : exactSpeaker ? name === ns : name.includes(ns))) && (!withSpeaker || name !== withSpeaker);
     for (const [g, sc] of scripts) {
       if (!withinChapter(idx.get(g), maxChapter)) continue;
@@ -30210,12 +30258,10 @@ async function createApp(storage, options = {}) {
         for (let i = 0; i < sc.l.length; i++) record2(i);
       }
     }
-    const pg = pageQuery(c, count);
-    if ("error" in pg) return c.json({ error: pg.error }, 400);
     return c.json({
       count,
-      offset: pg.off,
-      lines: hits.map((h) => ({ ...h, scene: sceneLabel(idx.get(h.groupId), evOf.get(h.groupId)) }))
+      offset: off,
+      lines: pickFields(hits.map((h) => ({ ...h, scene: sceneLabel(idx.get(h.groupId), evOf.get(h.groupId)) })), fieldsOf(c))
     });
   });
   app.get("/api/nikkes/:id/spine", async (c) => {
@@ -30334,7 +30380,7 @@ async function createApp(storage, options = {}) {
       count: rows.length,
       offset: pg.off,
       events: [...events.values()].sort((a, b) => b.lines - a.lines),
-      scenes: rows.slice(pg.off, pg.off + pg.lim).map((r) => ({ ...r, ...sceneLabel(idx.get(r.groupId), evOf.get(r.groupId)) }))
+      scenes: pickFields(rows.slice(pg.off, pg.off + pg.lim).map((r) => ({ ...r, ...sceneLabel(idx.get(r.groupId), evOf.get(r.groupId)) })), fieldsOf(c))
     });
   });
   const mainChapters = async () => {
@@ -30501,14 +30547,11 @@ async function createApp(storage, options = {}) {
       const names = await stageNames();
       list = nq ? list.filter((s) => names.get(s).includes(nq)) : [];
     }
-    const total = list.length;
-    const pg = pageQuery(c, total);
-    if ("error" in pg) return c.json({ error: pg.error }, 400);
+    const pg = listPage(c, "/api/stages", list);
+    if ("error" in pg) return c.json(pg, 400);
     return c.json({
-      count: total,
-      offset: pg.off,
-      ...pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {},
-      stages: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c))
+      ...pg.meta,
+      stages: pickFields(pg.rows, fieldsOf(c))
     });
   });
   app.get("/api/stages/:id", async (c) => {
@@ -30627,15 +30670,12 @@ async function createApp(storage, options = {}) {
       });
     }
     if (q) list = matchName(list, q);
-    const total = list.length;
-    const pg = pageQuery(c, total);
-    if ("error" in pg) return c.json({ error: pg.error }, 400);
+    const pg = listPage(c, "/api/costumes", list);
+    if ("error" in pg) return c.json(pg, 400);
     const fields = fieldsOf(c);
     return c.json({
-      count: total,
-      offset: pg.off,
-      ...pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {},
-      costumes: pickFields(await withCostumeGifs(list.slice(pg.off, pg.off + pg.lim), fields), fields)
+      ...pg.meta,
+      costumes: pickFields(await withCostumeGifs(pg.rows, fields), fields)
     });
   });
   const costumeWithVoices = async (tid, row) => {
@@ -30739,14 +30779,11 @@ async function createApp(storage, options = {}) {
       list = list.filter((x) => x.rank === r);
     }
     if (q) list = matchName(list, q);
-    const total = list.length;
-    const pg = pageQuery(c, total);
-    if ("error" in pg) return c.json({ error: pg.error }, 400);
+    const pg = listPage(c, "/api/equips/options", list);
+    if ("error" in pg) return c.json(pg, 400);
     return c.json({
-      count: total,
-      offset: pg.off,
-      ...pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {},
-      options: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c))
+      ...pg.meta,
+      options: pickFields(pg.rows, fieldsOf(c))
     });
   });
   app.get("/api/equips/options/:id", async (c) => {
@@ -30765,14 +30802,11 @@ async function createApp(storage, options = {}) {
     if (rare) list = list.filter((x) => norm(x.rare ?? "") === norm(rare));
     if (slot) list = list.filter((x) => norm(x.slot ?? "") === norm(slot));
     if (q) list = matchName(list, q);
-    const total = list.length;
-    const pg = pageQuery(c, total);
-    if ("error" in pg) return c.json({ error: pg.error }, 400);
+    const pg = listPage(c, "/api/equips", list);
+    if ("error" in pg) return c.json(pg, 400);
     return c.json({
-      count: total,
-      offset: pg.off,
-      ...pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {},
-      equips: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c))
+      ...pg.meta,
+      equips: pickFields(pg.rows, fieldsOf(c))
     });
   });
   app.get("/api/equips/:id", async (c) => {
@@ -30805,14 +30839,11 @@ async function createApp(storage, options = {}) {
     }
     if (orphans === "true") list = list.filter((x) => x.character === null);
     if (q) list = list.filter((x) => x.character && matchesAny(Object.values(x.character.name), q));
-    const total = list.length;
-    const pg = pageQuery(c, total);
-    if ("error" in pg) return c.json({ error: pg.error }, 400);
+    const pg = listPage(c, "/api/avatars", list);
+    if ("error" in pg) return c.json(pg, 400);
     return c.json({
-      count: total,
-      offset: pg.off,
-      ...pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {},
-      avatars: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c))
+      ...pg.meta,
+      avatars: pickFields(pg.rows, fieldsOf(c))
     });
   });
   app.get("/api/avatars/:iconId", async (c) => {
@@ -30834,14 +30865,11 @@ async function createApp(storage, options = {}) {
       );
     }
     if (q) list = matchName(list, q);
-    const total = list.length;
-    const pg = pageQuery(c, total);
-    if ("error" in pg) return c.json({ error: pg.error }, 400);
+    const pg = listPage(c, "/api/favorites", list);
+    if ("error" in pg) return c.json(pg, 400);
     return c.json({
-      count: total,
-      offset: pg.off,
-      ...pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {},
-      favorites: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c))
+      ...pg.meta,
+      favorites: pickFields(pg.rows, fieldsOf(c))
     });
   });
   app.get("/api/favorites/:id", async (c) => {
@@ -30861,14 +30889,11 @@ async function createApp(storage, options = {}) {
     const { q } = c.req.query();
     let list = await getCubes();
     if (q) list = matchName(list, q);
-    const total = list.length;
-    const pg = pageQuery(c, total);
-    if ("error" in pg) return c.json({ error: pg.error }, 400);
+    const pg = listPage(c, "/api/cubes", list);
+    if ("error" in pg) return c.json(pg, 400);
     return c.json({
-      count: total,
-      offset: pg.off,
-      ...pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {},
-      cubes: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c))
+      ...pg.meta,
+      cubes: pickFields(pg.rows, fieldsOf(c))
     });
   });
   app.get("/api/cubes/:id", async (c) => {
@@ -30991,14 +31016,11 @@ async function createApp(storage, options = {}) {
     if (!list) return c.json({ error: "archives unavailable \u2014 retry shortly" }, 503);
     const type = c.req.query("type");
     if (type) list = list.filter((a) => a.type && norm(a.type) === norm(type));
-    const total = list.length;
-    const pg = pageQuery(c, total);
-    if ("error" in pg) return c.json({ error: pg.error }, 400);
+    const pg = listPage(c, "/api/archives", list);
+    if ("error" in pg) return c.json(pg, 400);
     return c.json({
-      count: total,
-      offset: pg.off,
-      ...pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {},
-      archives: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c))
+      ...pg.meta,
+      archives: pickFields(pg.rows, fieldsOf(c))
     });
   });
   app.get("/api/archives/:id", async (c) => {
@@ -31032,15 +31054,12 @@ async function createApp(storage, options = {}) {
       e.lines += s.lines ?? 0;
       collections.set(key2, e);
     }
-    const total = list.length;
-    const pg = pageQuery(c, total);
-    if ("error" in pg) return c.json({ error: pg.error }, 400);
+    const pg = listPage(c, "/api/relics", list);
+    if ("error" in pg) return c.json(pg, 400);
     return c.json({
-      count: total,
-      offset: pg.off,
-      ...pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {},
+      ...pg.meta,
       collections: [...collections.values()],
-      relics: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c))
+      relics: pickFields(pg.rows, fieldsOf(c))
     });
   });
   app.get("/api/user", userProfile);
@@ -31512,7 +31531,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "65cf392b03d9";
+var BUILD_ID = false ? void 0 : "aa761b72d236";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;
@@ -31833,6 +31852,7 @@ var ALLOWED_PARAMS = /* @__PURE__ */ new Set([
   "done",
   "required",
   "sort",
+  "order",
   "type",
   "all",
   "blablaid",

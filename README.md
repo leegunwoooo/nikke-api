@@ -142,6 +142,8 @@ GET /api/effects?functionId=201010101
 
 ### 과거 캐릭터 데이터
 
+니케·스테이지 등 12개 목록은 `sort`와 `order`로 정렬한 뒤 페이지와 필드를 선택합니다. 예를 들어 `GET /api/stages?sort=battlePower&order=desc&limit=10&fields=id,battlePower`는 권장 전투력이 높은 스테이지 10개의 ID와 전투력만 반환합니다. [정렬 키와 공통 규칙](API.md#목록-정렬)을 참고하세요.
+
 이력·성우 검색·모집 목록에서 `fields`로 필요한 항목만 선택할 수 있습니다. 예를 들어 `GET /api/recruitments?fields=nikkeId,name,start`로 모집 캐릭터와 시작일을 조회합니다.
 
 `GET /api/snapshots`에서 수집본을 고른 뒤 두 시점의 캐릭터와 스탯·스킬·성우 표기를 비교할 수 있습니다.

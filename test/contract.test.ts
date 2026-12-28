@@ -159,3 +159,43 @@ test("Postman requests use routes and query parameters the spec documents", () =
   }
   assert.deepEqual(operations.map(o => o.url).filter(url => !used.has(url)), []);
 });
+
+test("every sortable list supports the documented page and projection contract", async () => {
+  const lists = operations.filter(({ op }) => query(op).includes("order"));
+  assert.equal(lists.length, 12);
+  for (const { url, op } of lists) {
+    for (const name of ["sort", "order", "page", "limit", "offset", "fields"])
+      assert.ok(query(op).includes(name), url + " " + name);
+    const key = op.parameters.find((p: any) => p.name === "sort").schema.enum[0];
+    const result = await app.request(url + "?sort=" + key + "&order=desc&fields=" + key + "&limit=1&page=1");
+    assert.equal(result.status, 200, url);
+    const data: any = await result.json();
+    assert.equal(data.page, 1, url);
+    assert.equal(data.totalPages, data.count, url);
+    for (const bad of ["sort=unknown", "order=desc", "sort=" + key + "&order=bad"]) {
+      const response = await app.request(url + "?" + bad);
+      assert.equal(response.status, 400, url + bad);
+      assert.equal((await response.json() as any).code, bad === "sort=unknown" ? "INVALID_SORT" : "INVALID_ORDER");
+    }
+  }
+});
+
+test("sort precedes paging and projection without reordering cached lists", async () => {
+  const read = async (path: string) => (await (await app.request(path)).json()) as any;
+  const path = "/api/nikkes?fields=id,resourceId";
+  const initial = await read(path);
+  const sorted = [...initial.characters].sort((a, b) => b.id - a.id);
+  const page = await read("/api/nikkes?fields=resourceId&sort=id&order=desc&limit=1&page=2&offset=0");
+  assert.deepEqual(page.characters, [{ resourceId: sorted[1].resourceId }]);
+  assert.equal(page.offset, 1);
+  assert.deepEqual(await read(path), initial);
+  assert.deepEqual((await read("/api/changes?fields=kind")).changes, [{ kind: "character" }, { kind: "scene" }]);
+  assert.deepEqual((await read("/api/lines?q=우산&fields=groupId")).lines, [{ groupId: "event_firstaffection_01" }]);
+});
+
+test("numeric sorting is stable and keeps missing values last", async () => {
+  const { ordered } = await import("../src/list-query.js");
+  const rows = [{}, { id: 10 }, { id: 2, tag: "first" }, { id: 2, tag: "second" }];
+  assert.deepEqual(ordered(rows, "id", false), [rows[2], rows[3], rows[1], rows[0]]);
+  assert.deepEqual(ordered(rows, "id", true), [rows[1], rows[2], rows[3], rows[0]]);
+});

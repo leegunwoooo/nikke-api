@@ -1879,12 +1879,37 @@ Content-Type: application/json
 - `/api/nikkes`·`/api/scenes`·`/api/lines`는 `family=1`일 때 이 묶음으로 검색합니다. 기본 동작은 그대로입니다.
 - `레드 후드`처럼 이름이 비슷해도 별개 캐릭터는 묶지 않습니다. 다만 대본에는 화자 이름만 있어서, 이름이 같은 두 `사쿠라`의 등장 씬과 대사 검색은 구분되지 않습니다.
 
+## 목록 정렬
+
+아래 목록은 필터 → 정렬 → 페이지 선택 → 필드 선택 순서로 처리합니다. `sort`를 생략하면 원래 순서를 유지합니다. `order`는 `sort`와 함께 사용하며 기본은 `asc`, 내림차순은 `desc`입니다. 숫자는 수치순, 문자열은 코드 단위 순이며 등급도 문자열로 비교합니다. 같은 값은 원래 순서를 유지하고 누락값은 양방향 모두 마지막에 둡니다.
+
+| 경로 | sort |
+|---|---|
+| `/api/nikkes` | id, resourceId, rarity, class, corporation |
+| `/api/scenes` | groupId, category, chapter, lines |
+| `/api/events` | id, title, episodes, totalLines |
+| `/api/stages` | id, chapter, mode, battlePower |
+| `/api/costumes` | id, grade, costumeIndex |
+| `/api/equips/options` | id, groupId, rank |
+| `/api/equips` | id, rare, slot, class |
+| `/api/avatars` | iconId, resourceId, costumeIndex |
+| `/api/favorites` | id, rare |
+| `/api/cubes` | id |
+| `/api/archives` | id, eventId, startDate, endDate |
+| `/api/relics` | groupId, collection, lines |
+
+`GET /api/stages?sort=battlePower&order=desc&page=2&limit=10&fields=id`는 전투력 순위 11~20번째의 ID를 반환합니다. 위 12개 목록은 `page`와 `limit` 생략 시 전체가 기본입니다. `page`는 1부터 시작하고 `offset`보다 우선합니다. `page`만 지정하면 50개씩, `limit`은 최대 500개입니다. 지원하지 않는 정렬 키는 HTTP 400과 `code=INVALID_SORT`, 잘못된 방향 또는 단독 `order`는 HTTP 400과 `code=INVALID_ORDER`를 반환합니다. 스테이지 클리어 조합은 기존 `sort=low|high`를 사용합니다.
+
 ## 공통: 필드 선택 `?fields=`
 
 다음 엔드포인트는 `?fields=`로 응답 객체를 필요한 필드만 남길 수 있습니다. 콤마로 구분하며, 점(`.`)으로 중첩 필드를 지정합니다. 배열은 순번으로 지정하며(`costumes.0.id`), 배열 전체와 그 안의 경로를 함께 쓰면 배열 전체가 옵니다. 목록 응답은 각 항목에 적용되고 `count` 등 래퍼 필드는 유지됩니다.
 
 | 엔드포인트 | 적용 대상 |
 |-----------|----------|
+| `/api/lines` | `lines[]` 각 항목 |
+| `/api/changes` | `changes[]` 각 항목 |
+| `/api/nikkes/:id/appearances` | `scenes[]` 각 항목. 이벤트 집계는 유지 |
+| `/api/archives` · `/api/archives/:id` | `archives[]` 각 항목 또는 상세 객체 |
 | `/api/snapshots` | `snapshots[]` 각 항목 |
 | `/api/snapshots/:id` | `characters[]` 각 항목 |
 | `/api/patches` | `changes[]` 각 항목 |

@@ -1,3 +1,4 @@
+import { ordered, SORT_KEYS } from "./list-query.js";
 import { bounded, recentJson } from "./read-cache.js";
 import { libraryRoutes, readLibrary } from "./library.js";
 import { campaignRoutes } from "./campaign.js";
@@ -89,12 +90,30 @@ export function resolvePaging(
   return { off, lim, page: page ?? 0 };
 }
 
-function pageQuery(c: Context, total: number) {
+function pageQuery(c: Context, defaultSize: number) {
   return resolvePaging(
     { page: c.req.query("page"), limit: c.req.query("limit"), offset: c.req.query("offset") },
-    total,
+    defaultSize,
   );
 }
+
+// Filter first, then order the full result before slicing and projecting fields.
+function listPage<T extends object>(c: Context, path: keyof typeof SORT_KEYS, rows: T[]) {
+  const { sort, order } = c.req.query();
+  const keys: readonly string[] = SORT_KEYS[path];
+  if (sort !== undefined && !keys.includes(sort)) return { error: "invalid sort", code: "INVALID_SORT" } as const;
+  if (order !== undefined && (!sort || (order !== "asc" && order !== "desc")))
+    return { error: "invalid order", code: "INVALID_ORDER" } as const;
+  const count = rows.length;
+  const pg = pageQuery(c, count);
+  if ("error" in pg) return { error: pg.error };
+  const list = sort ? ordered(rows, sort, order === "desc") : rows;
+  return {
+    meta: { count, offset: pg.off, ...(pg.page ? { page: pg.page, totalPages: Math.ceil(count / pg.lim) } : {}) },
+    rows: list.slice(pg.off, pg.off + pg.lim),
+  };
+}
+
 // the right comparison — exported for tests
 export function makeNikkeMatchers(charRef: (nameCode?: number | null) => any) {
   // digits only: name_code / character id / resourceId — never names
@@ -1076,16 +1095,13 @@ app.get("/api/nikkes", async (c) => {
   if (corporation) list = list.filter((x) => n(x.corporation) === n(corporation));
   if (weapon) list = list.filter((x) => n(x.weapon.type ?? undefined) === n(weapon));
   if (rarity) list = list.filter((x) => n(x.rarity) === n(rarity));
-  const total = list.length;
-  const pg = pageQuery(c, total);
-  if ("error" in pg) return c.json({ error: pg.error }, 400);
+  const pg = listPage(c, "/api/nikkes", list);
+  if ("error" in pg) return c.json(pg, 400);
   const fields = fieldsOf(c);
   const bgm = wantsBurstGif(fields) ? await getBurstGifManifest().catch(() => null) : null;
-  const rows = list.slice(pg.off, pg.off + pg.lim);
+  const rows = pg.rows;
   return c.json({
-    count: total,
-    offset: pg.off,
-    ...(pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {}),
+    ...pg.meta,
     characters: pickFields(bgm ? rows.map((x) => withBurstGifs(x, bgm, x.resourceId)) : rows, fields),
   });
 });
@@ -1171,14 +1187,11 @@ app.get("/api/scenes", async (c) => {
       list = list.filter(s => [s.groupId, s.name, s.collection, s.libraryCategory].some(v => hit(v ?? "")));
     }
   }
-  const total = list.length;
-  const pg = pageQuery(c, total);
-  if ("error" in pg) return c.json({ error: pg.error }, 400);
+  const pg = listPage(c, "/api/scenes", list);
+  if ("error" in pg) return c.json(pg, 400);
   return c.json({
-    count: total,
-    offset: pg.off,
-    ...(pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {}),
-    scenes: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c)),
+    ...pg.meta,
+    scenes: pickFields(pg.rows, fieldsOf(c)),
   });
 });
 
@@ -1212,14 +1225,11 @@ app.get("/api/events", async (c) => {
     const hit = partial(q, searchNorm);
     list = list.filter((e) => hit(e.id) || hit(e.title));
   }
-  const total = list.length;
-  const pg = pageQuery(c, total);
-  if ("error" in pg) return c.json({ error: pg.error }, 400);
+  const pg = listPage(c, "/api/events", list);
+  if ("error" in pg) return c.json(pg, 400);
   return c.json({
-    count: total,
-    offset: pg.off,
-    ...(pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {}),
-    events: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c)),
+    ...pg.meta,
+    events: pickFields(pg.rows, fieldsOf(c)),
   });
 });
 
@@ -1484,10 +1494,9 @@ const snapshotIndex = memo(() => storage.readJson<SnapshotIndex>("snapshots/inde
 const readSnapshot = async (id: string) => unpackSnapshot(await storage.readJson(`snapshots/${id}.json`));
 
 function paged(c: Context, key: string, rows: unknown[], meta: object = {}, fields?: string[]) {
-  const pg = pageQuery(c, rows.length);
+  const pg = pageQuery(c, 50);
   if ("error" in pg) return c.json({ error: pg.error }, 400);
-  const limit = c.req.query("limit") || pg.page ? pg.lim : 50;
-  return c.json({ ...meta, count: rows.length, offset: pg.off, [key]: pickFields(rows.slice(pg.off, pg.off + limit), fields) });
+  return c.json({ ...meta, count: rows.length, offset: pg.off, [key]: pickFields(rows.slice(pg.off, pg.off + pg.lim), fields) });
 }
 
 app.get("/api/snapshots", async c => {
@@ -1536,11 +1545,7 @@ app.get("/api/changes", async (c) => {
   const data = await storage.readJson<{ from: string; to: string; changes: unknown[] }>("changes.json").catch(() => null);
   if (!data || data.to !== characterData.syncedAt)
     return c.json({ error: "changes unavailable for this data release" }, 503);
-  const count = data.changes.length;
-  const pg = pageQuery(c, count);
-  if ("error" in pg) return c.json({ error: pg.error }, 400);
-  const limit = c.req.query("limit") || pg.page ? pg.lim : 50;
-  return c.json({ from: data.from, to: data.to, count, offset: pg.off, changes: data.changes.slice(pg.off, pg.off + limit) });
+  return paged(c, "changes", data.changes, { from: data.from, to: data.to }, fieldsOf(c));
 });
 
 app.get("/api/character-voice", async (c) => {
@@ -1618,12 +1623,10 @@ app.get("/api/lines", async (c) => {
   const punctuation = q && !nq ? q.trim().replaceAll("…", "...") : "";
   const ns = speaker ? norm(speaker) : "";
   if ((!nq && !ns) || (q && !q.trim()) || (speaker && !ns)) return c.json({ error: "q or speaker required" }, 400);
-  const page = c.req.query("page"), limit = c.req.query("limit"), offset = c.req.query("offset");
-  for (const [k, v] of Object.entries({ page, limit, offset })) {
-    if (v !== undefined && v !== "" && (!Number.isInteger(Number(v)) || Number(v) < (k === "offset" ? 0 : 1))) {
-      return c.json({ error: `invalid ${k}` }, 400);
-    }
-  }
+  // With no explicit size, line search always returns 50 rows.
+  const pg = pageQuery(c, 50);
+  if ("error" in pg) return c.json({ error: pg.error }, 400);
+  const { off, lim } = pg;
   const fam = speaker && !exactSpeaker && truthy(c.req.query("family")) ? families.byName(speaker) : undefined;
   const speakers = fam ? new Set(families.names(fam).map(norm)) : undefined;
   const [idx, evOf, scripts] = await Promise.all([
@@ -1632,14 +1635,9 @@ app.get("/api/lines", async (c) => {
     getScripts(maxChapter !== undefined && !category ? "main" : category),
   ]);
   // count every match but only materialize hits inside the requested page
-  const pg0 = { page: page ? Number(page) : undefined, limit: limit ? Number(limit) : undefined, offset: offset ? Number(offset) : undefined };
   type Row = { line: number; speaker: string; text: string };
   const hits: (Row & { groupId: string; before?: Row[]; after?: Row[] })[] = [];
   let count = 0;
-  // always a page — unlike the other lists, the full result here is the whole
-  // corpus (450k lines, ~78MB) for a query as short as one character
-  const lim = pg0.limit ? Math.min(pg0.limit, 500) : 50;
-  const off = pg0.page ? (pg0.page - 1) * lim : (pg0.offset ?? 0);
   const matchesSpeaker = (name: string) =>
     (!speaker || (speakers ? speakers.has(name) : exactSpeaker ? name === ns : name.includes(ns)))
     && (!withSpeaker || name !== withSpeaker);
@@ -1677,12 +1675,9 @@ app.get("/api/lines", async (c) => {
       for (let i = 0; i < sc.l.length; i++) record(i);
     }
   }
-  const pg = pageQuery(c, count);
-  if ("error" in pg) return c.json({ error: pg.error }, 400);
   return c.json({
-    count,
-    offset: pg.off,
-    lines: hits.map((h) => ({ ...h, scene: sceneLabel(idx.get(h.groupId), evOf.get(h.groupId)) })),
+    count, offset: off,
+    lines: pickFields(hits.map(h => ({ ...h, scene: sceneLabel(idx.get(h.groupId), evOf.get(h.groupId)) })), fieldsOf(c)),
   });
 });
 
@@ -1821,7 +1816,7 @@ app.get("/api/nikkes/:id/appearances", async (c) => {
     count: rows.length,
     offset: pg.off,
     events: [...events.values()].sort((a, b) => b.lines - a.lines),
-    scenes: rows.slice(pg.off, pg.off + pg.lim).map((r) => ({ ...r, ...sceneLabel(idx.get(r.groupId), evOf.get(r.groupId)) })),
+    scenes: pickFields(rows.slice(pg.off, pg.off + pg.lim).map(r => ({ ...r, ...sceneLabel(idx.get(r.groupId), evOf.get(r.groupId)) })), fieldsOf(c)),
   });
 });
 
@@ -2006,14 +2001,11 @@ app.get("/api/stages", async (c) => {
     const names = await stageNames();
     list = nq ? list.filter(s => names.get(s)!.includes(nq)) : [];
   }
-  const total = list.length;
-  const pg = pageQuery(c, total);
-  if ("error" in pg) return c.json({ error: pg.error }, 400);
+  const pg = listPage(c, "/api/stages", list);
+  if ("error" in pg) return c.json(pg, 400);
   return c.json({
-    count: total,
-    offset: pg.off,
-    ...(pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {}),
-    stages: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c)),
+    ...pg.meta,
+    stages: pickFields(pg.rows, fieldsOf(c)),
   });
 });
 
@@ -2158,15 +2150,12 @@ app.get("/api/costumes", async (c) => {
     });
   }
   if (q) list = matchName(list, q);
-  const total = list.length;
-  const pg = pageQuery(c, total);
-  if ("error" in pg) return c.json({ error: pg.error }, 400);
+  const pg = listPage(c, "/api/costumes", list);
+  if ("error" in pg) return c.json(pg, 400);
   const fields = fieldsOf(c);
   return c.json({
-    count: total,
-    offset: pg.off,
-    ...(pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {}),
-    costumes: pickFields(await withCostumeGifs(list.slice(pg.off, pg.off + pg.lim), fields), fields),
+    ...pg.meta,
+    costumes: pickFields(await withCostumeGifs(pg.rows, fields), fields),
   });
 });
 
@@ -2304,14 +2293,11 @@ app.get("/api/equips/options", async (c) => {
     list = list.filter((x) => x.rank === r);
   }
   if (q) list = matchName(list, q);
-  const total = list.length;
-  const pg = pageQuery(c, total);
-  if ("error" in pg) return c.json({ error: pg.error }, 400);
+  const pg = listPage(c, "/api/equips/options", list);
+  if ("error" in pg) return c.json(pg, 400);
   return c.json({
-    count: total,
-    offset: pg.off,
-    ...(pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {}),
-    options: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c)),
+    ...pg.meta,
+    options: pickFields(pg.rows, fieldsOf(c)),
   });
 });
 
@@ -2332,14 +2318,11 @@ app.get("/api/equips", async (c) => {
   if (rare) list = list.filter((x) => norm(x.rare ?? "") === norm(rare));
   if (slot) list = list.filter((x) => norm(x.slot ?? "") === norm(slot));
   if (q) list = matchName(list, q);
-  const total = list.length;
-  const pg = pageQuery(c, total);
-  if ("error" in pg) return c.json({ error: pg.error }, 400);
+  const pg = listPage(c, "/api/equips", list);
+  if ("error" in pg) return c.json(pg, 400);
   return c.json({
-    count: total,
-    offset: pg.off,
-    ...(pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {}),
-    equips: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c)),
+    ...pg.meta,
+    equips: pickFields(pg.rows, fieldsOf(c)),
   });
 });
 
@@ -2377,14 +2360,11 @@ app.get("/api/avatars", async (c) => {
   }
   if (orphans === "true") list = list.filter((x) => x.character === null);
   if (q) list = list.filter((x) => x.character && matchesAny(Object.values(x.character.name), q));
-  const total = list.length;
-  const pg = pageQuery(c, total);
-  if ("error" in pg) return c.json({ error: pg.error }, 400);
+  const pg = listPage(c, "/api/avatars", list);
+  if ("error" in pg) return c.json(pg, 400);
   return c.json({
-    count: total,
-    offset: pg.off,
-    ...(pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {}),
-    avatars: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c)),
+    ...pg.meta,
+    avatars: pickFields(pg.rows, fieldsOf(c)),
   });
 });
 
@@ -2415,14 +2395,11 @@ app.get("/api/favorites", async (c) => {
     );
   }
   if (q) list = matchName(list, q);
-  const total = list.length;
-  const pg = pageQuery(c, total);
-  if ("error" in pg) return c.json({ error: pg.error }, 400);
+  const pg = listPage(c, "/api/favorites", list);
+  if ("error" in pg) return c.json(pg, 400);
   return c.json({
-    count: total,
-    offset: pg.off,
-    ...(pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {}),
-    favorites: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c)),
+    ...pg.meta,
+    favorites: pickFields(pg.rows, fieldsOf(c)),
   });
 });
 
@@ -2444,14 +2421,11 @@ app.get("/api/cubes", async (c) => {
   const { q } = c.req.query();
   let list = await getCubes();
   if (q) list = matchName(list, q);
-  const total = list.length;
-  const pg = pageQuery(c, total);
-  if ("error" in pg) return c.json({ error: pg.error }, 400);
+  const pg = listPage(c, "/api/cubes", list);
+  if ("error" in pg) return c.json(pg, 400);
   return c.json({
-    count: total,
-    offset: pg.off,
-    ...(pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {}),
-    cubes: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c)),
+    ...pg.meta,
+    cubes: pickFields(pg.rows, fieldsOf(c)),
   });
 });
 
@@ -2521,7 +2495,7 @@ type ArchiveSection = {
   eventName: string | null;
   uiPrefab: string | null;
 };
-const archiveCache = new Map<string, Promise<unknown[]>>();
+const archiveCache = new Map<string, Promise<Record<string, unknown>[]>>();
 const emptyIfMissing = (e: unknown) => {
   if (isMissingFile(e)) return [];
   throw e;
@@ -2610,14 +2584,11 @@ app.get("/api/archives", async (c) => {
   if (!list) return c.json({ error: "archives unavailable — retry shortly" }, 503);
   const type = c.req.query("type");
   if (type) list = list.filter((a: any) => a.type && norm(a.type) === norm(type));
-  const total = list.length;
-  const pg = pageQuery(c, total);
-  if ("error" in pg) return c.json({ error: pg.error }, 400);
+  const pg = listPage(c, "/api/archives", list);
+  if ("error" in pg) return c.json(pg, 400);
   return c.json({
-    count: total,
-    offset: pg.off,
-    ...(pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {}),
-    archives: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c)),
+    ...pg.meta,
+    archives: pickFields(pg.rows, fieldsOf(c)),
   });
 });
 
@@ -2657,15 +2628,12 @@ app.get("/api/relics", async (c) => {
     e.lines += s.lines ?? 0;
     collections.set(key, e);
   }
-  const total = list.length;
-  const pg = pageQuery(c, total);
-  if ("error" in pg) return c.json({ error: pg.error }, 400);
+  const pg = listPage(c, "/api/relics", list);
+  if ("error" in pg) return c.json(pg, 400);
   return c.json({
-    count: total,
-    offset: pg.off,
-    ...(pg.page ? { page: pg.page, totalPages: Math.ceil(total / pg.lim) } : {}),
+    ...pg.meta,
     collections: [...collections.values()],
-    relics: pickFields(list.slice(pg.off, pg.off + pg.lim), fieldsOf(c)),
+    relics: pickFields(pg.rows, fieldsOf(c)),
   });
 });
 

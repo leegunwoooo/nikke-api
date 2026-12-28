@@ -406,7 +406,7 @@ const ALLOWED_PARAMS = new Set([
   "q", "page", "limit", "offset", "fields", "lang", "family", "category", "nikke", "speaker",
   "chapter", "after", "mode", "element", "class", "burst", "corporation", "weapon", "rarity",
   "grade", "rare", "groupId", "rank", "slot", "resourceId", "orphans", "collection", "id",
-  "name", "skin", "anim", "done", "required", "sort", "type", "all", "blablaid", "openid",
+  "name", "skin", "anim", "done", "required", "sort", "order", "type", "all", "blablaid", "openid",
   "url", "area", "exact", "names", "path", "around", "radius", "maxChapter", "exactSpeaker", "withSpeaker", "previousSpeaker", "nextSpeaker", "context", "from", "to", "voiceLang", "cv", "year", "kind", "rerun",
 ]);
 

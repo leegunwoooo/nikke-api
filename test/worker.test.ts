@@ -762,3 +762,20 @@ test("concurrent misses in one revalidation window share a stamp check", async t
   assert.ok(responses.every(r => r.status === 200));
   assert.equal(stub.distPaths.filter(file => file === "_stamp.json").length, 1);
 });
+
+test("opposite list orders retain separate edge entries", async () => {
+  const stub = stubFetch();
+  try {
+    edge.clear();
+    const { env } = envOf();
+    const first = async (order: string) => {
+      const res = await send(env, "/api/nikkes?sort=id&limit=1&fields=id&order=" + order);
+      return (await res.json() as any).characters[0].id;
+    };
+    const low = await first("asc");
+    assert.ok(await first("desc") > low);
+    assert.equal(await first("asc"), low);
+  } finally {
+    stub.restore();
+  }
+});

@@ -964,3 +964,19 @@ test("appearance offsets count scenes even when event totals are larger", () => 
   assert.equal(oversized.isError, true);
   assert.match(oversized.text, /includeEvents=false/);
 });
+
+test("MCP list tools forward sort, order and fields", async () => {
+  for (const [name, key, field] of [
+    ["search_nikkes", "characters", "id"], ["list_events", "events", "totalLines"],
+    ["search_scenes", "scenes", "groupId"], ["search_favorites", "favorites", "id"],
+  ]) {
+    const rows = (await tool(name, { fields: field, sort: field, order: "desc" })).json[key];
+    assert.ok(rows.length, name);
+    rows.forEach((row: any, i: number) => {
+      assert.deepEqual(Object.keys(row), [field]);
+      if (i) assert.ok(rows[i - 1][field] >= row[field], name);
+    });
+  }
+  const changes = (await tool("get_data_changes", { fields: "kind" })).json;
+  assert.deepEqual(changes.changes, [{ kind: "character" }, { kind: "scene" }]);
+});

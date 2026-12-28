@@ -1,3 +1,4 @@
+import { SORT_KEYS } from "./list-query.js";
 import { libraryRoutes } from "./library.js";
 import { campaignRoutes } from "./campaign.js";
 import { catalogRoutes } from "./catalog.js";
@@ -62,6 +63,12 @@ const FAMILY = z
   .default(true)
   .describe("Also cover the character's other versions (original + 이격). Default true");
 const MAX_CHAPTER = z.number().int().nonnegative().optional().describe("Only main story through this chapter");
+const ROW_FIELDS = z.string().optional().describe("Comma-separated fields per row, including dotted paths. Keeps page metadata.");
+const listOptions = (path: keyof typeof SORT_KEYS) => ({
+  fields: ROW_FIELDS,
+  sort: z.enum(SORT_KEYS[path]).optional(),
+  order: z.enum(["asc", "desc"]).optional().describe("Requires sort, defaults to asc"),
+});
 const LIMIT = z.number().int().min(1).max(100).default(20);
 const OFFSET = z.number().int().min(0).default(0);
 const BLABLAID = z
@@ -377,7 +384,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
 
   const historyPage = {
     limit: LIMIT, offset: OFFSET,
-    fields: z.string().optional().describe("Comma-separated fields per row, including dotted paths. Keeps page metadata."),
+    fields: ROW_FIELDS,
   };
   const nikkeId = z.number().int().positive().optional().describe("Numeric character ID");
   server.registerTool("list_snapshots", {
@@ -440,6 +447,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         cv: z.string().optional().describe("Voice actor name"), voiceLang,
         ...FILTERS,
         family: FAMILY,
+        ...listOptions("/api/nikkes"),
         limit: LIMIT,
         offset: OFFSET,
         lang: LANG,
@@ -459,10 +467,10 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
           corporation: a.corporation,
           weapon: a.weapon,
           rarity: a.rarity,
-          limit: a.limit,
+          sort: a.sort, order: a.order, limit: a.limit,
           offset: a.offset,
           lang: a.lang,
-          fields: "id,resourceId,name,rarity,class,burst,corporation,element,weapon",
+          fields: a.fields?.trim() || "id,resourceId,name,rarity,class,burst,corporation,element,weapon",
         })}`,
       ),
   );
@@ -526,6 +534,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         category: z.enum(SCENE_CATEGORIES).optional(),
         nikke: z.string().optional().describe("Affection and favorite-item scenes of this character (name or id)"),
         family: FAMILY,
+        ...listOptions("/api/scenes"),
         limit: LIMIT,
         offset: OFFSET,
       }),
@@ -535,7 +544,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       call(
         api,
         "search_scenes",
-        `/api/scenes${qs({ q: a.q, maxChapter: a.maxChapter, category: a.category, nikke: a.nikke, family: a.family ? 1 : undefined, limit: a.limit, offset: a.offset })}`,
+        `/api/scenes${qs({ q: a.q, maxChapter: a.maxChapter, category: a.category, nikke: a.nikke, family: a.family ? 1 : undefined, sort: a.sort, order: a.order, fields: a.fields, limit: a.limit, offset: a.offset })}`,
       ),
   );
 
@@ -574,6 +583,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         "Story events with title and episode count (get_event lists the scenes). q matches the event id or title, ignoring punctuation.",
       inputSchema: z.object({
         q: z.string().optional(),
+        ...listOptions("/api/events"),
         limit: LIMIT,
         offset: OFFSET,
       }),
@@ -583,7 +593,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       call(
         api,
         "list_events",
-        `/api/events${qs({ q: a.q, limit: a.limit, offset: a.offset, fields: "id,title,episodes,totalLines,source,libraryCategory" })}`,
+        `/api/events${qs({ q: a.q, sort: a.sort, order: a.order, limit: a.limit, offset: a.offset, fields: a.fields?.trim() || "id,title,episodes,totalLines,source,libraryCategory" })}`,
       ),
   );
 
@@ -608,6 +618,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         q: z.string().optional(),
         rare: z.enum(["SSR", "SR", "R"]).optional(),
         nikke: z.string().optional().describe("Owner: character name (partial, any language), id or nameCode"),
+        ...listOptions("/api/favorites"),
         limit: LIMIT,
         offset: OFFSET,
         lang: LANG,
@@ -618,7 +629,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       call(
         api,
         "search_favorites",
-        `/api/favorites${qs({ q: a.q, rare: a.rare, nikke: a.nikke, limit: a.limit, offset: a.offset, lang: a.lang })}`,
+        `/api/favorites${qs({ q: a.q, rare: a.rare, nikke: a.nikke, sort: a.sort, order: a.order, fields: a.fields, limit: a.limit, offset: a.offset, lang: a.lang })}`,
       ),
   );
 
@@ -656,6 +667,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       description:
         "List new characters, new scenes and added dialogue counts since the previous data release with pagination. Use limit and offset to page through the change log.",
       inputSchema: z.object({
+        fields: ROW_FIELDS,
         limit: LIMIT,
         offset: OFFSET,
       }),
@@ -665,7 +677,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       return call(
         api,
         "get_data_changes",
-        `/api/changes${qs({ limit: a.limit, offset: a.offset })}`,
+        `/api/changes${qs({ fields: a.fields, limit: a.limit, offset: a.offset })}`,
       );
     },
   );
@@ -712,6 +724,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         maxChapter: MAX_CHAPTER,
         family: FAMILY,
         category: z.enum(SCENE_CATEGORIES).optional(),
+        fields: ROW_FIELDS,
         limit: LIMIT,
         offset: OFFSET,
       }),
@@ -724,7 +737,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         "search_lines",
         `/api/lines${qs({ q: a.q, speaker: a.speaker, exactSpeaker: a.exactSpeaker ? 1 : undefined,
           previousSpeaker: a.previousSpeaker, nextSpeaker: a.nextSpeaker, context: a.context,
-          withSpeaker: a.withSpeaker, maxChapter: a.maxChapter, family: a.family && !a.exactSpeaker ? 1 : undefined, category: a.category, limit: a.limit, offset: a.offset })}`,
+          withSpeaker: a.withSpeaker, maxChapter: a.maxChapter, family: a.family && !a.exactSpeaker ? 1 : undefined, category: a.category, fields: a.fields, limit: a.limit, offset: a.offset })}`,
         a.compact ? ({ lines, ...page }) => ({
           ...page, lines: lines.map(({ scene, ...hit }: { scene: unknown }) => hit),
         }) : undefined,
@@ -743,6 +756,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         nameOrId: z.string().min(1).describe("Character name (any language) or id"),
         includeEvents: z.boolean().optional().describe("Set false to omit event totals repeated on every page"),
         category: z.enum(SCENE_CATEGORIES).optional(),
+        fields: ROW_FIELDS,
         limit: LIMIT,
         offset: OFFSET,
       }),
@@ -752,7 +766,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       call(
         api,
         "nikke_appearances",
-        `/api/nikkes/${enc(a.nameOrId)}/appearances${qs({ maxChapter: a.maxChapter, category: a.category, limit: a.limit, offset: a.offset })}`,
+        `/api/nikkes/${enc(a.nameOrId)}/appearances${qs({ maxChapter: a.maxChapter, category: a.category, fields: a.fields, limit: a.limit, offset: a.offset })}`,
         a.includeEvents === false ? ({ events, ...page }) => page : undefined,
       ),
   );

@@ -1,3 +1,4 @@
+import { SORT_KEYS } from "./list-query.js";
 import { campaignPaths } from "./campaign.js";
 import { catalogPaths } from "./catalog.js";
 // OpenAPI 3.1 spec — served at /openapi.json, rendered by /docs (Scalar)
@@ -1047,6 +1048,15 @@ for (const [p, item] of Object.entries(openapi.paths) as [string, any][]) {
   if (parameters.some((q: any) => q.name === "limit")) responses["400"] ??= { description: "잘못된 page·limit·offset" };
 }
 
+for (const [path, keys] of Object.entries(SORT_KEYS)) {
+  const op = (openapi.paths as Record<string, any>)[path].get;
+  op.parameters.push(
+    { name: "sort", in: "query", schema: { type: "string", enum: keys }, description: "필터 후 페이지를 나누기 전에 정렬" },
+    { name: "order", in: "query", schema: { type: "string", enum: ["asc", "desc"] }, description: "sort 지정 시 기본 asc. 누락값은 항상 마지막" },
+  );
+  op.responses["400"].description += " 또는 잘못된 sort·order (INVALID_SORT·INVALID_ORDER)";
+}
+
 // ?fields is supported only on the endpoints that apply pickFields
 const fieldsParam = {
   name: "fields",
@@ -1055,6 +1065,9 @@ const fieldsParam = {
   description: "응답 필드 선택 — 콤마 구분, 점(.)으로 중첩. 목록은 각 항목에 적용",
 };
 for (const p of [
+  "/api/changes",
+  "/api/lines",
+  "/api/nikkes/{id}/appearances",
   "/api/snapshots",
   "/api/snapshots/{id}",
   "/api/patches",

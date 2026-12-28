@@ -305,7 +305,7 @@
           "name": "성우 역검색",
           "request": {
             "method": "GET",
-            "url": "{{baseUrl}}/api/nikkes?cv=김보나&voiceLang=ko"
+            "url": "{{baseUrl}}/api/nikkes?cv=김보나&voiceLang=ko&sort=id&order=desc&fields=id,name"
           }
         },
         {
