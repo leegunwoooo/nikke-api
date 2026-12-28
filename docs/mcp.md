@@ -211,7 +211,7 @@ curl -X POST https://nikke-api.pages.dev/mcp \
 
 ### 목록 정렬과 필드 선택
 
-`search_nikkes`, `search_scenes`, `list_events`, `search_favorites`는 `sort`, `order`와 `fields`를 지원합니다. 예를 들어 `list_events`에 `{"sort":"totalLines","order":"desc","limit":5,"fields":"id,title"}`를 주면 대사가 많은 이벤트 5개를 ID와 제목만 받습니다. 전용 도구는 허용된 정렬 키와 방향만 입력받습니다. 정렬 키는 [REST 목록 정렬](../API.md#목록-정렬)과 같습니다.
+`search_nikkes`, `search_scenes`, `list_events`, `search_favorites`는 `sort`, `order`와 `fields`를 지원합니다. 예를 들어 `list_events`에 `{"sort":"totalLines","order":"desc","limit":5,"fields":"id,title"}`를 주면 대사가 많은 이벤트 5개를 ID와 제목만 받습니다. 전용 도구는 허용된 정렬 키와 방향만 입력받습니다. 정렬 키는 [REST 목록 정렬](https://github.com/leegunwoooo/nikke-api/blob/main/API.md#목록-정렬)과 같습니다.
 
 `get_data_changes`, `search_lines`, `nikke_appearances`에서도 `fields`로 각 행을 줄일 수 있습니다. 등장 씬의 이벤트 집계는 별도로 `includeEvents: false`로 생략합니다. 대사를 이어 읽을 때는 `groupId,line`을 선택에 포함하세요.
 
