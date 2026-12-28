@@ -1055,6 +1055,12 @@ const fieldsParam = {
   description: "응답 필드 선택 — 콤마 구분, 점(.)으로 중첩. 목록은 각 항목에 적용",
 };
 for (const p of [
+  "/api/snapshots",
+  "/api/snapshots/{id}",
+  "/api/patches",
+  "/api/nikkes/{id}/cv-history",
+  "/api/voice-actors",
+  "/api/recruitments",
   "/api/nikkes",
   "/api/nikkes/{id}",
   "/api/scenes",

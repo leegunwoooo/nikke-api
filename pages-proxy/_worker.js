@@ -26743,7 +26743,8 @@ function fitJson(body, max = MAX_CHARS, rawRows) {
     return { text: body.slice(0, max) };
   }
   const obj = data && typeof data === "object" && !Array.isArray(data) ? data : null;
-  const key2 = obj ? Object.keys(obj).filter((k) => Array.isArray(obj[k])).sort((a, b) => JSON.stringify(obj[b]).length - JSON.stringify(obj[a]).length)[0] : void 0;
+  const appearancePage = obj && Array.isArray(obj.scenes) && Array.isArray(obj.events) && typeof obj.offset === "number";
+  const key2 = appearancePage ? "scenes" : obj ? Object.keys(obj).filter((k) => Array.isArray(obj[k])).sort((a, b) => JSON.stringify(obj[b]).length - JSON.stringify(obj[a]).length)[0] : void 0;
   if (!obj || !key2) {
     return {
       text: JSON.stringify({
@@ -26774,6 +26775,12 @@ function fitJson(body, max = MAX_CHARS, rawRows) {
     const mid = Math.ceil((lo + hi) / 2);
     if (render(mid).length <= max) lo = mid;
     else hi = mid - 1;
+  }
+  if (lo === 0 && appearancePage) {
+    return {
+      text: JSON.stringify({ error: "appearance page too large \u2014 retry the same offset with includeEvents=false" }),
+      isError: true
+    };
   }
   if (lo === 0 && items.length > 0) {
     return {
@@ -26886,7 +26893,11 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     }
     return run(a);
   };
-  const historyPage = { limit: LIMIT, offset: OFFSET };
+  const historyPage = {
+    limit: LIMIT,
+    offset: OFFSET,
+    fields: string2().optional().describe("Comma-separated fields per row, including dotted paths. Keeps page metadata.")
+  };
   const nikkeId = number2().int().positive().optional().describe("Numeric character ID");
   server.registerTool("list_snapshots", {
     title: "List character snapshots",
@@ -27237,6 +27248,7 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
       inputSchema: object({
         maxChapter: MAX_CHAPTER,
         nameOrId: string2().min(1).describe("Character name (any language) or id"),
+        includeEvents: boolean2().optional().describe("Set false to omit event totals repeated on every page"),
         category: _enum(SCENE_CATEGORIES).optional(),
         limit: LIMIT,
         offset: OFFSET
@@ -27246,7 +27258,8 @@ function buildServer(api, version2, origin = "", boundBlablaid) {
     async (a) => call(
       api,
       "nikke_appearances",
-      `/api/nikkes/${enc(a.nameOrId)}/appearances${qs({ maxChapter: a.maxChapter, category: a.category, limit: a.limit, offset: a.offset })}`
+      `/api/nikkes/${enc(a.nameOrId)}/appearances${qs({ maxChapter: a.maxChapter, category: a.category, limit: a.limit, offset: a.offset })}`,
+      a.includeEvents === false ? ({ events, ...page }) => page : void 0
     )
   );
   server.registerTool(
@@ -28792,6 +28805,12 @@ function buildOpenapi(pkgVersion) {
     description: "\uC751\uB2F5 \uD544\uB4DC \uC120\uD0DD \u2014 \uCF64\uB9C8 \uAD6C\uBD84, \uC810(.)\uC73C\uB85C \uC911\uCCA9. \uBAA9\uB85D\uC740 \uAC01 \uD56D\uBAA9\uC5D0 \uC801\uC6A9"
   };
   for (const p of [
+    "/api/snapshots",
+    "/api/snapshots/{id}",
+    "/api/patches",
+    "/api/nikkes/{id}/cv-history",
+    "/api/voice-actors",
+    "/api/recruitments",
     "/api/nikkes",
     "/api/nikkes/{id}",
     "/api/scenes",
@@ -29475,7 +29494,7 @@ async function createApp(storage, options = {}) {
     if (kind !== void 0 && !["limited", "special", "selection"].includes(kind))
       return c.json({ error: "invalid kind" }, 400);
     const ids = q ? new Set(findByName(q).map((n) => n.id)) : void 0;
-    return paged(c, "recruitments", recruitments.filter((r) => (!q || matchesAny([r.name], q) || ids?.has(r.nikkeId)) && (!nikke || r.nikkeId === Number(nikke)) && (!year || r.start.startsWith(year)) && (!kind || r.kind === kind) && (rerun === void 0 || r.rerun === truthy(rerun))));
+    return paged(c, "recruitments", recruitments.filter((r) => (!q || matchesAny([r.name], q) || ids?.has(r.nikkeId)) && (!nikke || r.nikkeId === Number(nikke)) && (!year || r.start.startsWith(year)) && (!kind || r.kind === kind) && (rerun === void 0 || r.rerun === truthy(rerun))), {}, fieldsOf(c));
   });
   const catalogManifest = memo3(() => storage.readJson("catalog/meta/manifest.json"));
   async function historicCatalog(version2, latest, key2) {
@@ -29651,7 +29670,7 @@ async function createApp(storage, options = {}) {
       return c.json({ error: "invalid voiceLang" }, 400);
     const index = await actors().catch(() => null);
     if (!index) return c.json({ error: "voice actor index unavailable" }, 503);
-    return paged(c, "voiceActors", filterActors(index, q, voiceLang).map(actorView));
+    return paged(c, "voiceActors", filterActors(index, q, voiceLang).map(actorView), {}, fieldsOf(c));
   });
   app.get("/api/voice-actors/:id", async (c) => {
     const index = await actors().catch(() => null);
@@ -30026,7 +30045,7 @@ async function createApp(storage, options = {}) {
   app.get("/api/snapshots", async (c) => {
     const index = await snapshotIndex().catch(() => null);
     if (!index) return c.json({ error: "snapshot index unavailable" }, 503);
-    return paged(c, "snapshots", index.snapshots);
+    return paged(c, "snapshots", index.snapshots, {}, fieldsOf(c));
   });
   app.get("/api/snapshots/:id", async (c) => {
     const index = await snapshotIndex().catch(() => null);
@@ -30036,7 +30055,7 @@ async function createApp(storage, options = {}) {
     const nikke = c.req.query("nikke");
     if (nikke !== void 0 && !/^\d+$/.test(nikke)) return c.json({ error: "invalid nikke" }, 400);
     const rows = await readSnapshot(meta3.id);
-    return paged(c, "characters", nikke ? rows.filter((r) => r.id === Number(nikke)) : rows, meta3);
+    return paged(c, "characters", nikke ? rows.filter((r) => r.id === Number(nikke)) : rows, meta3, fieldsOf(c));
   });
   app.get("/api/patches", async (c) => {
     const index = await snapshotIndex().catch(() => null);
@@ -30047,10 +30066,10 @@ async function createApp(storage, options = {}) {
     if (pos < 0 || from !== void 0 && !index.snapshots.some((s) => s.id === from))
       return c.json({ error: "unknown snapshot" }, 404);
     if (nikke !== void 0 && !/^\d+$/.test(nikke)) return c.json({ error: "invalid nikke" }, 400);
-    if (!from || from === to) return paged(c, "changes", [], { from: from ?? null, to });
+    if (!from || from === to) return paged(c, "changes", [], { from: from ?? null, to }, fieldsOf(c));
     const [a, b] = await Promise.all([readSnapshot(from), readSnapshot(to)]);
     const filter = (r) => !nikke || r.id === Number(nikke);
-    return paged(c, "changes", compareSnapshots(a.filter(filter), b.filter(filter)), { from, to });
+    return paged(c, "changes", compareSnapshots(a.filter(filter), b.filter(filter)), { from, to }, fieldsOf(c));
   });
   app.get("/api/nikkes/:id/cv-history", async (c) => {
     const id = c.req.param("id");
@@ -30059,7 +30078,7 @@ async function createApp(storage, options = {}) {
     if (!index) return c.json({ error: "snapshot index unavailable" }, 503);
     const rows = index.credits[id];
     if (!rows) return c.json({ error: "not found" }, 404);
-    return paged(c, "history", rows, { id: Number(id) });
+    return paged(c, "history", rows, { id: Number(id) }, fieldsOf(c));
   });
   app.get("/api/changes", async (c) => {
     const data = await storage.readJson("changes.json").catch(() => null);
@@ -31493,7 +31512,7 @@ var STALE_TTL = 7 * 86400;
 var AREA_KV_TTL = 30 * 86400;
 var CREDS_KEY = "bla:creds";
 var edgeCache = caches.default;
-var BUILD_ID = false ? void 0 : "32ea366196ab";
+var BUILD_ID = false ? void 0 : "65cf392b03d9";
 var DATA_HOST = "https://nikke-api-data.pages.dev";
 var REVALIDATE_MS = 3e5;
 var BUILD_TIMEOUT_MS = 3e4;

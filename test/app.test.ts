@@ -31,6 +31,19 @@ const appWith = async (files: Record<string, unknown>) => {
   });
 };
 
+test("history fields trim rows only and keep the original snapshot data", async () => {
+  const url = "/api/recruitments?limit=2&offset=1";
+  const original = await json(url);
+  assert.equal(original.recruitments.length, 2);
+  assert.deepEqual(await json(url + "&fields=name"), {
+    ...original, recruitments: original.recruitments.map(({ name }: any) => ({ name })),
+  });
+  assert.deepEqual(await json(url), original);
+  const spec = await json("/openapi.json");
+  for (const route of ["snapshots", "snapshots/{id}", "patches", "nikkes/{id}/cv-history", "voice-actors", "recruitments"])
+    assert.equal(spec.paths["/api/" + route].get.parameters.filter((p: any) => p.name === "fields").length, 1);
+});
+
 test("nikkes list + filters", async () => {
   assert.equal((await json("/api/nikkes")).count, 3);
   assert.equal((await json("/api/nikkes?element=fire")).characters[0].id, 1);

@@ -312,7 +312,7 @@
           "name": "모집 이력",
           "request": {
             "method": "GET",
-            "url": "{{baseUrl}}/api/recruitments?year=2026&kind=limited&rerun=true"
+            "url": "{{baseUrl}}/api/recruitments?year=2026&kind=limited&rerun=true&fields=nikkeId,name,start"
           }
         }
       ]

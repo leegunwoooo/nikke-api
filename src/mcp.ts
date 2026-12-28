@@ -178,7 +178,9 @@ export function fitJson(body: string, max = MAX_CHARS, rawRows?: number[]): { te
     return { text: body.slice(0, max) };
   }
   const obj = data && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
-  const key = obj
+  // Appearance offsets count scenes. Event totals repeat on every page.
+  const appearancePage = obj && Array.isArray(obj.scenes) && Array.isArray(obj.events) && typeof obj.offset === "number";
+  const key = appearancePage ? "scenes" : obj
     ? Object.keys(obj)
         .filter((k) => Array.isArray(obj[k]))
         .sort((a, b) => JSON.stringify(obj[b]).length - JSON.stringify(obj[a]).length)[0]
@@ -220,6 +222,12 @@ export function fitJson(body: string, max = MAX_CHARS, rawRows?: number[]): { te
     const mid = Math.ceil((lo + hi) / 2);
     if (render(mid).length <= max) lo = mid;
     else hi = mid - 1;
+  }
+  if (lo === 0 && appearancePage) {
+    return {
+      text: JSON.stringify({ error: "appearance page too large — retry the same offset with includeEvents=false" }),
+      isError: true,
+    };
   }
   if (lo === 0 && items.length > 0) {
     // returning render(0) here would emit the SAME nextOffset the caller
@@ -367,7 +375,10 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
     return run(a);
   };
 
-  const historyPage = { limit: LIMIT, offset: OFFSET };
+  const historyPage = {
+    limit: LIMIT, offset: OFFSET,
+    fields: z.string().optional().describe("Comma-separated fields per row, including dotted paths. Keeps page metadata."),
+  };
   const nikkeId = z.number().int().positive().optional().describe("Numeric character ID");
   server.registerTool("list_snapshots", {
     title: "List character snapshots",
@@ -730,6 +741,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
       inputSchema: z.object({
         maxChapter: MAX_CHAPTER,
         nameOrId: z.string().min(1).describe("Character name (any language) or id"),
+        includeEvents: z.boolean().optional().describe("Set false to omit event totals repeated on every page"),
         category: z.enum(SCENE_CATEGORIES).optional(),
         limit: LIMIT,
         offset: OFFSET,
@@ -741,6 +753,7 @@ export function buildServer(api: Fetcher, version: string, origin = "", boundBla
         api,
         "nikke_appearances",
         `/api/nikkes/${enc(a.nameOrId)}/appearances${qs({ maxChapter: a.maxChapter, category: a.category, limit: a.limit, offset: a.offset })}`,
+        a.includeEvents === false ? ({ events, ...page }) => page : undefined,
       ),
   );
 

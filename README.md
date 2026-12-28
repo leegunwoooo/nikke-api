@@ -142,6 +142,8 @@ GET /api/effects?functionId=201010101
 
 ### 과거 캐릭터 데이터
 
+이력·성우 검색·모집 목록에서 `fields`로 필요한 항목만 선택할 수 있습니다. 예를 들어 `GET /api/recruitments?fields=nikkeId,name,start`로 모집 캐릭터와 시작일을 조회합니다.
+
 `GET /api/snapshots`에서 수집본을 고른 뒤 두 시점의 캐릭터와 스탯·스킬·성우 표기를 비교할 수 있습니다.
 
 ```http

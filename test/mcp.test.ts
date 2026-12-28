@@ -562,6 +562,9 @@ test("search_lines finds dialogue and labels its event", async () => {
 test("nikke_appearances rolls scenes up per event", async () => {
   const ap = (await tool("nikke_appearances", { nameOrId: "Anchor: Innocent Maid" })).json;
   assert.equal(ap.family.base, "앵커");
+  const lean = (await tool("nikke_appearances", { nameOrId: "Anchor: Innocent Maid", includeEvents: false })).json;
+  const { events, ...page } = ap;
+  assert.deepEqual(lean, page);
   assert.deepEqual(ap.events, [{ id: "event_firstaffection", title: "FIRST AFFECTION", scenes: 1, lines: 1 }]);
   assert.equal((await tool("nikke_appearances", { nameOrId: "라피", category: "main" })).json.scenes[0].groupId, "d_main_01_01");
 });
@@ -766,6 +769,8 @@ test("actor search, detail and reverse lookup keep audio separate from display l
 
 test("recruitments keep published percentages and corrected end dates", async () => {
   const result = (await tool("search_recruitments", { q: "이브", year: 2025, rerun: false })).json;
+  const slim = (await tool("search_recruitments", { q: "이브", year: 2025, rerun: false, fields: "nikkeId,name" })).json;
+  assert.deepEqual(slim, { ...result, recruitments: result.recruitments.map(({ nikkeId, name }: any) => ({ nikkeId, name })) });
   const eve = result.recruitments.find((r: any) => r.name === "이브");
   assert.equal(eve.end, "2025-07-10T04:59:59+09:00");
   assert.match(eve.correction, /6280133$/);
@@ -945,4 +950,17 @@ test("search_lines keeps raw neighbors in compact mode and never jumps markers",
   assert.deepEqual(hit.after, []);
   for (const filter of [{ previousSpeaker: "Narration" }, { nextSpeaker: "앵커" }])
     assert.equal((await tool("search_lines", { ...args, ...filter })).json.count, 0);
+});
+
+test("appearance offsets count scenes even when event totals are larger", () => {
+  const events = [{ title: "a".repeat(1200) }];
+  const scenes = Array.from({ length: 8 }, (_, i) => ({ groupId: i, name: "b".repeat(100) }));
+  const out = JSON.parse(fitJson(JSON.stringify({ offset: 7, count: 24, events, scenes }), 1900).text);
+  assert.deepEqual(out.events, events);
+  assert.equal(out.truncated.field, "scenes");
+  assert.ok(out.scenes.length > 0 && out.scenes.length < scenes.length);
+  assert.equal(out.truncated.nextOffset, 7 + out.scenes.length);
+  const oversized = fitJson(JSON.stringify({ offset: 24, count: 24, events, scenes: [] }), 800);
+  assert.equal(oversized.isError, true);
+  assert.match(oversized.text, /includeEvents=false/);
 });

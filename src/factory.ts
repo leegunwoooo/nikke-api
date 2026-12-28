@@ -847,7 +847,7 @@ app.get("/api/recruitments", c => {
   return paged(c, "recruitments", recruitments.filter(r =>
     (!q || matchesAny([r.name], q) || ids?.has(r.nikkeId)) &&
     (!nikke || r.nikkeId === Number(nikke)) && (!year || r.start.startsWith(year)) &&
-    (!kind || r.kind === kind) && (rerun === undefined || r.rerun === truthy(rerun))));
+    (!kind || r.kind === kind) && (rerun === undefined || r.rerun === truthy(rerun))), {}, fieldsOf(c));
 });
 
 type CatalogManifest = {
@@ -1041,7 +1041,7 @@ app.get("/api/voice-actors", async c => {
     return c.json({ error: "invalid voiceLang" }, 400);
   const index = await actors().catch(() => null);
   if (!index) return c.json({ error: "voice actor index unavailable" }, 503);
-  return paged(c, "voiceActors", filterActors(index, q, voiceLang).map(actorView));
+  return paged(c, "voiceActors", filterActors(index, q, voiceLang).map(actorView), {}, fieldsOf(c));
 });
 
 app.get("/api/voice-actors/:id", async c => {
@@ -1493,7 +1493,7 @@ function paged(c: Context, key: string, rows: unknown[], meta: object = {}, fiel
 app.get("/api/snapshots", async c => {
   const index = await snapshotIndex().catch(() => null);
   if (!index) return c.json({ error: "snapshot index unavailable" }, 503);
-  return paged(c, "snapshots", index.snapshots);
+  return paged(c, "snapshots", index.snapshots, {}, fieldsOf(c));
 });
 
 app.get("/api/snapshots/:id", async c => {
@@ -1504,7 +1504,7 @@ app.get("/api/snapshots/:id", async c => {
   const nikke = c.req.query("nikke");
   if (nikke !== undefined && !/^\d+$/.test(nikke)) return c.json({ error: "invalid nikke" }, 400);
   const rows = await readSnapshot(meta.id);
-  return paged(c, "characters", nikke ? rows.filter(r => r.id === Number(nikke)) : rows, meta);
+  return paged(c, "characters", nikke ? rows.filter(r => r.id === Number(nikke)) : rows, meta, fieldsOf(c));
 });
 
 app.get("/api/patches", async c => {
@@ -1516,10 +1516,10 @@ app.get("/api/patches", async c => {
   if (pos < 0 || (from !== undefined && !index.snapshots.some(s => s.id === from)))
     return c.json({ error: "unknown snapshot" }, 404);
   if (nikke !== undefined && !/^\d+$/.test(nikke)) return c.json({ error: "invalid nikke" }, 400);
-  if (!from || from === to) return paged(c, "changes", [], { from: from ?? null, to });
+  if (!from || from === to) return paged(c, "changes", [], { from: from ?? null, to }, fieldsOf(c));
   const [a, b] = await Promise.all([readSnapshot(from), readSnapshot(to)]);
   const filter = (r: SnapshotRow) => !nikke || r.id === Number(nikke);
-  return paged(c, "changes", compareSnapshots(a.filter(filter), b.filter(filter)), { from, to });
+  return paged(c, "changes", compareSnapshots(a.filter(filter), b.filter(filter)), { from, to }, fieldsOf(c));
 });
 
 app.get("/api/nikkes/:id/cv-history", async c => {
@@ -1529,7 +1529,7 @@ app.get("/api/nikkes/:id/cv-history", async c => {
   if (!index) return c.json({ error: "snapshot index unavailable" }, 503);
   const rows = index.credits[id];
   if (!rows) return c.json({ error: "not found" }, 404);
-  return paged(c, "history", rows, { id: Number(id) });
+  return paged(c, "history", rows, { id: Number(id) }, fieldsOf(c));
 });
 
 app.get("/api/changes", async (c) => {

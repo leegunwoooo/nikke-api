@@ -1885,6 +1885,12 @@ Content-Type: application/json
 
 | 엔드포인트 | 적용 대상 |
 |-----------|----------|
+| `/api/snapshots` | `snapshots[]` 각 항목 |
+| `/api/snapshots/:id` | `characters[]` 각 항목 |
+| `/api/patches` | `changes[]` 각 항목 |
+| `/api/nikkes/:id/cv-history` | `history[]` 각 항목 |
+| `/api/voice-actors` | `voiceActors[]` 각 항목 |
+| `/api/recruitments` | `recruitments[]` 각 항목 |
 | `/api/nikkes` | `characters[]` 각 항목 |
 | `/api/nikkes/:id` | 상세 객체 (복수 매칭 시 `characters[]` 각 항목) |
 | `/api/scenes` | `scenes[]` 각 항목 |

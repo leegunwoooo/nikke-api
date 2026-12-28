@@ -171,7 +171,7 @@ curl -X POST https://nikke-api.pages.dev/mcp \
 | `get_cv_history` | 캐릭터 숫자 ID별 첫 관측과 성우 표기 변경. 실제 교체 여부는 별도 확인 |
 | `search_recruitments` | 한국 공지의 기간·캐릭터별 확률(%)·출처. `year`는 시작 연도, `rerun`은 수록된 앞선 기록 기준 |
 | `get_data_changes` | 직전 배포 이후 신규 캐릭터·씬·추가 대사 수. `limit`·`offset` 지원 |
-| `nikke_appearances` | 캐릭터가 나오는 씬과 이벤트를 대사 수 순으로 |
+| `nikke_appearances` | 캐릭터가 나오는 씬과 이벤트를 대사 수 순으로 조회합니다. 다음 페이지부터 `includeEvents: false`로 반복되는 이벤트 집계를 생략할 수 있습니다. `truncated.nextOffset`은 씬 기준입니다. |
 | `compare_nikkes` | 2–4명의 프로필·스킬을 한 번에 (이름이 정확히 맞는 캐릭터 우선) |
 | `story_route` / `next_story` | 스토리 감상 순서 (커뮤니티 가이드 기준, 50챕터까지. 가이드에 없는 애장품 스토리는 맨 끝) / 지금 진행 위치에서 다음에 볼 스토리 |
 
@@ -208,6 +208,10 @@ curl -X POST https://nikke-api.pages.dev/mcp \
 
 직접 배포한 서버를 쓴다면 위 URL의 도메인만 자기 주소로 바꾸면 됩니다. 로컬에서는 `npm run dev` 후 `http://localhost:3000/mcp`로 MCP Inspector에서 확인할 수 있습니다.
 
+
+### 이력 조회에서 필드 선택
+
+`list_snapshots`, `get_snapshot`, `compare_snapshots`, `get_cv_history`, `search_voice_actors`, `search_recruitments`는 `fields`로 각 행의 필드를 선택할 수 있습니다. 예를 들어 `search_recruitments`에 `{"fields":"nikkeId,name,start"}`를 지정해도 `count`와 `offset`은 유지됩니다.
 
 ### 대사 이어 읽기와 스포일러 제한
 
