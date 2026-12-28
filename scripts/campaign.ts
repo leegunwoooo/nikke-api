@@ -1,6 +1,7 @@
 import { importLibrary } from "./library-data.js";
 import labels from "./monster-ko.json";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -87,6 +88,8 @@ export function modelDisplay(model: DisplaySource, models: DisplaySource[], revi
 }
 
 type Local = { id: number; chapter_id: number; chapter_mod: string; standard_battle_power: number; name_localkey: { name: string } };
+// Offline importer only. Avoid a thread-pool round trip per tiny stage file.
+const stageFile = <T>(file: string): T => JSON.parse(readFileSync(file, "utf8"));
 const json = async <T>(file: string): Promise<T> => JSON.parse(await readFile(file, "utf8"));
 
 export async function importCampaign(api: string, raw: string, out: string, revision: string) {
@@ -113,7 +116,7 @@ export async function importCampaign(api: string, raw: string, out: string, revi
     const id = local.id;
     if (!Number.isSafeInteger(id)) throw new Error("Invalid stage ID");
     if (!available.has(id)) { missing.push(id); continue; }
-    const row = await json<Stage>(join(api, "stage/id." + id + "__kind.campaign.json"));
+    const row = stageFile<Stage>(join(api, "stage/id." + id + "__kind.campaign.json"));
     const b = row.battle;
     if (row.id !== id || row.mode !== local.chapter_mod || !b?.enemies.length || !b.waves.length || !b.battleTime)
       throw new Error("Invalid campaign stage " + id);
@@ -175,7 +178,7 @@ export async function importTowers(api: string, out: string) {
     const rows: Record<number, unknown> = {};
     for (const { stage_id: id, standard_battle_power } of floors) {
       if (!ids.has(id)) { rows[id] = null; continue; }
-      const row = await json<Stage & { kind: string }>(join(api, "stage/id." + id + "__kind.tower.json"));
+      const row = stageFile<Stage & { kind: string }>(join(api, "stage/id." + id + "__kind.tower.json"));
       if (row.kind !== "tower" || row.id !== id || !row.battle?.enemies.length || !row.battle.waves.length)
         throw new Error("Invalid tower stage " + id);
       rows[id] = { ...battleData(row, byId, revision), powerMismatch: row.cp !== standard_battle_power };
