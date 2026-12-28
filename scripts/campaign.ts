@@ -1,7 +1,35 @@
+import labels from "./monster-ko.json";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+// Community display names only. Keep the original English and variant code intact.
+const names = new Map(Object.entries(labels).map(([key, value]) => [key.toLowerCase(), value]));
+export function monsterNameKo(name: string): string | null {
+  const code = name.match(/ (?:[A-Z]\.){4}$/)?.[0] ?? "";
+  const base = name.slice(0, name.length - code.length).toLowerCase();
+  const translated = names.get(base) ?? (base.startsWith("exceed ") && names.has(base.slice(7))
+    ? "익시드 " + names.get(base.slice(7)) : null);
+  return translated ? translated + code : null;
+}
+
+const terms = new Map(Object.entries({
+  Metal: "금속", Unknown: "미상", Bio: "생체", Energy: "에너지", None: "없음",
+  Boss: "보스", Centurion: "센추리온", Elite: "엘리트", Minion: "미니언", Thrash: "잡몹",
+  Rapture: "랩처", "Dark Matter": "다크 매터", Huge: "초대형", Big: "대형", Medium: "중형", Small: "소형",
+  Walk: "지상", Fly: "공중", Defender: "방어형", Supporter: "지원형", Attacker: "화력형",
+  Master: "마스터", Servant: "서번트", Selfless: "셀프리스", Tyrant: "타일런트",
+  Lord: "로드", Heretic: "헬레틱", Queen: "퀸",
+  Fire: "작열", Electric: "전격", Water: "수냉", Wind: "풍압", Iron: "철갑",
+}));
+const ko = (value: string) => terms.get(value) ?? null;
+
+function imageUrl(revision: string, key?: string | null) {
+  return key && /^[a-z0-9_-]+$/i.test(key)
+    ? "https://raw.githubusercontent.com/coolguydlm123/nikke-library/" + revision + "/img/icons-monster/" + key + ".webp"
+    : null;
+}
 
 const repo = "https://github.com/coolguydlm123/nikke-library.git";
 const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", timeout: 180000 });
@@ -28,7 +56,7 @@ export async function buildCampaign(raw: string, out: string) {
   }
 }
 
-type Enemy = { id: number; name: string; grade: string; element: string[]; stats?: Record<string, number> };
+type Enemy = { art?: string; id: number; name: string; grade: string; element: string[]; stats?: Record<string, number> };
 type Spawn = Enemy & { count: number; from: number; to: number };
 type Item = { type: string; id: number; name: string; amount: number; chance: number };
 type Stage = {
@@ -37,7 +65,7 @@ type Stage = {
     targets: Enemy[]; enemies: Enemy[]; waves: Spawn[][]; spawnData: boolean };
   reward: null | { userExp: number; characterExp: number; items: Item[] };
 };
-type Model = { id: number; name: string; grade: string; generation: string; attribute: string;
+type Model = { icon?: string; id: number; name: string; grade: string; generation: string; attribute: string;
   size: string; move: string; role: string };
 type Local = { id: number; chapter_id: number; chapter_mod: string; standard_battle_power: number; name_localkey: { name: string } };
 const json = async <T>(file: string): Promise<T> => JSON.parse(await readFile(file, "utf8"));
@@ -52,8 +80,9 @@ export async function importCampaign(api: string, raw: string, out: string, revi
   const monsters = await json<{ id: number; MonsterModelId: number }[]>(join(out, "catalog/monsters.json"));
   const models = await json<Model[]>(join(api, "monsters.json"));
   const byId = new Map(monsters.map(m => [m.id, m.MonsterModelId]));
-  const modelRows = models.map(({ id, name, grade, generation, attribute, size, move, role }) =>
-    ({ id, name, grade, generation, attribute, size, move, role,
+  const modelRows = models.map(({ id, name, icon, grade, generation, attribute, size, move, role }) =>
+    ({ id, name, nameKo: monsterNameKo(name), imageUrl: imageUrl(revision, icon), grade, generation, attribute, size, move, role,
+      ko: { grade: ko(grade), generation: ko(generation), attribute: ko(attribute), size: ko(size), move: ko(move), role: ko(role) },
       monsterIds: monsters.filter(m => m.MonsterModelId === id).map(m => m.id) }));
   if (!modelRows.length || !byId.size) throw new Error("Empty monster data");
   await emit("models", modelRows);
@@ -70,11 +99,12 @@ export async function importCampaign(api: string, raw: string, out: string, revi
     if (row.id !== id || row.mode !== local.chapter_mod || !b?.enemies.length || !b.waves.length || !b.battleTime)
       throw new Error("Invalid campaign stage " + id);
     if (row.cp !== local.standard_battle_power) powerMismatch.push(id);
-    const enemies = b.enemies.map(({ id: monsterId, name, grade, element, stats }) => {
+    const enemies = b.enemies.map(({ id: monsterId, name, art, grade, element, stats }) => {
       if (!Number.isSafeInteger(monsterId) || monsterId <= 0) throw new Error("Invalid enemy at " + id);
       if (!byId.has(monsterId)) unknown.add(monsterId);
       (reverse[monsterId] ??= []).push(id);
-      return { id: monsterId, name, grade, element, stats, modelId: byId.get(monsterId) ?? null };
+      return { id: monsterId, name, nameKo: monsterNameKo(name), imageUrl: imageUrl(revision, art),
+        grade, element, stats, ko: { grade: ko(grade), element: element.map(ko) }, modelId: byId.get(monsterId) ?? null };
     });
     const waves = b.waves.map((wave, i) => ({ wave: i + 1, spawns: wave.map(({ id, count, from, to }) => {
       if (!enemies.some(e => e.id === id) || !Number.isInteger(count) || count < 1) throw new Error("Invalid spawn " + id);

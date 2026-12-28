@@ -11,6 +11,7 @@
 > - `library` 카테고리의 스토리: 커뮤니티 기록 [Nikke Forbidden Library](https://github.com/VoMiRin/Nikke-Forbidden-Library)에서 가져와 API 형식으로 변환해 제공합니다. 미수록 스토리 임시 대본 규칙은 [`content/library-stories/`](content/library-stories/README.md)에 있습니다.
 > - 스킬 효과는 [SkyXMoon/NikkeAssets 글로벌 공개 테이블](https://github.com/SkyXMoon/NikkeAssets/tree/51c01a56d9c3a2962e77f1adf3e582256492c8cf/global/staticdata/json)을 참조합니다. 공개 도감의 스킬과 연결되는 발동 조건·수치·식별자만 제공합니다.
 > - 캠페인 전투·적 편성·웨이브·보상과 랩처 모델은 [Nikke Library 공개 데이터](https://github.com/coolguydlm123/nikke-library/tree/gh-pages/api)에서 필요한 필드를 가져옵니다. 확인한 저장소에는 별도의 재배포 라이선스가 명시되어 있지 않습니다. 출처 표기가 재배포 허락을 의미하지 않습니다. 게임 자료의 권리는 원권리자에게 있으며, 권리자의 요청에 따라 해당 자료를 제외합니다.
+> - 랩처 모델과 스테이지 적 목록에 비공식 한국어 표기(`nameKo`, `ko`)와 [Nikke Library 이미지](https://github.com/coolguydlm123/nikke-library/tree/gh-pages/img/icons-monster) 링크(`imageUrl`)를 제공합니다. 한국어는 프로젝트 번역이며 실제 게임 표기와 다를 수 있습니다.
 > - 매일 데이터 갱신 시 Nikke Library의 `gh-pages` 커밋 변경을 확인합니다. 신규 챕터·밸런스 변경은 원본 갱신과 API 빌드가 끝난 뒤 반영되므로 게임과 시차가 생길 수 있습니다. 각 캠페인 응답의 `revision`으로 출처 버전을 확인하세요.
 > - 버스트 컷신: [ArtHub](https://github.com/Talors1225/arthub-viewer-web)의 공개 Spine 리소스를 참조합니다. [검증된 URL 메타데이터](content/burst-cutscenes/README.md)를 보관하며, 뷰어는 배경과 캐릭터를 하나의 컷신으로 재생합니다. 원본 게임 파일은 저장소에 포함하지 않고, 뷰어 요청 시 목록에 있는 파일만 중계·캐시합니다.
 >

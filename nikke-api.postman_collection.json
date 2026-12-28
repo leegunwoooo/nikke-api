@@ -32,6 +32,7 @@
         {"name": "스킬 효과 연결 관계", "request": {"method": "GET", "url": "{{baseUrl}}/api/skills/1012201/chain?level=1"}},
         {"name": "수집본 증분 동기화", "request": {"method": "GET", "url": "{{baseUrl}}/api/catalog/changes?table=arena&limit=5"}},
         {"name": "스킬 계수 수집 이력", "request": {"method": "GET", "url": "{{baseUrl}}/api/catalog/history?table=skills&key=1010301&field=/skill_value_data/0/skill_value"}},
+        {"name": "랩처 한국어명과 이미지", "request": {"method": "GET", "url": "{{baseUrl}}/api/stages/6050044/enemies?fields=nameKo,ko,imageUrl"}},
         {"name": "캠페인 적 편성", "request": {"method": "GET", "url": "{{baseUrl}}/api/stages/6050044/enemies"}},
         {"name": "웨이브", "request": {"method": "GET", "url": "{{baseUrl}}/api/stages/6050043/waves"}},
         {"name": "전투 규칙", "request": {"method": "GET", "url": "{{baseUrl}}/api/stages/6050044/battle"}},

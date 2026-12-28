@@ -92,6 +92,7 @@ async function main() {
   for (const f of [
     "scripts/build.ts",
     "scripts/campaign.ts",
+    "scripts/monster-ko.json",
     "scripts/cubes.ts",
     "scripts/main-chapters.ts",
     "scripts/effects.ts",

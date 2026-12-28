@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { importCampaign } from "../scripts/campaign.js";
+import { importCampaign, monsterNameKo } from "../scripts/campaign.js";
 import { createApp } from "../src/factory.js";
 import { fsStorage } from "../src/storage.js";
 
@@ -14,13 +14,13 @@ test("campaign joins, partial releases, paging and MCP", async t => {
   const save = (key: string, value: unknown) => writeFile(join(dir, key + ".json"), JSON.stringify(value));
   await save("characters", { characters: [], syncedAt: new Date().toISOString() });
   await save("catalog/monsters", [{ id: 9, MonsterModelId: 2 }, { id: 10, MonsterModelId: 2 }]);
-  await save("monsters", [{ id: 2, name: "Example" }]);
+  await save("monsters", [{ id: 2, name: "Goddess Of Victory", icon: "si_xbg006_anmi" }]);
   const local = [1, 2].map(id => ({ id, chapter_id: 2, chapter_mod: "Normal",
     name_localkey: { name: "1-" + id + " STAGE" }, standard_battle_power: 50 }));
   await save("tables/stage_list", local);
   await save("stages", { chapters: [{ modes: { Normal: [{ id: 1 }] } }] });
   const stage = { id: 1, mode: "Normal", cp: 49, reward: null, battle: {
-    battleTime: 90, targets: [], enemies: [{ id: 9, name: "Test" }],
+    battleTime: 90, targets: [], enemies: [{ id: 9, name: "Exceed Hanged Man H.S.T.A.", grade: "Master", element: ["Fire"] }],
     waves: [[{ id: 9, count: 2, from: 0, to: 4 }], [{ id: 9, count: 1, from: 7, to: 7 }]],
   } };
   await save("stage/id.1__kind.campaign", stage);
@@ -36,6 +36,14 @@ test("campaign joins, partial releases, paging and MCP", async t => {
   assert.equal((await get("stages/1-1/battle")).powerMismatch, true);
   assert.equal((await get("stages/1/rewards")).rewards, null);
   assert.equal((await get("stages/1/enemies")).rows[0].modelId, 2);
+  const enemy = (await get("stages/1/enemies")).rows[0];
+  assert.equal(enemy.nameKo, "익시드 행드맨 H.S.T.A.");
+  assert.equal(enemy.imageUrl, null);
+  assert.deepEqual(enemy.ko, { grade: "마스터", element: ["작열"] });
+  assert.equal(monsterNameKo("Unknown Internal Name"), null);
+  const model = (await get("monster-models/2")).model;
+  assert.equal(model.nameKo, "승리의 여신");
+  assert.equal(model.imageUrl, "https://raw.githubusercontent.com/coolguydlm123/nikke-library/test/img/icons-monster/si_xbg006_anmi.webp");
   const waves = await get("stages/1/waves?limit=1&offset=1");
   assert.equal(waves.count, 2);
   assert.deepEqual(waves.rows, [{ wave: 2, spawns: [{ monsterId: 9, count: 1, from: 7, to: 7 }] }]);
