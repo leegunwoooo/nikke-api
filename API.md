@@ -106,6 +106,7 @@
 | `GET /api/skills` | 스킬 원본 계수와 발동 설정 | `id`, `characterId`, `favoriteId`, `group_id`, `functionId` |
 | `GET /api/skills/:id` | 스킬 내부 설정 상세 | — |
 | `GET /api/skills/:id/references` | 스킬을 참조하는 캐릭터와 소장품 | — |
+| `GET /api/effect-nikkes` | 지정한 효과를 모두 가진 니케 | `effects` 필수, `buff`, `level`, `snapshot`, `limit`, `offset`, `fields` |
 | `GET /api/effects` | 기본 스킬 ID별 효과 묶음 | `id`, `characterId`, `favoriteId`, `functionId`, `functionType`, `buff`, `level` |
 | `GET /api/skills/:id/effects` | 기본 스킬 ID의 효과 정의 | `level` |
 | `GET /api/shots` | 무기 발사 설정 | `id`, `characterId`, `weapon_type`, `functionId` |
@@ -163,6 +164,9 @@
 `GET /api/skills/2010101/effects?level=10`은 라피 1번 스킬의 10레벨 원본 레코드 `levelSkillId=2010110`을 찾습니다. `level`은 1~10이며 기본 1입니다. 스킬마다 최대 레벨이 다릅니다. `id`는 기본 스킬 ID, `table`은 연결된 원본 테이블입니다.
 
 - `triggers`에 발동 단계별 참조 ID가 있고 `functions`에는 직접 연결된 효과와 `ConnectedFunction`으로 이어지는 효과가 각각 한 번씩 들어갑니다. 참조 0은 제외합니다. `missing`은 정의가 없는 참조 ID입니다. 빈 효과 배열만으로 직접 공격이 없다고 판단할 수 없습니다.
+- `GET /api/effect-nikkes?effects=공격력,2&level=1`은 공격력과 캐릭터 회복을 모두 가진 니케를 찾습니다. `/api/meta/effect-enums`의 정수 코드와 한국어 분류명(정확히 일치)을 섞어 쓸 수 있습니다. 미분류 효과는 코드로 지정합니다. 빈 항목·알 수 없는 이름은 400, 일치하는 캐릭터가 없으면 빈 목록입니다.
+- 응답은 `{ count, offset, rows }`이고 각 행은 `characterId`, 현재 도감의 `name`, 근거 목록 `matches`를 담습니다. 근거에는 `skillId`, `slot`, `level`(1~10, 기본 1), `functionId`, `functionType`, `label`, `buff` 및 해당 시 `favoriteId`, `skill_change_slot`이 있습니다. `buff` 필터는 각 효과의 원본 Buff 값에 적용합니다.
+- 캐릭터별로 기본·소장품·애장품 스킬을 합쳐 검색합니다. 교체 전후의 효과가 함께 검색될 수 있으며 동시 발동, 효과 방향, 아군 적용 여부를 보장하지 않습니다. 조건은 `/api/skills/:id/effects`로 확인하세요.
 - `GET /api/effects?characterId=201001&functionType=1&buff=0`은 같은 효과 레코드가 두 조건을 모두 충족하는 스킬을 찾습니다. 선택한 스킬에 속한 다른 효과도 응답에 포함합니다. `FunctionType`, `Buff`, `FunctionTarget`, `TimingTriggerType` 등은 원본 숫자 코드입니다. `DescriptionLocalkey`는 원본 설명 키이며 비어 있을 수 있습니다. `FunctionValue`가 가리키는 추가 동작은 추론하지 않습니다.
 - [SkyXMoon/NikkeAssets 글로벌 테이블](https://github.com/SkyXMoon/NikkeAssets/tree/51c01a56d9c3a2962e77f1adf3e582256492c8cf/global/staticdata/json) 버전은 `sourceVersion`, 고정 커밋은 `/api/meta/sources`의 `effects.revision`에서 확인합니다. 수집 시각과 효과 자료의 버전은 다를 수 있습니다.
 

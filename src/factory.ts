@@ -1,3 +1,4 @@
+import { searchEffects } from "./effect-search.js";
 import { createHash } from "node:crypto";
 import { catalogDelta, indexCatalog, pointerValue } from "./catalog-diff.js";
 import { catalogRoutes, syncTables, effectChain, filterCatalog, type CatalogRow } from "./catalog.js";
@@ -960,6 +961,12 @@ for (const route of catalogRoutes) {
     if (key === "meta/sources" && version) return c.json({ ...data, syncedAt: version.syncedAt });
     if (route.scope === "meta") return c.json(data);
     if (!Array.isArray(data)) return c.json({ error: "invalid catalog" }, 503);
+    if (route.scope === "search") {
+      const hits = searchEffects(data, query);
+      if (typeof hits === "string") return c.json({ error: hits }, 400);
+      const results = hits.map(hit => ({ ...hit, name: byId.get(hit.characterId)?.name }));
+      return paged(c, "rows", results, {}, fieldsOf(c));
+    }
     let rows = data;
     if (route.scope === "monster") {
       const monsters = await readCatalog("monsters");

@@ -1,5 +1,5 @@
 export type CatalogRow = Record<string, unknown>;
-type Scope = "changes" | "history" | "chain" | "monster" | "list" | "detail" | "references" | "variants" | "meta";
+type Scope = "search" | "changes" | "history" | "chain" | "monster" | "list" | "detail" | "references" | "variants" | "meta";
 function route(file: string, summary: string, filters: string[] = [], scope: Scope = "list", path = file) {
   return { path: "/api/" + path, file, summary, filters, scope };
 }
@@ -28,6 +28,7 @@ export const catalogRoutes = [
   route("skills", "스킬 원본 계수와 발동 설정", ["id", "characterId", "favoriteId", "group_id", "functionId"]),
   route("skills", "스킬 내부 설정 상세", [], "detail", "skills/:id"),
   route("skills", "스킬을 참조하는 캐릭터와 소장품", [], "references", "skills/:id/references"),
+  route("effects", "효과 코드 또는 한국어 분류명(쉼표로 구분)을 모두 가진 니케", ["effects", "buff", "level"], "search", "effect-nikkes"),
   route("effects", "수집 버전별 스킬 효과와 발동 조건", ["id", "characterId", "favoriteId", "functionId", "functionType", "buff", "level"]),
   route("effects", "발동 조건별 시작 효과와 연쇄 연결", ["level"], "chain", "skills/:id/chain"),
   route("effects", "기본 스킬 ID의 레벨별 효과 정의", ["level"], "detail", "skills/:id/effects"),
@@ -97,7 +98,7 @@ export function catalogPaths(pagination: unknown[]) {
       { name: "snapshot", in: "query", schema: { type: "string", pattern: "^[0-9]{17}$" }, description: "/api/meta/manifest의 수집 버전" },
       ...filters.map(name => ({
         name, in: "query",
-        required: name === "table" || scope === "history",
+        required: name === "effects" || name === "table" || scope === "history",
         schema: name === "table" ? { type: "string", enum: [...syncTables] }
           : name === "from" ? { type: "string", pattern: "^[0-9]{17}$" }
           : file === "effects" && name === "level"

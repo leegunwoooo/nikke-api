@@ -120,6 +120,7 @@ GET /api/references/111001?target=monster-skills.id
 GET /api/favorites/100101/probabilities
 GET /api/skills/2010101/effects?level=1
 GET /api/skills/2010101/effects?level=10
+GET /api/effect-nikkes?effects=1,2&level=1
 GET /api/effects?functionId=201010101
 ```
 
@@ -179,6 +180,7 @@ GET /api/patches?from=20261030080410319&to=20261221002730256
 | `GET /api/voice-actors` · `/api/voice-actors/:id` | 성우 표기와 배역. `/api/nikkes?cv=김보나&voiceLang=ko`로 역검색 |
 | `GET /api/nikkes/:id/cv-history` | 수집 시점별 성우 표기 변경 |
 | `GET /api/recruitments` | [한국 공식 라운지](https://game.naver.com/lounge/nikke/board/48) 공지에서 확인한 모집 기간·확률·재등장과 출처 |
+| `GET /api/effect-nikkes` | 효과로 니케 찾기. `?effects=공격력,캐릭터 회복`처럼 분류명 또는 코드를 쉼표로 나열하면 모두 가진 캐릭터와 근거 스킬을 반환 |
 | `GET /api/changes` | 직전 데이터 배포와 비교한 신규 캐릭터·씬·추가 대사 수 |
 | `GET /api/lines` | 대사 검색. `q` 또는 `speaker` 필수. `exactSpeaker`·`withSpeaker`·`maxChapter`·`category`·`family` `?limit=`(기본 50, 최대 500)/`?offset=`/`?page=` |
 | `GET /api/nikkes/:id/appearances` | 캐릭터 등장 씬 — 대사 많은 순, 이벤트별 롤업 포함, `?category=` |

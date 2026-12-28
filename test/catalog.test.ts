@@ -98,6 +98,7 @@ test("catalog routes, references, checksums, migrations and historical queries",
   for (const { path } of catalogRoutes) {
     assert.ok(spec.paths[path.replace(":id", "{id}")], path);
     if (path === "/api/catalog/changes" || path === "/api/catalog/history") continue;
+    if (path === "/api/effect-nikkes") continue;
     await get(path.replace(":id", path.includes("favorites") ? "98" : path.includes("monsters") ? "1" : path.includes("skills") ? "7" : path.includes("shots") ? "41" : "1"));
   }
   assert.equal((await get("/api/arena?ArenaType=2")).count, 1);
@@ -134,6 +135,13 @@ test("catalog routes, references, checksums, migrations and historical queries",
   assert.equal((await app.request("/api/skills/9/effects")).status, 404);
   assert.equal((await app.request("/api/effects?level=11")).status, 400);
   assert.equal((await app.request("/api/effects?level=../")).status, 400);
+  const hits = await get("/api/effect-nikkes?effects=공격력,2&level=10");
+  assert.equal(hits.count, 1);
+  assert.equal(hits.rows[0].name.ko, "라피");
+  assert.ok(hits.rows[0].matches.some((m: { favoriteId?: number }) => m.favoriteId === 98));
+  assert.equal((await get("/api/effect-nikkes?effects=1,2&buff=1")).count, 0);
+  for (const q of ["", "?effects=1,", "?effects=unknown", "?effects=1&level=11", "?effects=1&buff=x"])
+    assert.equal((await app.request("/api/effect-nikkes" + q)).status, 400);
   const rpc = await app.request("/mcp", {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" },
@@ -142,6 +150,16 @@ test("catalog routes, references, checksums, migrations and historical queries",
   });
   const message = JSON.parse((await rpc.text()).split("data: ")[1]);
   assert.deepEqual(JSON.parse(message.result.content[0].text), { id: 7 });
+  {
+    const rpc = await app.request("/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call",
+        params: { name: "api_get", arguments: { path: "/api/effect-nikkes?effects=1,2&level=10" } } }),
+    });
+    const message = JSON.parse((await rpc.text()).split("data: ")[1]);
+    assert.deepEqual(JSON.parse(message.result.content[0].text), hits);
+  }
   const manifest = await get("/api/meta/manifest");
   assert.deepEqual(manifest.history, ["20260103000000000", "20260101000000000"]);
   for (const [i, id] of [manifest.snapshot, ...manifest.history].entries()) {
